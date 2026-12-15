@@ -5,6 +5,8 @@ Interface React, moteur Rust, application Tauri 2.
 
 ![Accueil d'Éclat Launcher](docs/captures/01-accueil.png)
 
+![Onglet Mods : les mods les plus téléchargés sans recherche](docs/captures/02-mods.png)
+
 ## Version 0.3.0
 
 Éclat Launcher crée des profils isolés et installe puis lance Minecraft Java
@@ -86,7 +88,7 @@ compte.
 | Type-check du calque de commandes Tauri avec un stub temporaire | Réussi ; le harnais est supprimé après la vérification |
 | Aperçu navigateur | Accueil, thème clair et sombre, profils, suppression, mods les plus téléchargés sans recherche avec icônes réelles Modrinth, Paramètres avec la section Sauvegarde complète, versions, signature et effets sonores sans erreur console |
 | Compilation Tauri native sous Linux | Non exécutée : WebKit/GTK absent |
-| Compilation Windows et installeur NSIS | Réussie le 15 décembre 2026 ([exécution 49631005962](https://github.com/RudyOfficiel/eclat-launcher/actions/runs/49631005962)) : `Eclat Launcher_0.2.0_x64-setup.exe`, 6 044 450 octets, SHA-256 `ce6d89b3d643a000393336fe510ec44e3f821193c139e977a49a792cc076e52e` |
+| Compilation Windows et installeur NSIS | Réussie le 15 décembre 2026 ([exécution 49638820757](https://github.com/RudyOfficiel/eclat-launcher/actions/runs/49638820757)) : `Eclat Launcher_0.3.0_x64-setup.exe`, 6 181 529 octets, SHA-256 `101b9430a9a20a1573764b15f692995341546c56e6f776029afd3b332f7626e2` |
 | Lancement réel de Minecraft dans l'application | Non observé : pas de Windows, GPU ni compte |
 
 Les tests du moteur utilisent un serveur HTTP simulé pour les manifestes et les

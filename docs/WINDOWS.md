@@ -36,15 +36,14 @@ l'onglet **Actions**.
 sans droits administrateur.
 
 La première compilation prend environ 10 à 20 minutes. Les suivantes sont plus
-rapides grâce au cache. La version 0.2.0 a été compilée le 15 décembre 2026
-([exécution 49631005962](https://github.com/RudyOfficiel/eclat-launcher/actions/runs/49631005962)) :
+rapides grâce au cache. La version 0.3.0 a été compilée le 15 décembre 2026
+([exécution 49638820757](https://github.com/RudyOfficiel/eclat-launcher/actions/runs/49638820757)) :
 l'artefact `eclat-launcher-windows` contient
-`Eclat Launcher_0.2.0_x64-setup.exe` (6 044 450 octets, SHA-256
-`ce6d89b3d643a000393336fe510ec44e3f821193c139e977a49a792cc076e52e`).
-La version 0.3.0 est produite par le même workflow : ouvrir la dernière
-exécution de « Installeur Windows » et télécharger l'artefact
-`eclat-launcher-windows`. Aucun installeur 0.3.0 n'a encore été installé ni
-testé sur un PC Windows.
+`Eclat Launcher_0.3.0_x64-setup.exe` (6 181 529 octets, SHA-256
+`101b9430a9a20a1573764b15f692995341546c56e6f776029afd3b332f7626e2`).
+La version 0.2.0 avait été compilée le même jour
+([exécution 49631005962](https://github.com/RudyOfficiel/eclat-launcher/actions/runs/49631005962)).
+Aucun installeur 0.3.0 n'a encore été installé ni testé sur un PC Windows.
 
 Si la compilation échoue, l'onglet **Actions** affiche l'étape et le message
 d'erreur exacts. Envoyez-moi la capture de l'erreur : je corrige le code.
