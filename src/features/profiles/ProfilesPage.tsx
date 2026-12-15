@@ -1,0 +1,524 @@
+import { useState } from "react";
+import type { FormEvent } from "react";
+import {
+  Check,
+  Copy,
+  Pencil,
+  Play,
+  Plus,
+  Trash2,
+  UserRound,
+} from "lucide-react";
+import { motion } from "motion/react";
+import { useNavigate } from "react-router-dom";
+import { Badge } from "../../components/ui/Badge";
+import { Button } from "../../components/ui/Button";
+import { Card } from "../../components/ui/Card";
+import {
+  Dialog,
+  DialogActions,
+  DialogClose,
+  DialogContent,
+  DialogDescription,
+  DialogTitle,
+} from "../../components/ui/Dialog";
+import { Field, Input, Select, Textarea } from "../../components/ui/Input";
+import { errorMessage } from "../../lib/ipc";
+import { useAppStore } from "../../stores/app";
+import { useToastStore } from "../../stores/toasts";
+import { profileVersionId } from "../../lib/versionId";
+import {
+  loaderLabels,
+  type LoaderKind,
+  type NewProfile,
+  type Profile,
+} from "../../types";
+
+function formatDate(value: string | null): string {
+  if (!value) return "Jamais lancé";
+  return new Intl.DateTimeFormat("fr-FR", {
+    dateStyle: "medium",
+    timeStyle: "short",
+  }).format(new Date(value));
+}
+
+function ProfileForm({
+  profile,
+  onClose,
+}: {
+  profile: Profile | null;
+  onClose: () => void;
+}) {
+  const installedVersions = useAppStore((state) => state.installedVersions);
+  const settings = useAppStore((state) => state.settings);
+  const createProfile = useAppStore((state) => state.createProfile);
+  const updateProfile = useAppStore((state) => state.updateProfile);
+  const push = useToastStore((state) => state.push);
+
+  const [name, setName] = useState(profile?.name ?? "");
+  const [description, setDescription] = useState(profile?.description ?? "");
+  const [mcVersion, setMcVersion] = useState(
+    profile?.mcVersion ?? installedVersions[0]?.id ?? "26.4",
+  );
+  const [loader, setLoader] = useState<LoaderKind>(profile?.loader ?? "vanilla");
+  const [ramMb, setRamMb] = useState(profile?.ramMb ?? settings.defaultRamMb);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  const installed = installedVersions.some(
+    (version) => version.id === mcVersion.trim(),
+  );
+
+  async function submit(event: FormEvent) {
+    event.preventDefault();
+    setError(null);
+    if (!name.trim()) {
+      setError("Le nom du profil est obligatoire.");
+      return;
+    }
+    if (!mcVersion.trim()) {
+      setError("La version Minecraft est obligatoire.");
+      return;
+    }
+    const input: NewProfile = {
+      name: name.trim(),
+      description: description.trim() || null,
+      mcVersion: mcVersion.trim(),
+      loader,
+      loaderVersion: null,
+      ramMb,
+    };
+    setBusy(true);
+    try {
+      if (profile) {
+        await updateProfile(profile.id, input);
+      } else {
+        await createProfile(input);
+      }
+      push({
+        tone: "success",
+        title: profile ? "Profil mis à jour" : "Profil créé",
+        message: `${input.name} · ${input.mcVersion}`,
+      });
+      onClose();
+    } catch (err) {
+      setError(errorMessage(err));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <form onSubmit={submit}>
+      <DialogTitle className="font-display text-xl font-semibold">
+        {profile ? "Modifier le profil" : "Nouveau profil"}
+      </DialogTitle>
+      <DialogDescription className="mt-1.5 text-sm leading-relaxed">
+        Chaque profil garde son propre dossier de jeu, sa RAM et sa version.
+      </DialogDescription>
+
+      <div className="mt-5 space-y-4">
+        <Field label="Nom du profil">
+          <Input
+            value={name}
+            onChange={(event) => setName(event.target.value)}
+            maxLength={64}
+            placeholder="Survie, Créatif, Moddé…"
+            autoFocus
+          />
+        </Field>
+
+        <Field label="Description" hint="Facultatif, 500 caractères maximum.">
+          <Textarea
+            value={description}
+            onChange={(event) => setDescription(event.target.value)}
+            maxLength={500}
+            placeholder="À quoi sert ce profil ?"
+          />
+        </Field>
+
+        <div className="grid gap-4 sm:grid-cols-2">
+          <Field
+            label="Version Minecraft"
+            hint={
+              installed
+                ? "Version installée sur ce PC."
+                : "Cette version n'est pas encore installée. Installe-la depuis l'onglet Versions."
+            }
+          >
+            <Input
+              value={mcVersion}
+              onChange={(event) => setMcVersion(event.target.value)}
+              list="installed-versions"
+              placeholder="26.4"
+            />
+            <datalist id="installed-versions">
+              {installedVersions.map((version) => (
+                <option key={version.id} value={version.id} />
+              ))}
+            </datalist>
+          </Field>
+
+          <Field label="Chargeur">
+            <Select
+              value={loader}
+              onChange={(event) => setLoader(event.target.value as LoaderKind)}
+            >
+              {Object.entries(loaderLabels).map(([value, label]) => (
+                <option key={value} value={value}>
+                  {label}
+                </option>
+              ))}
+            </Select>
+          </Field>
+        </div>
+
+        {(loader === "fabric" || loader === "quilt") && (
+          <p className="rounded-xl border border-line bg-panel/60 px-3 py-2.5 text-[11.5px] leading-relaxed text-muted">
+            Éclat installe {loaderLabels[loader]} automatiquement, avec la
+            version la plus récente {loader === "fabric" ? "stable" : "disponible"} pour
+            Minecraft {mcVersion.trim() || "choisi"}. Aucune version de loader à
+            saisir.
+          </p>
+        )}
+
+        {(loader === "forge" || loader === "neoforge") && (
+          <p className="rounded-xl border border-warning/20 bg-warning/10 px-3 py-2.5 text-[11.5px] leading-relaxed text-warning">
+            Forge et NeoForge ne sont pas encore pris en charge : leur
+            installateur Java demande un travail séparé. Le profil sera
+            enregistré, mais il ne pourra pas être installé ni lancé. Fabric et
+            Quilt fonctionnent.
+          </p>
+        )}
+
+        <Field
+          label={`RAM allouée · ${ramMb} Mo`}
+          hint="Entre 1 Go et 16 Go. 4 Go suffisent pour Vanilla."
+        >
+          <input
+            type="range"
+            min={1024}
+            max={16384}
+            step={512}
+            value={ramMb}
+            onChange={(event) => setRamMb(Number(event.target.value))}
+            className="h-2 w-full cursor-pointer accent-accent"
+          />
+        </Field>
+
+        {error && (
+          <p className="rounded-xl border border-danger/20 bg-danger/10 px-3 py-2.5 text-[12px] text-danger">
+            {error}
+          </p>
+        )}
+      </div>
+
+      <DialogActions>
+        <DialogClose asChild>
+          <Button variant="secondary" size="sm" disabled={busy}>
+            Annuler
+          </Button>
+        </DialogClose>
+        <Button type="submit" variant="primary" size="sm" disabled={busy}>
+          {busy ? "Enregistrement…" : profile ? "Enregistrer" : "Créer le profil"}
+        </Button>
+      </DialogActions>
+    </form>
+  );
+}
+
+export function ProfilesPage() {
+  const profiles = useAppStore((state) => state.profiles);
+  const activeProfile = useAppStore((state) => state.activeProfile);
+  const installedVersions = useAppStore((state) => state.installedVersions);
+  const setActiveProfile = useAppStore((state) => state.setActiveProfile);
+  const deleteProfile = useAppStore((state) => state.deleteProfile);
+  const duplicateProfile = useAppStore((state) => state.duplicateProfile);
+  const push = useToastStore((state) => state.push);
+  const navigate = useNavigate();
+
+  const [creating, setCreating] = useState(false);
+  const [editing, setEditing] = useState<Profile | null>(null);
+  const [deleting, setDeleting] = useState<Profile | null>(null);
+  const [busyId, setBusyId] = useState<string | null>(null);
+
+  async function activate(profile: Profile): Promise<boolean> {
+    setBusyId(profile.id);
+    try {
+      await setActiveProfile(profile.id);
+      push({
+        tone: "success",
+        title: "Profil actif",
+        message: `${profile.name} est maintenant sélectionné.`,
+      });
+      return true;
+    } catch (error) {
+      push({
+        tone: "error",
+        title: "Impossible d'activer le profil",
+        message: errorMessage(error),
+      });
+      return false;
+    } finally {
+      setBusyId(null);
+    }
+  }
+
+  async function play(profile: Profile) {
+    if (await activate(profile)) {
+      navigate("/");
+    }
+  }
+
+  async function duplicate(profile: Profile) {
+    setBusyId(profile.id);
+    try {
+      const copy = await duplicateProfile(profile.id);
+      push({
+        tone: "success",
+        title: "Profil dupliqué",
+        message: `${copy.name} a été créé.`,
+      });
+    } catch (error) {
+      push({
+        tone: "error",
+        title: "Duplication impossible",
+        message: errorMessage(error),
+      });
+    } finally {
+      setBusyId(null);
+    }
+  }
+
+  async function confirmDelete() {
+    if (!deleting) return;
+    setBusyId(deleting.id);
+    try {
+      await deleteProfile(deleting.id);
+      push({
+        tone: "success",
+        title: "Profil supprimé",
+        message: `${deleting.name} a été retiré. Les fichiers du jeu ne sont pas supprimés.`,
+      });
+      setDeleting(null);
+    } catch (error) {
+      push({
+        tone: "error",
+        title: "Suppression impossible",
+        message: errorMessage(error),
+      });
+    } finally {
+      setBusyId(null);
+    }
+  }
+
+  return (
+    <motion.div
+      initial={{ opacity: 0, y: 8 }}
+      animate={{ opacity: 1, y: 0 }}
+      transition={{ duration: 0.28, ease: [0.22, 1, 0.36, 1] }}
+      className="space-y-6"
+    >
+      <header className="flex flex-wrap items-start justify-between gap-4">
+        <div>
+          <div className="flex flex-wrap items-center gap-2">
+            <h1 className="font-display text-2xl font-semibold tracking-tight">
+              Profils
+            </h1>
+            <Badge variant="accent">Phase 1</Badge>
+          </div>
+          <p className="mt-2 max-w-2xl text-sm leading-relaxed text-muted">
+            Sépare tes mondes, versions et réglages. Chaque profil possède son
+            propre dossier dans <code className="text-text">instances/</code>.
+          </p>
+        </div>
+        <Button variant="primary" onClick={() => setCreating(true)}>
+          <Plus className="h-4 w-4" />
+          Nouveau profil
+        </Button>
+      </header>
+
+      {profiles.length === 0 ? (
+        <Card className="flex flex-col items-center justify-center p-10 text-center">
+          <UserRound className="h-8 w-8 text-subtle" />
+          <p className="mt-3 font-display text-base font-semibold">
+            Aucun profil
+          </p>
+          <p className="mt-1 max-w-sm text-sm text-muted">
+            Crée un premier profil pour choisir une version et lancer le jeu.
+          </p>
+          <Button className="mt-5" variant="primary" onClick={() => setCreating(true)}>
+            <Plus className="h-4 w-4" />
+            Créer un profil
+          </Button>
+        </Card>
+      ) : (
+        <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
+          {profiles.map((profile) => {
+            const isActive = activeProfile?.id === profile.id;
+            const expectedVersionId = profileVersionId(profile);
+            const isInstalled =
+              expectedVersionId !== null &&
+              installedVersions.some(
+                (version) => version.id === expectedVersionId,
+              );
+            const busy = busyId === profile.id;
+            return (
+              <Card
+                key={profile.id}
+                className={
+                  isActive
+                    ? "relative overflow-hidden border-accent/30 p-5"
+                    : "relative overflow-hidden p-5"
+                }
+              >
+                {isActive && (
+                  <span className="absolute inset-x-0 top-0 h-0.5 bg-gradient-to-r from-accent to-transparent" />
+                )}
+                <div className="flex items-start gap-3">
+                  <div className="grid h-11 w-11 shrink-0 place-items-center rounded-2xl border border-white/10 bg-gradient-to-br from-accent to-[#e5761a] font-display text-base font-bold text-accent-contrast shadow-lg">
+                    {profile.name.charAt(0).toUpperCase()}
+                  </div>
+                  <div className="min-w-0 flex-1">
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      <h2 className="truncate font-display text-[15px] font-semibold">
+                        {profile.name}
+                      </h2>
+                      {isActive && (
+                        <Badge variant="accent">
+                          <Check className="h-3 w-3" />
+                          Actif
+                        </Badge>
+                      )}
+                    </div>
+                    <p className="mt-1 line-clamp-2 min-h-[32px] text-[12px] leading-relaxed text-muted">
+                      {profile.description || "Aucune description."}
+                    </p>
+                  </div>
+                </div>
+
+                <div className="mt-4 flex flex-wrap gap-1.5">
+                  <Badge>{profile.mcVersion}</Badge>
+                  <Badge>{loaderLabels[profile.loader]}</Badge>
+                  <Badge variant="outline">{profile.ramMb} Mo</Badge>
+                  <Badge variant={isInstalled ? "success" : "warning"}>
+                    {isInstalled ? "Version installée" : "Version non installée"}
+                  </Badge>
+                </div>
+
+                <p className="mt-3 text-[11px] text-subtle">
+                  Dernière partie : {formatDate(profile.lastPlayedAt)}
+                </p>
+
+                <div className="mt-4 flex flex-wrap items-center gap-1.5 border-t border-line pt-3">
+                  {!isActive && (
+                    <Button
+                      size="sm"
+                      variant="secondary"
+                      disabled={busy}
+                      onClick={() => void activate(profile)}
+                    >
+                      Activer
+                    </Button>
+                  )}
+                  <Button
+                    size="sm"
+                    variant="primary"
+                    disabled={busy}
+                    onClick={() => void play(profile)}
+                  >
+                    <Play className="h-3.5 w-3.5 fill-current" />
+                    Jouer
+                  </Button>
+                  <Button
+                    size="sm"
+                    variant="ghost"
+                    disabled={busy}
+                    onClick={() => setEditing(profile)}
+                    aria-label={`Modifier ${profile.name}`}
+                  >
+                    <Pencil className="h-3.5 w-3.5" />
+                  </Button>
+                  <Button
+                    size="sm"
+                    variant="ghost"
+                    disabled={busy}
+                    onClick={() => void duplicate(profile)}
+                    aria-label={`Dupliquer ${profile.name}`}
+                  >
+                    <Copy className="h-3.5 w-3.5" />
+                  </Button>
+                  <Button
+                    size="sm"
+                    variant="ghost"
+                    disabled={busy || profiles.length <= 1}
+                    onClick={() => setDeleting(profile)}
+                    aria-label={`Supprimer ${profile.name}`}
+                    className="text-danger hover:bg-danger/10 hover:text-danger"
+                  >
+                    <Trash2 className="h-3.5 w-3.5" />
+                  </Button>
+                </div>
+              </Card>
+            );
+          })}
+        </div>
+      )}
+
+      <Dialog open={creating} onOpenChange={setCreating}>
+        <DialogContent className="w-[min(92vw,560px)]">
+          <ProfileForm profile={null} onClose={() => setCreating(false)} />
+        </DialogContent>
+      </Dialog>
+
+      <Dialog
+        open={editing !== null}
+        onOpenChange={(open) => {
+          if (!open) setEditing(null);
+        }}
+      >
+        <DialogContent className="w-[min(92vw,560px)]">
+          {editing && (
+            <ProfileForm
+              profile={editing}
+              onClose={() => setEditing(null)}
+            />
+          )}
+        </DialogContent>
+      </Dialog>
+
+      <Dialog
+        open={deleting !== null}
+        onOpenChange={(open) => {
+          if (!open) setDeleting(null);
+        }}
+      >
+        <DialogContent>
+          <DialogTitle className="font-display text-xl font-semibold">
+            Supprimer ce profil ?
+          </DialogTitle>
+          <DialogDescription className="mt-2 text-sm leading-relaxed">
+            {deleting?.name} sera retiré du launcher. Son dossier de jeu et ses
+            mondes ne seront pas supprimés du disque.
+          </DialogDescription>
+          <DialogActions>
+            <DialogClose asChild>
+              <Button variant="secondary" size="sm">
+                Annuler
+              </Button>
+            </DialogClose>
+            <Button
+              variant="danger"
+              size="sm"
+              disabled={busyId === deleting?.id}
+              onClick={() => void confirmDelete()}
+            >
+              <Trash2 className="h-3.5 w-3.5" />
+              Supprimer
+            </Button>
+          </DialogActions>
+        </DialogContent>
+      </Dialog>
+    </motion.div>
+  );
+}

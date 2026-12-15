@@ -1,0 +1,389 @@
+use std::path::Path;
+use std::sync::Arc;
+
+use core_minecraft::http_client;
+use core_minecraft::install::{install_vanilla_from_urls, InstallProgress, InstallStage};
+use core_minecraft::launch::read_version_json;
+use core_minecraft::manifest::{ASSET_BASE_URL, VERSION_MANIFEST_URL};
+use core_minecraft::maven::maven_path;
+use core_minecraft::version::Library;
+use core_profiles::model::{LoaderKind, Profile};
+use downloader::{DownloadProgress, DownloadTask, Downloader};
+use eclat_core::{
+    db::Database,
+    error::EclatError,
+    paths::{validate_file_component, validate_relative_path, AppPaths},
+    versions::VersionStore,
+};
+use serde::{Deserialize, Serialize};
+use tokio_util::sync::CancellationToken;
+
+use crate::merge::build_merged_version;
+use crate::meta::{
+    fetch_loader_profile, fetch_loader_versions, is_supported, loader_label, pick_loader_version,
+};
+use crate::{loader_version_id, write_loader_marker};
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct LoaderInstall {
+    pub version_id: String,
+    pub loader: LoaderKind,
+    pub loader_version: String,
+}
+
+/// Installe la version Vanilla de base, puis le loader officiel, et écrit un
+/// JSON de version fusionné directement lançable par le moteur existant.
+#[allow(clippy::too_many_arguments)]
+pub async fn install_loader_profile(
+    paths: &AppPaths,
+    db: &Database,
+    profile: &Profile,
+    custom_java: Option<&str>,
+    concurrency: usize,
+    cancel: CancellationToken,
+    on_progress: Arc<dyn Fn(InstallProgress) + Send + Sync>,
+) -> Result<LoaderInstall, EclatError> {
+    install_loader_profile_from_urls(
+        paths,
+        db,
+        profile,
+        custom_java,
+        concurrency,
+        VERSION_MANIFEST_URL,
+        ASSET_BASE_URL,
+        None,
+        cancel,
+        on_progress,
+    )
+    .await
+}
+
+#[allow(clippy::too_many_arguments)]
+pub async fn install_loader_profile_from_urls(
+    paths: &AppPaths,
+    db: &Database,
+    profile: &Profile,
+    custom_java: Option<&str>,
+    concurrency: usize,
+    manifest_url: &str,
+    asset_base_url: &str,
+    meta_base_url: Option<&str>,
+    cancel: CancellationToken,
+    on_progress: Arc<dyn Fn(InstallProgress) + Send + Sync>,
+) -> Result<LoaderInstall, EclatError> {
+    if !is_supported(profile.loader) {
+        return Err(EclatError::Validation(format!(
+            "Le loader {} n'est pas encore pris en charge. Seuls Fabric et Quilt sont disponibles.",
+            loader_label(profile.loader)
+        )));
+    }
+    let mc_version = profile.mc_version.trim();
+    validate_file_component(mc_version)?;
+    if let Some(version) = &profile.loader_version {
+        validate_file_component(version.trim())?;
+    }
+
+    emit(
+        &on_progress,
+        InstallStage::Preparing,
+        &format!(
+            "Installation de la version de base {mc_version} avant {}",
+            loader_label(profile.loader)
+        ),
+        0,
+        0,
+        0,
+        0,
+    );
+    let base_progress = progress_without_done(Arc::clone(&on_progress));
+    install_vanilla_from_urls(
+        paths,
+        db,
+        mc_version,
+        custom_java,
+        concurrency,
+        manifest_url,
+        asset_base_url,
+        cancel.clone(),
+        base_progress,
+    )
+    .await?;
+
+    let client = http_client()?;
+    let loader_version = match &profile.loader_version {
+        Some(version) => version.trim().to_string(),
+        None => {
+            emit(
+                &on_progress,
+                InstallStage::Preparing,
+                &format!(
+                    "Recherche de la version {} pour {mc_version}",
+                    loader_label(profile.loader)
+                ),
+                0,
+                0,
+                0,
+                0,
+            );
+            let versions =
+                fetch_loader_versions(&client, profile.loader, mc_version, meta_base_url).await?;
+            pick_loader_version(&versions)
+                .map(|version| version.version.clone())
+                .ok_or_else(|| {
+                    EclatError::NotFound(format!(
+                        "Aucune version de {} n'est disponible pour Minecraft {mc_version}.",
+                        loader_label(profile.loader)
+                    ))
+                })?
+        }
+    };
+
+    emit(
+        &on_progress,
+        InstallStage::Preparing,
+        &format!(
+            "Lecture du profil {} {loader_version}",
+            loader_label(profile.loader)
+        ),
+        0,
+        0,
+        0,
+        0,
+    );
+    let loader_profile = fetch_loader_profile(
+        &client,
+        profile.loader,
+        mc_version,
+        &loader_version,
+        meta_base_url,
+    )
+    .await?;
+    let version_id = loader_version_id(profile, &loader_version);
+    let base = read_version_json(paths, mc_version)?;
+    let merged = build_merged_version(&base, &loader_profile, &version_id)?;
+
+    let tasks = library_tasks(paths, &merged.added_libraries)?;
+    let total = tasks.len();
+    emit(
+        &on_progress,
+        InstallStage::Downloading,
+        &format!(
+            "Téléchargement des bibliothèques {} ({loader_version})",
+            loader_label(profile.loader)
+        ),
+        0,
+        total,
+        0,
+        0,
+    );
+    if !tasks.is_empty() {
+        let downloader = Downloader::new(concurrency)?;
+        let download_progress = Arc::clone(&on_progress);
+        downloader
+            .download_all(
+                tasks,
+                cancel.clone(),
+                Arc::new(move |update: DownloadProgress| {
+                    download_progress(InstallProgress {
+                        stage: InstallStage::Downloading,
+                        message: update.current_label,
+                        current: update.completed_files,
+                        total: update.total_files,
+                        bytes_downloaded: update.bytes_downloaded,
+                        bytes_total: update.bytes_total,
+                    });
+                }),
+            )
+            .await?;
+    }
+
+    emit(
+        &on_progress,
+        InstallStage::Preparing,
+        &format!("Préparation de {version_id}"),
+        0,
+        0,
+        0,
+        0,
+    );
+    let version_dir = paths.version_dir(&version_id)?;
+    tokio::fs::create_dir_all(&version_dir).await?;
+    write_atomic(
+        &version_dir.join(format!("{version_id}.json")),
+        &serde_json::to_vec_pretty(&merged.version).map_err(|error| {
+            EclatError::Internal(format!("JSON de version illisible : {error}"))
+        })?,
+    )
+    .await?;
+
+    let base_dir = paths.version_dir(mc_version)?;
+    let base_jar = base_dir.join(format!("{mc_version}.jar"));
+    if !base_jar.is_file() {
+        return Err(EclatError::NotFound(format!(
+            "Le fichier client de Minecraft {mc_version} est absent. Réinstalle la version."
+        )));
+    }
+    tokio::fs::copy(&base_jar, version_dir.join(format!("{version_id}.jar"))).await?;
+
+    let base_natives = paths.natives_dir(mc_version)?;
+    let loader_natives = paths.natives_dir(&version_id)?;
+    if base_natives.is_dir() {
+        let source = base_natives.clone();
+        let destination = loader_natives.clone();
+        tokio::task::spawn_blocking(move || copy_dir(&source, &destination))
+            .await
+            .map_err(|error| EclatError::Internal(format!("Copie interrompue : {error}")))??;
+    }
+    for subdirectory in ["java", "jna", "lwjgl", "netty"] {
+        tokio::fs::create_dir_all(loader_natives.join(subdirectory)).await?;
+    }
+
+    emit(
+        &on_progress,
+        InstallStage::Verifying,
+        "Vérification de l'installation du loader",
+        0,
+        0,
+        0,
+        0,
+    );
+    let (component, major) = base
+        .java_version
+        .as_ref()
+        .map(|java| (java.component.clone(), java.major_version))
+        .unwrap_or_else(|| ("jre-legacy".to_string(), 8));
+    VersionStore::new(db).mark_installed(
+        &version_id,
+        &base.version_type,
+        Some(&component),
+        Some(major),
+    )?;
+    write_loader_marker(paths, profile, &loader_version, &version_id)?;
+
+    emit(
+        &on_progress,
+        InstallStage::Done,
+        &format!(
+            "{} {loader_version} est prêt pour Minecraft {mc_version}",
+            loader_label(profile.loader)
+        ),
+        0,
+        0,
+        0,
+        0,
+    );
+
+    Ok(LoaderInstall {
+        version_id,
+        loader: profile.loader,
+        loader_version,
+    })
+}
+
+fn library_tasks(paths: &AppPaths, libraries: &[Library]) -> Result<Vec<DownloadTask>, EclatError> {
+    let mut tasks = Vec::new();
+    let mut seen = std::collections::HashSet::new();
+    for library in libraries {
+        let Some(artifact) = library
+            .downloads
+            .as_ref()
+            .and_then(|downloads| downloads.artifact.as_ref())
+        else {
+            continue;
+        };
+        let relative = match &artifact.path {
+            Some(path) => {
+                validate_relative_path(path)?;
+                path.clone()
+            }
+            None => {
+                let coordinate = core_minecraft::maven::parse_maven_name(&library.name)
+                    .ok_or_else(|| {
+                        EclatError::Validation(format!(
+                            "Coordonnées Maven invalides : {}",
+                            library.name
+                        ))
+                    })?;
+                let path = maven_path(&coordinate);
+                validate_relative_path(&path)?;
+                path
+            }
+        };
+        let destination = paths.libraries_dir().join(&relative);
+        if !seen.insert(destination.clone()) {
+            continue;
+        }
+        tasks.push(DownloadTask {
+            url: artifact.url.clone(),
+            destination,
+            sha1: artifact.sha1.clone(),
+            size: artifact.size,
+            label: format!("Bibliothèque {}", library.name),
+        });
+    }
+    Ok(tasks)
+}
+
+fn progress_without_done(
+    on_progress: Arc<dyn Fn(InstallProgress) + Send + Sync>,
+) -> Arc<dyn Fn(InstallProgress) + Send + Sync> {
+    Arc::new(move |progress: InstallProgress| {
+        if progress.stage == InstallStage::Done {
+            on_progress(InstallProgress {
+                stage: InstallStage::Preparing,
+                message: "Installation du loader".to_string(),
+                current: 0,
+                total: 0,
+                bytes_downloaded: 0,
+                bytes_total: 0,
+            });
+        } else {
+            on_progress(progress);
+        }
+    })
+}
+
+fn emit(
+    on_progress: &Arc<dyn Fn(InstallProgress) + Send + Sync>,
+    stage: InstallStage,
+    message: &str,
+    current: usize,
+    total: usize,
+    bytes_downloaded: u64,
+    bytes_total: u64,
+) {
+    on_progress(InstallProgress {
+        stage,
+        message: message.to_string(),
+        current,
+        total,
+        bytes_downloaded,
+        bytes_total,
+    });
+}
+
+async fn write_atomic(path: &Path, bytes: &[u8]) -> Result<(), EclatError> {
+    let temporary = path.with_extension("json.tmp");
+    tokio::fs::write(&temporary, bytes).await?;
+    if path.exists() {
+        tokio::fs::remove_file(path).await?;
+    }
+    tokio::fs::rename(&temporary, path).await?;
+    Ok(())
+}
+
+fn copy_dir(source: &Path, destination: &Path) -> Result<(), EclatError> {
+    std::fs::create_dir_all(destination)?;
+    for entry in std::fs::read_dir(source)? {
+        let entry = entry?;
+        let file_type = entry.file_type()?;
+        let target = destination.join(entry.file_name());
+        if file_type.is_dir() {
+            copy_dir(&entry.path(), &target)?;
+        } else if file_type.is_file() {
+            std::fs::copy(entry.path(), &target)?;
+        }
+    }
+    Ok(())
+}

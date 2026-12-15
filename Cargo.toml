@@ -1,0 +1,14 @@
+[workspace]
+resolver = "2"
+members = [
+    "crates/eclat-core",
+    "crates/core-profiles",
+    "crates/downloader",
+    "crates/core-java",
+    "crates/core-minecraft",
+    "crates/core-loaders",
+    "crates/core-mods",
+    "crates/core-backup",
+    "crates/core-system",
+]
+exclude = ["src-tauri"]

@@ -1,0 +1,266 @@
+use chrono::Utc;
+use eclat_core::{db::Database, error::EclatError, paths::validate_id};
+use rusqlite::{params, OptionalExtension, Row};
+use uuid::Uuid;
+
+use crate::model::{LoaderKind, NewProfile, Profile};
+
+const COLUMNS: &str = "id, name, description, mc_version, loader, loader_version, ram_mb, game_dir, icon, cover, created_at, updated_at, last_played_at";
+
+pub struct ProfileRepo<'a> {
+    db: &'a Database,
+}
+
+impl<'a> ProfileRepo<'a> {
+    pub fn new(db: &'a Database) -> Self {
+        Self { db }
+    }
+
+    pub fn list(&self) -> Result<Vec<Profile>, EclatError> {
+        let connection = self.db.connect()?;
+        let mut statement = connection.prepare(&format!(
+            "SELECT {COLUMNS} FROM profiles ORDER BY COALESCE(last_played_at, created_at) DESC"
+        ))?;
+        let rows = statement.query_map([], map_profile)?;
+        let mut profiles = Vec::new();
+        for row in rows {
+            profiles.push(row?);
+        }
+        Ok(profiles)
+    }
+
+    pub fn get(&self, id: &str) -> Result<Profile, EclatError> {
+        validate_id(id)?;
+        let connection = self.db.connect()?;
+        connection
+            .query_row(
+                &format!("SELECT {COLUMNS} FROM profiles WHERE id = ?1"),
+                [id],
+                map_profile,
+            )
+            .optional()?
+            .ok_or_else(|| EclatError::NotFound("Ce profil n'existe pas.".to_string()))
+    }
+
+    pub fn create(&self, input: NewProfile) -> Result<Profile, EclatError> {
+        input.validate()?;
+        let id = Uuid::new_v4().to_string();
+        let now = Utc::now().to_rfc3339();
+        let name = input.name.trim().to_string();
+        let description = input.description.unwrap_or_default().trim().to_string();
+        let game_dir = format!("instances/{id}");
+        let connection = self.db.connect()?;
+        connection.execute(
+            "INSERT INTO profiles
+             (id, name, description, mc_version, loader, loader_version, ram_mb, game_dir,
+              icon, cover, created_at, updated_at, last_played_at)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, NULL, NULL, ?9, ?9, NULL)",
+            params![
+                &id,
+                &name,
+                &description,
+                input.mc_version.trim(),
+                input.loader.as_str(),
+                input.loader_version,
+                input.ram_mb,
+                &game_dir,
+                &now
+            ],
+        )?;
+        self.get(&id)
+    }
+
+    pub fn update(&self, profile: &Profile) -> Result<(), EclatError> {
+        profile.validate()?;
+        let now = Utc::now().to_rfc3339();
+        let connection = self.db.connect()?;
+        let changed = connection.execute(
+            "UPDATE profiles
+             SET name = ?2, description = ?3, mc_version = ?4, loader = ?5,
+                 loader_version = ?6, ram_mb = ?7, game_dir = ?8, icon = ?9,
+                 cover = ?10, updated_at = ?11, last_played_at = ?12
+             WHERE id = ?1",
+            params![
+                &profile.id,
+                profile.name.trim(),
+                profile.description.trim(),
+                profile.mc_version.trim(),
+                profile.loader.as_str(),
+                profile.loader_version,
+                profile.ram_mb,
+                profile.game_dir.trim(),
+                profile.icon,
+                profile.cover,
+                &now,
+                profile.last_played_at
+            ],
+        )?;
+        if changed == 0 {
+            return Err(EclatError::NotFound("Ce profil n'existe pas.".to_string()));
+        }
+        Ok(())
+    }
+
+    pub fn delete(&self, id: &str) -> Result<(), EclatError> {
+        validate_id(id)?;
+        let connection = self.db.connect()?;
+        let changed = connection.execute("DELETE FROM profiles WHERE id = ?1", [id])?;
+        if changed == 0 {
+            return Err(EclatError::NotFound("Ce profil n'existe pas.".to_string()));
+        }
+        Ok(())
+    }
+
+    pub fn duplicate(&self, id: &str) -> Result<Profile, EclatError> {
+        let source = self.get(id)?;
+        let mut name = format!("{} (copie)", source.name.trim());
+        if name.chars().count() > 64 {
+            name = name.chars().take(64).collect();
+        }
+        self.create(NewProfile {
+            name,
+            description: Some(source.description),
+            mc_version: source.mc_version,
+            loader: source.loader,
+            loader_version: source.loader_version,
+            ram_mb: source.ram_mb,
+        })
+    }
+
+    pub fn touch_last_played(&self, id: &str) -> Result<(), EclatError> {
+        validate_id(id)?;
+        let now = Utc::now().to_rfc3339();
+        let connection = self.db.connect()?;
+        let changed = connection.execute(
+            "UPDATE profiles SET last_played_at = ?2, updated_at = ?2 WHERE id = ?1",
+            params![id, now],
+        )?;
+        if changed == 0 {
+            return Err(EclatError::NotFound("Ce profil n'existe pas.".to_string()));
+        }
+        Ok(())
+    }
+
+    pub fn ensure_default(&self) -> Result<Profile, EclatError> {
+        if let Some(profile) = self.list()?.into_iter().next() {
+            return Ok(profile);
+        }
+        self.create(NewProfile {
+            name: "Mon profil".to_string(),
+            description: Some("Profil Vanilla par défaut".to_string()),
+            mc_version: "26.4".to_string(),
+            loader: LoaderKind::Vanilla,
+            loader_version: None,
+            ram_mb: 4096,
+        })
+    }
+}
+
+fn map_profile(row: &Row<'_>) -> rusqlite::Result<Profile> {
+    let loader_value: String = row.get(4)?;
+    Ok(Profile {
+        id: row.get(0)?,
+        name: row.get(1)?,
+        description: row.get(2)?,
+        mc_version: row.get(3)?,
+        loader: LoaderKind::from_str(&loader_value).unwrap_or_default(),
+        loader_version: row.get(5)?,
+        ram_mb: row.get(6)?,
+        game_dir: row.get(7)?,
+        icon: row.get(8)?,
+        cover: row.get(9)?,
+        created_at: row.get(10)?,
+        updated_at: row.get(11)?,
+        last_played_at: row.get(12)?,
+    })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use tempfile::TempDir;
+
+    fn setup() -> (TempDir, Database) {
+        let directory = tempfile::tempdir().expect("temp dir");
+        let db = Database::open(directory.path().join("eclat.db")).expect("open db");
+        (directory, db)
+    }
+
+    #[test]
+    fn creates_and_lists_a_default_profile() {
+        let (_directory, db) = setup();
+        let repo = ProfileRepo::new(&db);
+
+        let profile = repo.ensure_default().expect("default profile");
+        assert_eq!(profile.name, "Mon profil");
+        assert_eq!(profile.loader, LoaderKind::Vanilla);
+        assert!(profile.game_dir.starts_with("instances/"));
+
+        let profiles = repo.list().expect("list");
+        assert_eq!(profiles.len(), 1);
+        assert_eq!(profiles[0].id, profile.id);
+    }
+
+    #[test]
+    fn ensures_default_is_idempotent() {
+        let (_directory, db) = setup();
+        let repo = ProfileRepo::new(&db);
+        let first = repo.ensure_default().expect("first");
+        let second = repo.ensure_default().expect("second");
+        assert_eq!(first.id, second.id);
+        assert_eq!(repo.list().expect("list").len(), 1);
+    }
+
+    #[test]
+    fn updates_and_deletes_a_profile() {
+        let (_directory, db) = setup();
+        let repo = ProfileRepo::new(&db);
+        let mut profile = repo.ensure_default().expect("default");
+
+        profile.name = "Fabric survie".to_string();
+        profile.loader = LoaderKind::Fabric;
+        profile.loader_version = Some("0.20.1".to_string());
+        profile.ram_mb = 6144;
+        repo.update(&profile).expect("update");
+
+        let reloaded = repo.get(&profile.id).expect("get");
+        assert_eq!(reloaded.name, "Fabric survie");
+        assert_eq!(reloaded.loader, LoaderKind::Fabric);
+        assert_eq!(reloaded.ram_mb, 6144);
+
+        repo.delete(&profile.id).expect("delete");
+        assert!(repo.get(&profile.id).is_err());
+    }
+
+    #[test]
+    fn duplicates_and_touches_a_profile() {
+        let (_directory, db) = setup();
+        let repo = ProfileRepo::new(&db);
+        let source = repo.ensure_default().expect("default");
+
+        let copy = repo.duplicate(&source.id).expect("duplicate");
+        assert_ne!(copy.id, source.id);
+        assert!(copy.name.ends_with("(copie)"));
+        assert_eq!(copy.mc_version, source.mc_version);
+        assert!(copy.game_dir.starts_with("instances/"));
+
+        repo.touch_last_played(&copy.id).expect("touch");
+        let reloaded = repo.get(&copy.id).expect("get");
+        assert!(reloaded.last_played_at.is_some());
+    }
+
+    #[test]
+    fn rejects_invalid_profiles() {
+        let (_directory, db) = setup();
+        let repo = ProfileRepo::new(&db);
+        let result = repo.create(NewProfile {
+            name: "".to_string(),
+            description: None,
+            mc_version: "26.4".to_string(),
+            loader: LoaderKind::Vanilla,
+            loader_version: None,
+            ram_mb: 4096,
+        });
+        assert!(result.is_err());
+    }
+}

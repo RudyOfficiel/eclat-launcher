@@ -1,0 +1,24 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="0" y2="1">
+      <stop stop-color="#17171D"/>
+      <stop offset="1" stop-color="#08080B"/>
+    </linearGradient>
+    <radialGradient id="glow" cx="50%" cy="40%" r="55%">
+      <stop stop-color="#F5A524" stop-opacity=".22"/>
+      <stop offset="1" stop-color="#F5A524" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="g" x1="8" y1="4" x2="56" y2="60" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#FFD98A"/>
+      <stop offset=".45" stop-color="#F5A524"/>
+      <stop offset="1" stop-color="#E5761A"/>
+    </linearGradient>
+  </defs>
+  <rect width="1024" height="1024" rx="220" fill="url(#bg)"/>
+  <rect width="1024" height="1024" rx="220" fill="url(#glow)"/>
+  <g transform="translate(192 192) scale(10)">
+    <path d="M32 2L38.4 25.6L62 32L38.4 38.4L32 62L25.6 38.4L2 32L25.6 25.6L32 2Z" fill="url(#g)"/>
+    <path d="M32 19.5L36.2 27.8L44.5 32L36.2 36.2L32 44.5L27.8 36.2L19.5 32L27.8 27.8L32 19.5Z" fill="#0B0B0F" fill-opacity=".92"/>
+    <path d="M32 26L33.8 30.2L38 32L33.8 33.8L32 38L30.2 33.8L26 32L30.2 30.2L32 26Z" fill="url(#g)"/>
+  </g>
+</svg>

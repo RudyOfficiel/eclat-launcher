@@ -1,0 +1,313 @@
+# Architecture technique
+
+## 1. Objectif
+
+Éclat Launcher installe et lance Minecraft Java Edition sur Windows, avec des
+profils isolés. Les phases 0 à 7 sont livrées, sauf la connexion Microsoft :
+fondations, interface, moteur Vanilla, loaders Fabric et Quilt, mods Modrinth,
+optimisation, matériel et sauvegardes. Forge et NeoForge restent à faire.
+
+La règle principale : **l'interface ne contient aucune logique de jeu**. React
+affiche et demande. Rust valide, télécharge, vérifie et lance.
+
+## 2. Principes
+
+- Un module = une responsabilité = des tests.
+- Interface et moteur séparés par un contrat IPC typé.
+- Aucun succès affiché sans un succès réel du moteur.
+- Aucune fonctionnalité vide pour « faire vivant ».
+- Les données externes sont validées avant d'écrire sur le disque.
+- L'utilisateur voit les erreurs, les étapes et les valeurs indisponibles.
+
+## 3. Arborescence
+
+```text
+eclat-launcher/
+├─ src/                      interface React + TypeScript
+│  ├─ components/            design system, barre de titre, navigation
+│  ├─ features/              pages par domaine
+│  ├─ hooks/                 thème et préférences visuelles
+│  ├─ lib/                   client IPC, valeurs par défaut, helpers
+│  ├─ stores/                Zustand
+│  └─ types.ts               contrat TypeScript
+├─ src-tauri/                coquille Tauri (workspace Rust séparé)
+│  ├─ src/commands.rs        commandes IPC et tâches
+│  ├─ src/state.rs           démarrage, chemins, SQLite, jobs
+│  ├─ capabilities/          permissions minimales
+│  └─ tauri.conf.json        fenêtre, CSP, bundle NSIS
+├─ crates/
+│  ├─ eclat-core/            erreurs, chemins, SQLite, réglages, versions
+│  ├─ core-profiles/         modèles et dépôt des profils
+│  ├─ downloader/            téléchargements parallèles et vérifiés
+│  ├─ core-java/             détection Java et runtime Mojang
+│  ├─ core-minecraft/        manifestes, installation, lancement
+│  ├─ core-loaders/          Fabric et Quilt, fusion et installation
+│  ├─ core-mods/             Modrinth, dépendances, fichiers de mods
+│  ├─ core-backup/           archives zip, restauration, sécurité
+│  └─ core-system/           matériel réel, recommandations, usage
+├─ docs/                     architecture, phases, guide Windows
+├─ scripts/                  icône, vérification Windows
+└─ Cargo.toml                workspace des crates métier
+```
+
+`src-tauri` a son propre workspace. Le workspace racine ne contient que les
+crates testables sous Linux. Cette séparation permet de lancer
+`cargo test --workspace` sans WebKit.
+
+Les crates vides ne sont pas créées. Un module apparaît quand il contient du
+code réel et testé.
+
+## 4. Modules
+
+| Module | Responsabilité | État |
+|---|---|---|
+| `eclat-core` | Erreurs, chemins, SQLite, réglages, versions installées | Livré |
+| `core-profiles` | Profils, validation, CRUD, profil actif | Livré |
+| `downloader` | File parallèle, reprise, SHA-1, annulation | Livré |
+| `core-java` | Détection Java, runtime Mojang, résolution | Livré |
+| `core-minecraft` | Manifestes, installation, classpath, arguments | Livré |
+| `core-loaders` | Fabric et Quilt : métadonnées, fusion, installation | Livré |
+| `core-mods` | Recherche Modrinth, dépendances, installation | Livré |
+| `core-backup` | Sauvegardes zip, restauration, refus des chemins `..` | Livré |
+| `core-system` | Matériel réel, RAM recommandée, presets, usage | Livré |
+| `core-auth` | Microsoft, Xbox, XSTS, entitlements | Non commencé |
+| `core-diagnostics` | Crash reports, export | Non commencé |
+
+## 5. Contrat IPC
+
+Commandes réelles :
+
+```text
+app_info() -> { version, platform, phase }
+
+get_settings() -> Settings
+save_settings(settings) -> Settings
+
+list_profiles() -> Profile[]
+create_profile(profile) -> Profile
+update_profile(id, profile) -> Profile
+delete_profile(id) -> ()
+duplicate_profile(id) -> Profile
+set_active_profile(id) -> Settings
+
+list_minecraft_versions(includeSnapshots) -> VersionSummary[]
+list_installed_versions() -> InstalledVersion[]
+
+get_java_installations() -> JavaInstallation[]
+get_app_paths() -> { root, instances, shared, logs, backups }
+read_latest_log() -> string[]
+
+start_install(profileId, versionId) -> jobId
+start_launch(profileId) -> jobId
+cancel_job(jobId) -> bool
+
+search_mods(query, mcVersion, loader, offset, limit) -> ModSearchResult
+install_mod(profileId, projectId) -> InstallReport
+list_installed_mods(profileId) -> InstalledMod[]
+remove_mod(profileId, projectId) -> bool
+
+list_backups() -> BackupInfo[]
+create_backup(profileId) -> BackupInfo
+restore_backup(profileId, backupId) -> RestoreReport
+delete_backup(profileId, backupId) -> ()
+
+get_hardware() -> { hardware, recommendation }
+get_usage() -> UsageSnapshot
+```
+
+Erreur :
+
+```json
+{
+  "code": "DB_ERROR",
+  "message": "La base de données locale n'a pas pu être lue.",
+  "details": "détail technique réservé au diagnostic"
+}
+```
+
+Le message principal est compréhensible. Le détail technique ne remplace jamais
+le message. Une erreur de commande n'est jamais convertie en succès.
+
+Événements réels :
+
+```text
+job://progress   { jobId, kind, stage, message, current, total,
+                   bytesDownloaded, bytesTotal, percent }
+job://finished   { jobId, kind, ok, message }
+launch://log     { jobId, line }
+```
+
+Les progressions sont regroupées à environ 120 ms, ou à chaque changement
+d'étape, pour éviter de saturer l'interface. Une fin de tâche est toujours
+envoyée, même après une erreur ou une annulation.
+
+## 6. Données locales
+
+SQLite, versionné par `PRAGMA user_version`, migration actuelle : 2.
+
+- `settings(id = 1, data JSON)` : un document validé.
+- `profiles(...)` : nom, description, version, loader, RAM, chemins, dates.
+- `versions(...)` : version installée, type, composant Java, version majeure,
+  dates d'installation et de vérification.
+
+Les mods et les sauvegardes ne créent pas de table : ils gardent leurs
+manifestes JSON et leurs archives sur disque. Une table de comptes sera ajoutée
+par migration le jour où la connexion Microsoft existera, jamais avant.
+
+## 7. Disque
+
+```text
+%APPDATA%\EclatLauncher\
+├─ eclat.db
+├─ logs\
+│  └─ latest.log
+├─ cache\
+├─ backups\
+├─ instances\<id-du-profil>\
+│  ├─ mods\
+│  ├─ config\
+│  ├─ saves\
+│  ├─ resourcepacks\
+│  └─ shaderpacks\
+└─ shared\
+   ├─ assets\
+   │  ├─ objects\<2 premiers caractères>\<hash>
+   │  ├─ indexes\<id>.json
+   │  └─ log_configs\<id>
+   ├─ libraries\
+   ├─ java\<composant>\
+   └─ versions\<id>\
+      ├─ <id>.json
+      ├─ <id>.jar
+      └─ natives\
+         ├─ java\
+         ├─ jna\
+         ├─ lwjgl\
+         └─ netty\
+```
+
+Le nom du dossier racine ne contient pas d'accent, pour éviter les problèmes
+d'encodage Java sous Windows. Les assets, bibliothèques et Java sont partagés.
+Les instances sont séparées.
+
+Les identifiants de profil et de version sont validés. Les chemins d'artefacts
+Maven sont relatifs et ne peuvent pas contenir `..`, un chemin absolu, un
+antislash ou un lecteur Windows.
+
+## 8. Installation Vanilla
+
+1. Validation de l'identifiant de version.
+2. Lecture de `version_manifest_v2.json`.
+3. Téléchargement du JSON de version et vérification de son SHA-1.
+4. Téléchargement du client.
+5. Filtrage des bibliothèques par les règles de l'OS et des fonctionnalités.
+6. Téléchargement des bibliothèques et des classifieurs `natives-*`.
+7. Lecture de l'index des assets, vérification SHA-1 et taille, écriture dans
+   `assets/indexes/<id>.json`.
+8. Téléchargement des objets d'assets par leur hash.
+9. Téléchargement de la configuration de journalisation.
+10. Extraction des natives avec protection contre les chemins ZIP malveillants.
+11. Préparation de Java.
+12. Enregistrement de la version dans SQLite.
+
+Le téléchargeur utilise 1 à 16 connexions, reprend les fichiers `.part`, fait
+trois tentatives et vérifie le SHA-1 avant le renommage final.
+
+## 9. Lancement
+
+1. Lecture du JSON de version installé.
+2. Vérification du client, des natives et des bibliothèques.
+3. Construction du classpath, sans les classifieurs de natives.
+4. Substitution des variables Mojang : dossier de jeu, assets, classpath,
+   version, résolution, pseudo, UUID.
+5. Ajout de `-Xms` et `-Xmx` selon la RAM du profil.
+6. Remplacement de `-Djava.library.path` par le dossier de natives extraites.
+7. Ajout de la configuration de journalisation et des arguments JVM.
+8. Ajout de `--fullscreen` si le réglage est actif.
+9. Démarrage du processus Java sans shell.
+10. Lecture de `stdout` et `stderr`, écriture dans `latest.log`, événement
+    `launch://log`.
+11. Attente du code de sortie et mise à jour de `lastPlayedAt`.
+
+Le mode local utilise un UUID hors ligne stable (MD5 de
+`OfflinePlayer:<pseudo>`, version 3), le jeton `0` et la session `-`. Aucun jeton
+Microsoft n'est stocké. Les serveurs en ligne qui exigent Mojang refusent ce mode.
+
+L'annulation arrête le téléchargement ou tue le processus Java. Sous Windows,
+`taskkill /PID <pid> /T /F` arrête aussi les processus enfants.
+
+## 10. Sécurité
+
+- Validation des identifiants de profil : ASCII, tiret, underscore.
+- Validation des composants de version et des chemins d'artefacts.
+- Toute extraction ZIP vérifie les chemins (`..`, absolus, entrées invalides).
+- Les téléchargements vérifient l'empreinte avant renommage atomique.
+- Aucun mot de passe ni jeton Microsoft stocké.
+- Le mode local est explicite et ne contourne pas l'authentification.
+- Télémétrie désactivée. Aucun envoi de logs sans action explicite.
+- L'installeur n'est pas signé. Windows peut afficher SmartScreen.
+
+## 11. Tests et vérifications
+
+| Vérification | Résultat |
+|---|---|
+| `cargo test --workspace` | 42 tests réussis, 0 échec |
+| `eclat-core` | 11 tests |
+| `core-profiles` | 7 tests |
+| `downloader` | 4 tests |
+| `core-java` | 4 tests |
+| `core-minecraft` | 15 tests |
+| Installation complète simulée | 1 test |
+| `cargo fmt --all -- --check` | Réussi |
+| `npm run build` | Réussi |
+| Type-check du calque Tauri avec un stub | Réussi |
+| Aperçu navigateur | Accueil, profils, manifeste, réglages, thème, journaux |
+| Compilation Tauri native | Non exécutée sous Linux |
+| Lancement réel de Minecraft | Non observé |
+| Installeur NSIS | Non produit |
+
+Le test d'installation complet utilise un serveur HTTP simulé. Il vérifie le
+téléchargement, les hashs, les natives, l'index des assets, Java et la base. Il
+ne prouve pas un téléchargement réel depuis Mojang.
+
+## 12. Dépendances externes vérifiées
+
+| Service | Fait vérifié | Conséquence |
+|---|---|---|
+| Mojang `piston-meta` | Version release 26.4 ; Java 25 (`java-runtime-epsilon`) | Table Java dynamique, pas codée en dur |
+| Runtimes Mojang | Clé Windows `windows-x64`, Java 8/16/17/21/25 | Runtime officiel par défaut |
+| Assets Mojang | `resources.download.minecraft.net`, index 36 | Téléchargement par hash |
+| Modrinth | 300 requêtes/min par IP, `User-Agent` obligatoire | Phase 5 |
+| `.mrpack` | `modrinth.index.json`, overrides, SHA-1 + SHA-512 | Phase 5 |
+| Fabric | Profil JSON par version de jeu et loader | Phase 4 |
+| Quilt | Profil JSON v3 | Phase 4 |
+| Forge | `promotions_slim.json`, installeur `--installClient` | Phase 4 |
+| NeoForge | `maven-metadata.xml`, installeur | Phase 4 |
+| Adoptium | API v3, JRE Windows x64, SHA-256 | Non implémenté |
+| Microsoft | Tenant `consumers`, device code ou PKCE | Phase 3 |
+| Mojang App ID | Revue manuelle obligatoire après mai 2023 | Dépendance externe |
+
+## 13. Décisions structurantes
+
+1. **Java hybride** : Java choisi, runtime Mojang, puis Java système. Temurin
+   n'est pas encore implémenté.
+2. **Stockage partagé** : assets, bibliothèques et Java communs, instances
+   isolées.
+3. **Téléchargeur unique** : reprise, hash, renommage atomique, erreurs.
+4. **SQLite côté Rust** : testable, pas d'accès base depuis JavaScript.
+5. **Loaders pilotés par les métadonnées** : un loader ne sera proposé que si sa
+   source officielle connaît la version du jeu.
+6. **Pas de promesse de FPS** : aucune mesure inventée.
+7. **Mode local honnête** : aucun faux compte Microsoft, aucune connexion aux
+   serveurs en ligne qui exigent Mojang.
+
+## 14. Limites actuelles
+
+- Le shell Tauri n'est pas compilé sous Linux (WebKit/GTK absent). Le calque de
+  commandes a été type-checké avec un stub temporaire, supprimé ensuite.
+- La fenêtre, les événements IPC et l'installeur doivent être testés sur Windows.
+- Aucun lancement réel de Minecraft n'a été observé.
+- Les téléchargements réels depuis Mojang n'ont pas été observés.
+- Les versions anciennes à assets virtuels ne sont pas garanties.
+- La connexion Microsoft est reportée en Phase 3 et dépend de la revue Mojang.
+- L'installeur Windows sera produit en Phase 8, sur Windows ou par CI.

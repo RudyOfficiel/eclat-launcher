@@ -1,0 +1,200 @@
+# Tester Éclat Launcher sur Windows
+
+## Choisir votre voie
+
+**Voie A — compilation automatique par GitHub (recommandée).**
+Aucun outil de développement sur votre PC. GitHub compile l'application sur une
+machine Windows et produit l'installeur `.exe`. Vous le téléchargez et
+l'exécutez comme n'importe quel logiciel.
+
+Le fichier `.github/workflows/windows.yml` contient cette compilation. Il se
+lance à chaque envoi sur `main`, à chaque étiquette `v*`, ou à la main depuis
+l'onglet **Actions**.
+
+### Mise en place, une seule fois
+
+1. Le dépôt existe : <https://github.com/RudyOfficiel/eclat-launcher>. Il doit
+   rester **vide** (pas de README, `.gitignore` ni licence ajoutés sur GitHub).
+2. Créer un jeton d'accès : **Settings → Developer settings → Personal access
+   tokens → Fine-grained tokens → Generate new token**. Choisir le dépôt
+   `eclat-launcher`, puis deux permissions : **Contents : Read and write** et
+   **Workflows : Read and write** (nécessaire pour envoyer le fichier de
+   compilation).
+3. Enregistrer le jeton dans Freebuff : **Settings → Project settings →
+   Secrets**, nom `GH_TOKEN`. Ne pas l'envoyer dans la conversation.
+4. Répondre dans la conversation que le jeton est enregistré.
+
+### Récupérer l'installeur
+
+1. Ouvrir le dépôt sur GitHub, onglet **Actions**.
+2. Ouvrir la dernière exécution de « Installeur Windows ».
+3. Télécharger l'artefact **eclat-launcher-windows** en bas de la page.
+4. Décompresser le fichier `.zip` : il contient
+   `Eclat Launcher_0.1.0_x64-setup.exe`.
+5. Double-cliquer sur l'installeur. Il s'installe pour l'utilisateur courant,
+sans droits administrateur.
+
+La première compilation prend environ 10 à 20 minutes. Les suivantes sont plus
+rapides grâce au cache.
+
+Si la compilation échoue, l'onglet **Actions** affiche l'étape et le message
+d'erreur exacts. Envoyez-moi la capture de l'erreur : je corrige le code.
+
+**Voie B — vous acceptez une installation unique de Node.js et Rust.**
+C'est la voie recommandée pour valider chaque phase. Une seule installation,
+puis deux commandes. Vous n'avez pas besoin de savoir programmer.
+
+## Ce que fait cette version
+
+Les phases 0 à 7 sont livrées, sauf la connexion Microsoft. L'application permet
+de créer des profils, installer Vanilla, Fabric ou Quilt, lancer le jeu avec un
+pseudo local, installer des mods Modrinth, mesurer le matériel et sauvegarder
+les mondes. Elle télécharge Java et les fichiers Minecraft au premier lancement.
+
+La connexion Microsoft reste absente : elle demande une inscription Azure et
+l'accord de Mojang. Forge et NeoForge ne sont pas pris en charge.
+
+## Prérequis (voie B)
+
+1. **Windows 10 version 1803 ou plus récente, ou Windows 11.**
+2. **Node.js LTS** : <https://nodejs.org/>.
+   Ou dans PowerShell :
+   ```powershell
+   winget install OpenJS.NodeJS.LTS
+   ```
+3. **Rust** : <https://rustup.rs/>.
+   Ou :
+   ```powershell
+   winget install Rustlang.Rustup
+   rustup default stable-msvc
+   ```
+4. **Outils C++ de Visual Studio Build Tools.**
+   ```powershell
+   winget install Microsoft.VisualStudio.2022.BuildTools --override "--quiet --wait --add Microsoft.VisualStudio.Workload.VCTools --includeRecommended"
+   ```
+5. **WebView2** : déjà présent sur Windows 11 et sur Windows 10 récent.
+   Sinon : <https://developer.microsoft.com/microsoft-edge/webview2/>.
+
+Fermez puis rouvrez PowerShell après chaque installation.
+
+## Vérifier l'environnement
+
+Dans le dossier du projet :
+
+```powershell
+powershell -ExecutionPolicy Bypass -File .\scripts\setup-windows.ps1
+```
+
+Le script ne modifie rien. Il indique ce qui manque et la commande exacte.
+
+## Lancer l'application
+
+```powershell
+cd C:\chemin\vers\eclat-launcher
+npm install
+npm run desktop:dev
+```
+
+La première compilation Rust peut prendre 5 à 15 minutes. Les suivantes sont
+plus rapides. Une fenêtre Éclat Launcher doit s'ouvrir.
+
+Si Windows affiche un avertissement SmartScreen pour l'installeur plus tard,
+c'est normal : l'application n'est pas encore signée. Cliquez sur
+« Informations complémentaires » puis « Exécuter quand même » uniquement si vous
+avez obtenu le fichier vous-même.
+
+## Créer l'installeur
+
+```powershell
+npm run desktop:build
+```
+
+Fichier attendu :
+
+```text
+src-tauri\target\release\bundle\nsis\Eclat Launcher_0.1.0_x64-setup.exe
+```
+
+L'installeur est en mode « utilisateur courant » : pas besoin des droits
+administrateur. Il n'est pas signé.
+
+## En cas de problème
+
+### `cargo` ou `rustc` introuvable
+
+Fermez PowerShell, rouvrez-le, puis :
+
+```powershell
+rustup default stable-msvc
+rustc -V
+```
+
+### Erreur `link.exe` ou `Microsoft C++ Build Tools`
+
+Installez la charge de travail « Développement Desktop en C++ » :
+
+```powershell
+winget install Microsoft.VisualStudio.2022.BuildTools --override "--quiet --wait --add Microsoft.VisualStudio.Workload.VCTools --includeRecommended"
+```
+
+### Page blanche au lancement
+
+Ouvrez la console de développement avec `Ctrl+Shift+I`. Une barrière d'erreur
+doit afficher le message. Vérifiez aussi que le port 3000 est libre.
+
+### Le port 3000 est utilisé
+
+Fermez l'autre programme, ou modifiez `server.port` dans `vite.config.ts` et
+`devUrl` dans `src-tauri/tauri.conf.json` avec le même numéro.
+
+## Parcours de test recommandé
+
+1. Créer un profil Vanilla avec la version 26.4.
+2. Cliquer sur JOUER. Si la version manque, accepter l'installation.
+3. Regarder les étapes : préparation, téléchargement, extraction, Java,
+   vérification. Les octets et le nombre de fichiers doivent progresser.
+4. Vérifier les fichiers sous `%APPDATA%\EclatLauncher` : `eclat.db`, `logs`,
+   `instances`, `shared\assets`, `shared\libraries`, `shared\java` et
+   `shared\versions`.
+5. Après l'installation, cliquer de nouveau sur JOUER. Minecraft doit démarrer
+   avec le pseudo local.
+6. Ouvrir Journaux : la sortie du jeu doit apparaître et `latest.log` doit être
+   écrit.
+7. Tester l'annulation pendant un téléchargement et pendant le jeu.
+8. Tester le thème, le plein écran et la résolution dans Paramètres.
+9. Créer un profil Fabric 26.4, cliquer sur JOUER, vérifier l'installation du
+   loader puis le démarrage du jeu.
+10. Ouvrir Mods, chercher « sodium », installer, vérifier le fichier dans
+    `instances/<id>/mods/` et la liste des mods installés.
+11. Créer une sauvegarde, modifier un monde, restaurer, vérifier le retour.
+12. Ouvrir Matériel pendant le jeu : l'usage CPU et RAM doit être réel.
+
+Le mode local n'est pas un compte Microsoft. Les serveurs en ligne qui exigent
+une authentification Mojang refusent la connexion. C'est normal et annoncé dans
+l'interface.
+
+## Ce qui n'est pas encore testable
+
+- La connexion Microsoft : elle n'existe pas encore (inscription Azure et accord
+  de Mojang).
+- Forge et NeoForge : refusés volontairement.
+- Les modpacks, shaders et packs de ressources : non gérés.
+- Les mises à jour automatiques : non implémentées.
+- L'installeur signé : non signé.
+
+Tout le reste (Vanilla, Fabric, Quilt, mods, optimisation, matériel,
+sauvegardes) est compilé et testé ici, mais doit encore être vu en vrai sur
+Windows.
+
+Ne considérez pas ces fonctions comme acquises avant leurs tests réels.
+
+## Si le jeu ne démarre pas
+
+- Vérifier que Java 25 est présent dans `%APPDATA%\EclatLauncher\shared\java`.
+- Vérifier le chemin Java dans Paramètres. Un Java manuel doit correspondre à la
+  version majeure demandée par Minecraft.
+- Ouvrir Journaux et Chercher la première erreur, pas seulement la dernière
+  ligne.
+- Vérifier que le dossier de l'instance n'est pas en lecture seule.
+- Les journaux et le code de sortie sont réels : une erreur n'est jamais
+  transformée en succès.

@@ -1,0 +1,13 @@
+[package]
+name = "core-system"
+version = "0.1.0"
+edition = "2021"
+license = "MIT"
+description = "Diagnostic matériel et recommandations de performance"
+
+[dependencies]
+serde = { version = "1", features = ["derive"] }
+sysinfo = "0.37"
+
+[dev-dependencies]
+tempfile = "3"

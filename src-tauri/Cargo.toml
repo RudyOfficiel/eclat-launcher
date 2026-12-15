@@ -1,0 +1,34 @@
+[package]
+name = "eclat-launcher"
+version = "0.1.0"
+description = "Éclat Launcher — launcher Minecraft Java Edition"
+edition = "2021"
+rust-version = "1.77.2"
+license = "MIT"
+
+[lib]
+name = "eclat_launcher_lib"
+crate-type = ["staticlib", "cdylib", "rlib"]
+
+[build-dependencies]
+tauri-build = { version = "2" }
+
+[dependencies]
+tauri = { version = "2" }
+serde = { version = "1", features = ["derive"] }
+eclat-core = { path = "../crates/eclat-core" }
+core-profiles = { path = "../crates/core-profiles" }
+core-java = { path = "../crates/core-java" }
+core-minecraft = { path = "../crates/core-minecraft" }
+downloader = { path = "../crates/downloader" }
+core-loaders = { path = "../crates/core-loaders" }
+core-mods = { path = "../crates/core-mods" }
+core-backup = { path = "../crates/core-backup" }
+core-system = { path = "../crates/core-system" }
+tokio = { version = "1", features = ["sync", "time"] }
+tokio-util = "0.7"
+uuid = { version = "1", features = ["v4"] }
+tracing = "0.1"
+tracing-subscriber = { version = "0.3", features = ["env-filter"] }
+
+[workspace]

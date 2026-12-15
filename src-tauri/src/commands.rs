@@ -1,0 +1,751 @@
+use std::io::{BufRead, BufReader};
+use std::sync::{Arc, Mutex};
+use std::time::{Duration, Instant};
+
+use core_java::{detect_java, resolve_java, JavaInstallation};
+use core_minecraft::install::{install_vanilla, InstallProgress};
+use core_minecraft::launch::{
+    build_launch_plan, read_version_json, spawn, LaunchProfile, LaunchSettings,
+};
+use core_minecraft::manifest::{fetch_manifest, VersionSummary};
+use core_profiles::{
+    model::{LoaderKind, NewProfile, Profile},
+    repo::ProfileRepo,
+};
+use downloader::DownloadProgress;
+use eclat_core::{
+    error::{CommandError, EclatError},
+    settings::{Settings, SettingsStore},
+    versions::{InstalledVersion, VersionStore},
+};
+use serde::Serialize;
+use tauri::{AppHandle, Emitter, Manager, State};
+
+use crate::state::AppState;
+
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AppInfo {
+    pub version: String,
+    pub platform: String,
+    pub phase: String,
+}
+
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AppPathsInfo {
+    pub root: String,
+    pub instances: String,
+    pub shared: String,
+    pub logs: String,
+    pub backups: String,
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct JobProgressEvent {
+    pub job_id: String,
+    pub kind: String,
+    pub stage: String,
+    pub message: String,
+    pub current: usize,
+    pub total: usize,
+    pub bytes_downloaded: u64,
+    pub bytes_total: u64,
+    pub percent: f64,
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct JobFinishedEvent {
+    pub job_id: String,
+    pub kind: String,
+    pub ok: bool,
+    pub message: String,
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct LaunchLogEvent {
+    pub job_id: String,
+    pub line: String,
+}
+
+#[tauri::command]
+pub fn app_info() -> AppInfo {
+    AppInfo {
+        version: env!("CARGO_PKG_VERSION").to_string(),
+        platform: std::env::consts::OS.to_string(),
+        phase: "Phases 0 à 7".to_string()
+    }
+}
+
+#[tauri::command]
+pub fn get_settings(state: State<'_, AppState>) -> Result<Settings, CommandError> {
+    SettingsStore::new(&state.db)
+        .load()
+        .map_err(CommandError::from)
+}
+
+#[tauri::command]
+pub fn save_settings(
+    state: State<'_, AppState>,
+    settings: Settings,
+) -> Result<Settings, CommandError> {
+    SettingsStore::new(&state.db)
+        .save(&settings)
+        .map_err(CommandError::from)?;
+    Ok(settings)
+}
+
+#[tauri::command]
+pub fn list_profiles(state: State<'_, AppState>) -> Result<Vec<Profile>, CommandError> {
+    ProfileRepo::new(&state.db)
+        .list()
+        .map_err(CommandError::from)
+}
+
+#[tauri::command]
+pub fn create_profile(
+    state: State<'_, AppState>,
+    profile: NewProfile,
+) -> Result<Profile, CommandError> {
+    ProfileRepo::new(&state.db)
+        .create(profile)
+        .map_err(CommandError::from)
+}
+
+#[tauri::command]
+pub fn update_profile(
+    state: State<'_, AppState>,
+    id: String,
+    profile: NewProfile,
+) -> Result<Profile, CommandError> {
+    let repo = ProfileRepo::new(&state.db);
+    let mut existing = repo.get(&id).map_err(CommandError::from)?;
+    existing.name = profile.name;
+    existing.description = profile.description.unwrap_or_default();
+    existing.mc_version = profile.mc_version;
+    existing.loader = profile.loader;
+    existing.loader_version = profile.loader_version;
+    existing.ram_mb = profile.ram_mb;
+    repo.update(&existing).map_err(CommandError::from)?;
+    Ok(existing)
+}
+
+#[tauri::command]
+pub fn delete_profile(state: State<'_, AppState>, id: String) -> Result<(), CommandError> {
+    let repo = ProfileRepo::new(&state.db);
+    let profiles = repo.list().map_err(CommandError::from)?;
+    if profiles.len() <= 1 {
+        return Err(CommandError::from(EclatError::Validation(
+            "Tu dois garder au moins un profil.".to_string(),
+        )));
+    }
+    repo.delete(&id).map_err(CommandError::from)?;
+
+    let store = SettingsStore::new(&state.db);
+    let mut settings = store.load().map_err(CommandError::from)?;
+    if settings.active_profile_id.as_deref() == Some(id.as_str()) {
+        if let Some(next) = repo.list().map_err(CommandError::from)?.first() {
+            settings.active_profile_id = Some(next.id.clone());
+            store.save(&settings).map_err(CommandError::from)?;
+        }
+    }
+    Ok(())
+}
+
+#[tauri::command]
+pub fn duplicate_profile(state: State<'_, AppState>, id: String) -> Result<Profile, CommandError> {
+    ProfileRepo::new(&state.db)
+        .duplicate(&id)
+        .map_err(CommandError::from)
+}
+
+#[tauri::command]
+pub fn set_active_profile(
+    state: State<'_, AppState>,
+    id: String,
+) -> Result<Settings, CommandError> {
+    let repo = ProfileRepo::new(&state.db);
+    repo.get(&id).map_err(CommandError::from)?;
+    let store = SettingsStore::new(&state.db);
+    let mut settings = store.load().map_err(CommandError::from)?;
+    settings.active_profile_id = Some(id);
+    store.save(&settings).map_err(CommandError::from)?;
+    Ok(settings)
+}
+
+#[tauri::command]
+pub async fn list_minecraft_versions(
+    include_snapshots: bool,
+) -> Result<Vec<VersionSummary>, CommandError> {
+    let client = core_minecraft::http_client().map_err(CommandError::from)?;
+    let manifest = fetch_manifest(&client).await.map_err(CommandError::from)?;
+    Ok(manifest
+        .versions
+        .into_iter()
+        .filter(|version| include_snapshots || version.version_type == "release")
+        .collect())
+}
+
+#[tauri::command]
+pub fn list_installed_versions(
+    state: State<'_, AppState>,
+) -> Result<Vec<InstalledVersion>, CommandError> {
+    VersionStore::new(&state.db)
+        .list()
+        .map_err(CommandError::from)
+}
+
+#[tauri::command]
+pub fn get_java_installations() -> Vec<JavaInstallation> {
+    detect_java()
+}
+
+#[tauri::command]
+pub fn get_app_paths(state: State<'_, AppState>) -> AppPathsInfo {
+    AppPathsInfo {
+        root: state.paths.root().to_string_lossy().to_string(),
+        instances: state.paths.instances_dir().to_string_lossy().to_string(),
+        shared: state.paths.shared_dir().to_string_lossy().to_string(),
+        logs: state.paths.logs_dir().to_string_lossy().to_string(),
+        backups: state.paths.backups_dir().to_string_lossy().to_string(),
+    }
+}
+
+#[tauri::command]
+pub fn read_latest_log(state: State<'_, AppState>) -> Result<Vec<String>, CommandError> {
+    let path = state.paths.logs_dir().join("latest.log");
+    if !path.is_file() {
+        return Ok(Vec::new());
+    }
+    let content = std::fs::read_to_string(&path).map_err(|error| {
+        CommandError::from(EclatError::Internal(format!(
+            "Le journal n'a pas pu être lu : {error}"
+        )))
+    })?;
+    let lines: Vec<String> = content.lines().map(str::to_string).collect();
+    let start = lines.len().saturating_sub(500);
+    Ok(lines[start..].to_vec())
+}
+
+#[tauri::command]
+pub async fn start_install(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    profile_id: String,
+    version_id: String,
+) -> Result<String, CommandError> {
+    let profile = ProfileRepo::new(&state.db)
+        .get(&profile_id)
+        .map_err(CommandError::from)?;
+    if profile.loader != LoaderKind::Vanilla {
+        if !core_loaders::is_supported(profile.loader) {
+            return Err(CommandError::from(EclatError::Validation(
+                "Forge et NeoForge ne sont pas encore pris en charge. Choisis Vanilla, Fabric ou Quilt."
+                    .to_string(),
+            )));
+        }
+        return start_loader_install(app, state, profile).await;
+    }
+    let settings = SettingsStore::new(&state.db)
+        .load()
+        .map_err(CommandError::from)?;
+    let concurrency = settings.max_concurrent_downloads as usize;
+    let custom_java = settings.java_path.clone();
+    let (job_id, cancel, _pid) = state.jobs.create();
+    let app_for_task = app.clone();
+    let job_id_for_task = job_id.clone();
+
+    tauri::async_runtime::spawn(async move {
+        let state = app_for_task.state::<AppState>();
+        let progress_app = app_for_task.clone();
+        let progress_job = job_id_for_task.clone();
+        let last_emit = Arc::new(Mutex::new(Instant::now() - Duration::from_secs(1)));
+        let last_stage = Arc::new(Mutex::new(String::new()));
+
+        let result = install_vanilla(
+            &state.paths,
+            &state.db,
+            &version_id,
+            custom_java.as_deref(),
+            concurrency,
+            cancel.clone(),
+            Arc::new(move |progress: InstallProgress| {
+                let stage = progress.stage.as_str().to_string();
+                let should_emit = {
+                    let mut last = last_emit
+                        .lock()
+                        .unwrap_or_else(|poisoned| poisoned.into_inner());
+                    let mut previous_stage = last_stage
+                        .lock()
+                        .unwrap_or_else(|poisoned| poisoned.into_inner());
+                    if *previous_stage != stage || last.elapsed() >= Duration::from_millis(120) {
+                        *last = Instant::now();
+                        *previous_stage = stage.clone();
+                        true
+                    } else {
+                        false
+                    }
+                };
+                if should_emit {
+                    emit_progress(
+                        &progress_app,
+                        &progress_job,
+                        "install",
+                        &stage,
+                        &progress.message,
+                        progress.current,
+                        progress.total,
+                        progress.bytes_downloaded,
+                        progress.bytes_total,
+                    );
+                }
+            }),
+        )
+        .await;
+
+        match result {
+            Ok(report) => {
+                if let Ok(mut profile) = ProfileRepo::new(&state.db).get(&profile_id) {
+                    profile.mc_version = version_id.clone();
+                    let _ = ProfileRepo::new(&state.db).update(&profile);
+                }
+                emit_finished(
+                    &app_for_task,
+                    &job_id_for_task,
+                    "install",
+                    true,
+                    &format!(
+                        "{} est installé. Java {} est prêt.",
+                        version_id, report.java.major
+                    ),
+                );
+            }
+            Err(error) => {
+                let message = match error {
+                    EclatError::Cancelled(_) => "Installation annulée.".to_string(),
+                    other => other.to_string(),
+                };
+                emit_finished(&app_for_task, &job_id_for_task, "install", false, &message);
+            }
+        }
+        state.jobs.finish(&job_id_for_task);
+    });
+
+    Ok(job_id)
+}
+
+#[tauri::command]
+pub async fn start_launch(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    profile_id: String,
+) -> Result<String, CommandError> {
+    let profile = ProfileRepo::new(&state.db)
+        .get(&profile_id)
+        .map_err(CommandError::from)?;
+    let version_id = if profile.loader == LoaderKind::Vanilla {
+        profile.mc_version.clone()
+    } else {
+        core_loaders::loader_version_id_for_profile(&state.paths, &profile)
+            .map_err(CommandError::from)?
+    };
+    if VersionStore::new(&state.db)
+        .get(&version_id)
+        .map_err(CommandError::from)?
+        .is_none()
+    {
+        return Err(CommandError::from(EclatError::NotFound(format!(
+            "La version {version_id} n'est pas installée. Installe-la depuis l'onglet Versions."
+        ))));
+    }
+    let settings = SettingsStore::new(&state.db)
+        .load()
+        .map_err(CommandError::from)?;
+    let (job_id, cancel, pid) = state.jobs.create();
+    let app_for_task = app.clone();
+    let job_id_for_task = job_id.clone();
+
+    tauri::async_runtime::spawn(async move {
+        let state = app_for_task.state::<AppState>();
+        emit_progress(
+            &app_for_task,
+            &job_id_for_task,
+            "launch",
+            "preparing",
+            "Préparation du lancement",
+            0,
+            0,
+            0,
+            0,
+        );
+
+        let version = match read_version_json(&state.paths, &version_id) {
+            Ok(version) => version,
+            Err(error) => {
+                emit_finished(
+                    &app_for_task,
+                    &job_id_for_task,
+                    "launch",
+                    false,
+                    &error.to_string(),
+                );
+                state.jobs.finish(&job_id_for_task);
+                return;
+            }
+        };
+
+        let (component, major) = version
+            .java_version
+            .as_ref()
+            .map(|java| (java.component.clone(), java.major_version))
+            .unwrap_or_else(|| ("jre-legacy".to_string(), 8));
+        let java_app = app_for_task.clone();
+        let java_job = job_id_for_task.clone();
+        let java = match resolve_java(
+            &state.paths,
+            settings.java_path.as_deref(),
+            &component,
+            major,
+            cancel.clone(),
+            Arc::new(move |progress: DownloadProgress| {
+                emit_progress(
+                    &java_app,
+                    &java_job,
+                    "launch",
+                    "java",
+                    &progress.current_label,
+                    progress.completed_files,
+                    progress.total_files,
+                    progress.bytes_downloaded,
+                    progress.bytes_total,
+                );
+            }),
+        )
+        .await
+        {
+            Ok(java) => java,
+            Err(error) => {
+                let message = match error {
+                    EclatError::Cancelled(_) => "Lancement annulé.".to_string(),
+                    other => other.to_string(),
+                };
+                emit_finished(&app_for_task, &job_id_for_task, "launch", false, &message);
+                state.jobs.finish(&job_id_for_task);
+                return;
+            }
+        };
+
+        let launch_profile = LaunchProfile {
+            id: profile.id.clone(),
+            name: profile.name.clone(),
+            mc_version: profile.mc_version.clone(),
+            ram_mb: profile.ram_mb,
+        };
+        let launch_settings = LaunchSettings {
+            local_username: settings.local_username.clone(),
+            jvm_args: settings.jvm_args.clone(),
+            resolution_width: settings.resolution_width,
+            resolution_height: settings.resolution_height,
+            fullscreen: settings.fullscreen,
+        };
+        let plan = match build_launch_plan(
+            &state.paths,
+            &version,
+            &launch_profile,
+            &launch_settings,
+            &java,
+        ) {
+            Ok(plan) => plan,
+            Err(error) => {
+                emit_finished(
+                    &app_for_task,
+                    &job_id_for_task,
+                    "launch",
+                    false,
+                    &error.to_string(),
+                );
+                state.jobs.finish(&job_id_for_task);
+                return;
+            }
+        };
+
+        emit_progress(
+            &app_for_task,
+            &job_id_for_task,
+            "launch",
+            "starting",
+            "Démarrage de Minecraft",
+            0,
+            0,
+            0,
+            0,
+        );
+        let mut child = match spawn(&plan) {
+            Ok(child) => child,
+            Err(error) => {
+                emit_finished(
+                    &app_for_task,
+                    &job_id_for_task,
+                    "launch",
+                    false,
+                    &error.to_string(),
+                );
+                state.jobs.finish(&job_id_for_task);
+                return;
+            }
+        };
+        let child_pid = child.id();
+        if let Ok(mut slot) = pid.lock() {
+            *slot = Some(child_pid);
+        }
+        if cancel.is_cancelled() {
+            let _ = child.kill();
+        }
+
+        let _ = std::fs::create_dir_all(state.paths.logs_dir());
+        let log_path = state.paths.logs_dir().join("latest.log");
+        let log_file = Arc::new(Mutex::new(std::fs::File::create(&log_path).ok()));
+        if let Ok(mut guard) = log_file.lock() {
+            if let Some(file) = guard.as_mut() {
+                use std::io::Write;
+                let _ = writeln!(
+                    file,
+                    "[Éclat] Lancement de {} avec Java {} ({})",
+                    profile.mc_version,
+                    java.version,
+                    java.path.display()
+                );
+            }
+        }
+
+        let stdout_thread = spawn_log_reader(
+            child.stdout.take(),
+            app_for_task.clone(),
+            job_id_for_task.clone(),
+            Arc::clone(&log_file),
+        );
+        let stderr_thread = spawn_log_reader(
+            child.stderr.take(),
+            app_for_task.clone(),
+            job_id_for_task.clone(),
+            Arc::clone(&log_file),
+        );
+
+        let status = child.wait();
+        if let Some(handle) = stdout_thread {
+            let _ = handle.join();
+        }
+        if let Some(handle) = stderr_thread {
+            let _ = handle.join();
+        }
+        if let Ok(mut slot) = pid.lock() {
+            *slot = None;
+        }
+        let _ = ProfileRepo::new(&state.db).touch_last_played(&profile.id);
+
+        let cancelled = cancel.is_cancelled();
+        let (ok, message) = if cancelled {
+            (false, "Lancement arrêté.".to_string())
+        } else {
+            match status {
+                Ok(status) if status.success() => (true, "Minecraft s'est fermé.".to_string()),
+                Ok(status) => (
+                    false,
+                    format!(
+                        "Minecraft s'est arrêté avec le code {}.",
+                        status.code().unwrap_or(-1)
+                    ),
+                ),
+                Err(error) => (
+                    false,
+                    format!("Impossible de suivre le processus Minecraft : {error}"),
+                ),
+            }
+        };
+        emit_finished(&app_for_task, &job_id_for_task, "launch", ok, &message);
+        state.jobs.finish(&job_id_for_task);
+    });
+
+    Ok(job_id)
+}
+
+#[tauri::command]
+pub fn cancel_job(state: State<'_, AppState>, job_id: String) -> bool {
+    state.jobs.cancel(&job_id)
+}
+
+/// Installe un loader (Fabric ou Quilt) dans une tâche annulable. La version
+/// Vanilla de base est installée d'abord, puis le profil loader est fusionné.
+async fn start_loader_install(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    profile: Profile,
+) -> Result<String, CommandError> {
+    let settings = SettingsStore::new(&state.db)
+        .load()
+        .map_err(CommandError::from)?;
+    let concurrency = settings.max_concurrent_downloads as usize;
+    let custom_java = settings.java_path.clone();
+    let (job_id, cancel, _pid) = state.jobs.create();
+    let app_for_task = app.clone();
+    let job_id_for_task = job_id.clone();
+    let profile_for_task = profile.clone();
+
+    tauri::async_runtime::spawn(async move {
+        let state = app_for_task.state::<AppState>();
+        let progress = install_progress_handler(app_for_task.clone(), job_id_for_task.clone());
+        let result = core_loaders::install_loader_profile(
+            &state.paths,
+            &state.db,
+            &profile_for_task,
+            custom_java.as_deref(),
+            concurrency,
+            cancel.clone(),
+            progress,
+        )
+        .await;
+
+        match result {
+            Ok(install) => {
+                if let Ok(mut stored) = ProfileRepo::new(&state.db).get(&profile_for_task.id) {
+                    stored.loader_version = Some(install.loader_version.clone());
+                    let _ = ProfileRepo::new(&state.db).update(&stored);
+                }
+                emit_finished(
+                    &app_for_task,
+                    &job_id_for_task,
+                    "install",
+                    true,
+                    &format!("{} est installé.", install.version_id),
+                );
+            }
+            Err(error) => {
+                let message = match error {
+                    EclatError::Cancelled(_) => "Installation annulée.".to_string(),
+                    other => other.to_string(),
+                };
+                emit_finished(&app_for_task, &job_id_for_task, "install", false, &message);
+            }
+        }
+        state.jobs.finish(&job_id_for_task);
+    });
+
+    Ok(job_id)
+}
+
+/// Progression d'installation limitée à un événement toutes les 120 ms, ou à
+/// chaque changement d'étape.
+fn install_progress_handler(
+    app: AppHandle,
+    job_id: String,
+) -> Arc<dyn Fn(InstallProgress) + Send + Sync> {
+    let last_emit = Arc::new(Mutex::new(Instant::now() - Duration::from_secs(1)));
+    let last_stage = Arc::new(Mutex::new(String::new()));
+    Arc::new(move |progress: InstallProgress| {
+        let stage = progress.stage.as_str().to_string();
+        let should_emit = {
+            let mut last = last_emit
+                .lock()
+                .unwrap_or_else(|poisoned| poisoned.into_inner());
+            let mut previous_stage = last_stage
+                .lock()
+                .unwrap_or_else(|poisoned| poisoned.into_inner());
+            if *previous_stage != stage || last.elapsed() >= Duration::from_millis(120) {
+                *last = Instant::now();
+                *previous_stage = stage.clone();
+                true
+            } else {
+                false
+            }
+        };
+        if should_emit {
+            emit_progress(
+                &app,
+                &job_id,
+                "install",
+                &stage,
+                &progress.message,
+                progress.current,
+                progress.total,
+                progress.bytes_downloaded,
+                progress.bytes_total,
+            );
+        }
+    })
+}
+
+fn emit_progress(
+    app: &AppHandle,
+    job_id: &str,
+    kind: &str,
+    stage: &str,
+    message: &str,
+    current: usize,
+    total: usize,
+    bytes_downloaded: u64,
+    bytes_total: u64,
+) {
+    let percent = if bytes_total > 0 {
+        (bytes_downloaded as f64 / bytes_total as f64) * 100.0
+    } else if total > 0 {
+        (current as f64 / total as f64) * 100.0
+    } else {
+        0.0
+    };
+    let _ = app.emit(
+        "job://progress",
+        JobProgressEvent {
+            job_id: job_id.to_string(),
+            kind: kind.to_string(),
+            stage: stage.to_string(),
+            message: message.to_string(),
+            current,
+            total,
+            bytes_downloaded,
+            bytes_total,
+            percent: percent.clamp(0.0, 100.0),
+        },
+    );
+}
+
+fn emit_finished(app: &AppHandle, job_id: &str, kind: &str, ok: bool, message: &str) {
+    let _ = app.emit(
+        "job://finished",
+        JobFinishedEvent {
+            job_id: job_id.to_string(),
+            kind: kind.to_string(),
+            ok,
+            message: message.to_string(),
+        },
+    );
+}
+
+fn spawn_log_reader<R: std::io::Read + Send + 'static>(
+    stream: Option<R>,
+    app: AppHandle,
+    job_id: String,
+    log_file: Arc<Mutex<Option<std::fs::File>>>,
+) -> Option<std::thread::JoinHandle<()>> {
+    let stream = stream?;
+    Some(std::thread::spawn(move || {
+        let reader = BufReader::new(stream);
+        for line in reader.lines().map_while(Result::ok) {
+            if let Ok(mut guard) = log_file.lock() {
+                if let Some(file) = guard.as_mut() {
+                    use std::io::Write;
+                    let _ = writeln!(file, "{line}");
+                }
+            }
+            let _ = app.emit(
+                "launch://log",
+                LaunchLogEvent {
+                    job_id: job_id.clone(),
+                    line,
+                },
+            );
+        }
+    }))
+}

@@ -1,0 +1,131 @@
+import { useEffect } from "react";
+import { CircleAlert } from "lucide-react";
+import { MotionConfig } from "motion/react";
+import {
+  HashRouter,
+  Route,
+  Routes,
+  useNavigate,
+} from "react-router-dom";
+import { LogoMark } from "./components/brand/Logo";
+import { AppShell } from "./components/layout/AppShell";
+import { Button } from "./components/ui/Button";
+import { Card } from "./components/ui/Card";
+import { TooltipProvider } from "./components/ui/Tooltip";
+import { BackupsPage } from "./features/backups/BackupsPage";
+import { DownloadsPage } from "./features/downloads/DownloadsPage";
+import { HardwarePage } from "./features/hardware/HardwarePage";
+import { HomePage } from "./features/home/HomePage";
+import { LogsPage } from "./features/logs/LogsPage";
+import { ModsPage } from "./features/mods/ModsPage";
+import { OptimizePage } from "./features/optimize/OptimizePage";
+import { ProfilesPage } from "./features/profiles/ProfilesPage";
+import { SettingsPage } from "./features/settings/SettingsPage";
+import { VersionsPage } from "./features/versions/VersionsPage";
+import { useTheme } from "./hooks/useTheme";
+import { useAppStore } from "./stores/app";
+
+function Splash() {
+  return (
+    <div className="flex h-full flex-col items-center justify-center gap-5 bg-bg">
+      <LogoMark className="h-16 w-16 animate-eclat-pulse" />
+      <p className="font-display text-[11px] font-medium tracking-[0.3em] text-subtle">
+        ÉCLAT LAUNCHER
+      </p>
+    </div>
+  );
+}
+
+function BootError({
+  message,
+  onRetry,
+}: {
+  message: string;
+  onRetry: () => void;
+}) {
+  return (
+    <div className="flex h-full items-center justify-center bg-bg p-6">
+      <Card className="w-full max-w-md p-6">
+        <div className="grid h-11 w-11 place-items-center rounded-xl border border-danger/20 bg-danger/10 text-danger">
+          <CircleAlert className="h-5 w-5" />
+        </div>
+        <h1 className="mt-4 font-display text-lg font-semibold">
+          Le launcher n'a pas pu démarrer
+        </h1>
+        <p className="mt-2 text-sm leading-relaxed text-muted">{message}</p>
+        <Button className="mt-5" onClick={onRetry}>
+          Réessayer
+        </Button>
+      </Card>
+    </div>
+  );
+}
+
+function NotFoundPage() {
+  const navigate = useNavigate();
+  return (
+    <div className="flex min-h-[50vh] items-center justify-center">
+      <Card className="max-w-md p-6 text-center">
+        <p className="font-display text-4xl font-semibold text-accent">404</p>
+        <h1 className="mt-2 font-display text-lg font-semibold">
+          Page introuvable
+        </h1>
+        <p className="mt-2 text-sm text-muted">
+          Cette route n'existe pas dans cette version.
+        </p>
+        <Button className="mt-5" onClick={() => navigate("/")}>
+          Retour à l'accueil
+        </Button>
+      </Card>
+    </div>
+  );
+}
+
+export default function App() {
+  const ready = useAppStore((state) => state.ready);
+  const bootError = useAppStore((state) => state.bootError);
+  const settings = useAppStore((state) => state.settings);
+  const bootstrap = useAppStore((state) => state.bootstrap);
+
+  useTheme(settings);
+
+  useEffect(() => {
+    void bootstrap();
+  }, [bootstrap]);
+
+  if (!ready) return <Splash />;
+  if (bootError) {
+    return (
+      <BootError
+        message={bootError}
+        onRetry={() => {
+          void bootstrap();
+        }}
+      />
+    );
+  }
+
+  return (
+    <TooltipProvider>
+      <MotionConfig reducedMotion={settings.animations ? "user" : "always"}>
+        <HashRouter>
+          <AppShell>
+            <Routes>
+              <Route path="/" element={<HomePage />} />
+              <Route path="/profiles" element={<ProfilesPage />} />
+              <Route path="/versions" element={<VersionsPage />} />
+              <Route path="/mods" element={<ModsPage />} />
+              <Route path="/optimize" element={<OptimizePage />} />
+              <Route path="/hardware" element={<HardwarePage />} />
+              <Route path="/downloads" element={<DownloadsPage />} />
+              <Route path="/logs" element={<LogsPage />} />
+              <Route path="/backups" element={<BackupsPage />} />
+              <Route path="/settings" element={<SettingsPage />} />
+              <Route path="*" element={<NotFoundPage />} />
+            </Routes>
+          </AppShell>
+        </HashRouter>
+      </MotionConfig>
+    </TooltipProvider>
+  );
+}

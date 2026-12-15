@@ -1,0 +1,536 @@
+use std::collections::{HashMap, HashSet};
+use std::path::PathBuf;
+use std::process::{Child, Command, Stdio};
+
+use core_java::JavaInstallation;
+use eclat_core::{error::EclatError, paths::AppPaths};
+use md5::{Digest, Md5};
+use serde::{Deserialize, Serialize};
+use uuid::Uuid;
+
+use crate::install::artifact_path;
+use crate::rules::{rules_allow, RuleContext};
+use crate::version::{Argument, VersionJson};
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct LaunchProfile {
+    pub id: String,
+    pub name: String,
+    pub mc_version: String,
+    pub ram_mb: u32,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct LaunchSettings {
+    pub local_username: String,
+    pub jvm_args: String,
+    pub resolution_width: u32,
+    pub resolution_height: u32,
+    pub fullscreen: bool,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct LaunchPlan {
+    pub program: PathBuf,
+    pub args: Vec<String>,
+    pub cwd: PathBuf,
+    pub env: Vec<(String, String)>,
+}
+
+pub fn offline_uuid(username: &str) -> String {
+    let mut hasher = Md5::new();
+    hasher.update(format!("OfflinePlayer:{username}").as_bytes());
+    let digest = hasher.finalize();
+    let mut bytes = [0u8; 16];
+    bytes.copy_from_slice(&digest);
+    bytes[6] = (bytes[6] & 0x0f) | 0x30;
+    bytes[8] = (bytes[8] & 0x3f) | 0x80;
+    Uuid::from_bytes(bytes).to_string()
+}
+
+pub fn read_version_json(paths: &AppPaths, version_id: &str) -> Result<VersionJson, EclatError> {
+    let path = paths
+        .version_dir(version_id)?
+        .join(format!("{version_id}.json"));
+    let bytes = std::fs::read(&path).map_err(|_| {
+        EclatError::NotFound(format!(
+            "La version {version_id} n'est pas installée. Installe-la depuis l'onglet Versions."
+        ))
+    })?;
+    serde_json::from_slice(&bytes)
+        .map_err(|error| EclatError::Internal(format!("Version JSON illisible : {error}")))
+}
+
+pub fn build_launch_plan(
+    paths: &AppPaths,
+    version: &VersionJson,
+    profile: &LaunchProfile,
+    settings: &LaunchSettings,
+    java: &JavaInstallation,
+) -> Result<LaunchPlan, EclatError> {
+    validate_username(&settings.local_username)?;
+    if version.main_class.trim().is_empty() {
+        return Err(EclatError::Validation(
+            "Cette version ne déclare pas de classe principale.".to_string(),
+        ));
+    }
+
+    let version_dir = paths.version_dir(&version.id)?;
+    let client_jar = version_dir.join(format!("{}.jar", version.id));
+    if !client_jar.is_file() {
+        return Err(EclatError::NotFound(
+            "Le fichier client de cette version est absent. Réinstalle la version.".to_string(),
+        ));
+    }
+    let natives_dir = paths.natives_dir(&version.id)?;
+    if !natives_dir.is_dir() {
+        return Err(EclatError::NotFound(
+            "Les bibliothèques natives sont absentes. Réinstalle la version.".to_string(),
+        ));
+    }
+    let game_dir = paths.instance_dir(&profile.id)?;
+    std::fs::create_dir_all(&game_dir)?;
+
+    let context = RuleContext::current();
+    let mut classpath_entries = vec![client_jar.clone()];
+    for library in &version.libraries {
+        if !rules_allow(&library.rules, &context) {
+            continue;
+        }
+        let Some(artifact) = library.resolved_artifact() else {
+            continue;
+        };
+        let path = artifact_path(&artifact, library, None)?;
+        let file = paths.libraries_dir().join(path);
+        if !file.is_file() {
+            return Err(EclatError::NotFound(format!(
+                "La bibliothèque {} est absente. Réinstalle la version.",
+                library.name
+            )));
+        }
+        classpath_entries.push(file);
+    }
+    let mut seen = HashSet::new();
+    classpath_entries.retain(|path| seen.insert(path.clone()));
+    let separator = if cfg!(windows) { ";" } else { ":" };
+    let classpath = classpath_entries
+        .iter()
+        .map(|path| path.to_string_lossy().to_string())
+        .collect::<Vec<_>>()
+        .join(separator);
+
+    let asset_index_name = version
+        .asset_index
+        .as_ref()
+        .map(|index| index.id.clone())
+        .unwrap_or_else(|| version.assets.clone());
+    let username = settings.local_username.trim();
+    let uuid = offline_uuid(username);
+    let launcher_version = env!("CARGO_PKG_VERSION");
+
+    let mut substitutions = HashMap::new();
+    substitutions.insert(
+        "natives_directory".to_string(),
+        natives_dir.to_string_lossy().to_string(),
+    );
+    substitutions.insert("launcher_name".to_string(), "EclatLauncher".to_string());
+    substitutions.insert("launcher_version".to_string(), launcher_version.to_string());
+    substitutions.insert("classpath".to_string(), classpath.clone());
+    substitutions.insert("classpath_separator".to_string(), separator.to_string());
+    substitutions.insert(
+        "library_directory".to_string(),
+        paths.libraries_dir().to_string_lossy().to_string(),
+    );
+    substitutions.insert("version_name".to_string(), version.id.clone());
+    substitutions.insert(
+        "game_directory".to_string(),
+        game_dir.to_string_lossy().to_string(),
+    );
+    substitutions.insert(
+        "assets_root".to_string(),
+        paths.assets_dir().to_string_lossy().to_string(),
+    );
+    substitutions.insert("assets_index_name".to_string(), asset_index_name);
+    substitutions.insert("auth_player_name".to_string(), username.to_string());
+    substitutions.insert("auth_uuid".to_string(), uuid);
+    substitutions.insert("auth_access_token".to_string(), "0".to_string());
+    substitutions.insert("auth_session".to_string(), "-".to_string());
+    substitutions.insert("clientid".to_string(), String::new());
+    substitutions.insert("auth_xuid".to_string(), String::new());
+    substitutions.insert("user_type".to_string(), "legacy".to_string());
+    substitutions.insert("version_type".to_string(), version.version_type.clone());
+    substitutions.insert(
+        "resolution_width".to_string(),
+        settings.resolution_width.to_string(),
+    );
+    substitutions.insert(
+        "resolution_height".to_string(),
+        settings.resolution_height.to_string(),
+    );
+    substitutions.insert(
+        "game_assets".to_string(),
+        paths.assets_dir().to_string_lossy().to_string(),
+    );
+    substitutions.insert("user_properties".to_string(), "{}".to_string());
+    substitutions.insert("profile_name".to_string(), profile.name.clone());
+    substitutions.insert(
+        "primary_jar".to_string(),
+        client_jar.to_string_lossy().to_string(),
+    );
+    substitutions.insert("quickPlayPath".to_string(), String::new());
+    substitutions.insert("quickPlaySingleplayer".to_string(), String::new());
+    substitutions.insert("quickPlayMultiplayer".to_string(), String::new());
+    substitutions.insert("quickPlayRealms".to_string(), String::new());
+
+    let mut jvm_args = vec![
+        format!("-Xms{}M", (profile.ram_mb / 2).clamp(256, 512)),
+        format!("-Xmx{}M", profile.ram_mb),
+    ];
+
+    if let Some(arguments) = &version.arguments {
+        for argument in evaluate_arguments(&arguments.jvm, &context, &substitutions)? {
+            if argument.starts_with("-Djava.library.path=") {
+                jvm_args.push(format!(
+                    "-Djava.library.path={}",
+                    natives_dir.to_string_lossy()
+                ));
+            } else {
+                jvm_args.push(argument);
+            }
+        }
+    } else {
+        jvm_args.push(format!(
+            "-Djava.library.path={}",
+            natives_dir.to_string_lossy()
+        ));
+        jvm_args.push("-cp".to_string());
+        jvm_args.push(classpath.clone());
+        jvm_args.push("-Dminecraft.launcher.brand=EclatLauncher".to_string());
+        jvm_args.push(format!("-Dminecraft.launcher.version={launcher_version}"));
+    }
+
+    if let Some(logging) = &version.logging {
+        if let Some(client_logging) = &logging.client {
+            let path = paths.log_configs_dir().join(&client_logging.file.id);
+            if path.is_file() {
+                let argument = client_logging
+                    .argument
+                    .replace("${path}", &path.to_string_lossy());
+                if !jvm_args.iter().any(|existing| existing == &argument) {
+                    jvm_args.push(argument);
+                }
+            }
+        }
+    }
+
+    jvm_args.extend(split_command_line(&settings.jvm_args));
+
+    if !jvm_args
+        .iter()
+        .any(|argument| argument == "-cp" || argument == "-classpath")
+    {
+        jvm_args.push("-cp".to_string());
+        jvm_args.push(classpath.clone());
+    }
+    if !jvm_args
+        .iter()
+        .any(|argument| argument.starts_with("-Djava.library.path="))
+    {
+        jvm_args.push(format!(
+            "-Djava.library.path={}",
+            natives_dir.to_string_lossy()
+        ));
+    }
+
+    let mut game_args = if let Some(arguments) = &version.arguments {
+        evaluate_arguments(&arguments.game, &context, &substitutions)?
+    } else if let Some(legacy) = &version.minecraft_arguments {
+        let mut values = Vec::new();
+        for token in split_command_line(legacy) {
+            values.push(substitute(&token, &substitutions)?);
+        }
+        values
+    } else {
+        vec![
+            "--username".to_string(),
+            username.to_string(),
+            "--session".to_string(),
+            "-".to_string(),
+            "--version".to_string(),
+            version.id.clone(),
+            "--gameDir".to_string(),
+            game_dir.to_string_lossy().to_string(),
+            "--assetsDir".to_string(),
+            paths.assets_dir().to_string_lossy().to_string(),
+            "--assetIndex".to_string(),
+            version.assets.clone(),
+            "--uuid".to_string(),
+            offline_uuid(username),
+            "--accessToken".to_string(),
+            "0".to_string(),
+            "--userType".to_string(),
+            "legacy".to_string(),
+            "--versionType".to_string(),
+            version.version_type.clone(),
+        ]
+    };
+
+    if settings.fullscreen && !game_args.iter().any(|argument| argument == "--fullscreen") {
+        game_args.push("--fullscreen".to_string());
+    }
+
+    let mut args = jvm_args;
+    args.push(version.main_class.clone());
+    args.extend(game_args);
+
+    Ok(LaunchPlan {
+        program: java.path.clone(),
+        args,
+        cwd: game_dir,
+        env: Vec::new(),
+    })
+}
+
+pub fn spawn(plan: &LaunchPlan) -> Result<Child, EclatError> {
+    let mut command = Command::new(&plan.program);
+    command
+        .args(&plan.args)
+        .current_dir(&plan.cwd)
+        .stdin(Stdio::null())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped());
+    for (key, value) in &plan.env {
+        command.env(key, value);
+    }
+    command.spawn().map_err(|error| {
+        EclatError::Internal(format!(
+            "Impossible de démarrer Java ({}). Vérifie le chemin de Java dans les réglages : {error}",
+            plan.program.display()
+        ))
+    })
+}
+
+fn validate_username(username: &str) -> Result<(), EclatError> {
+    let username = username.trim();
+    if !(3..=16).contains(&username.chars().count())
+        || !username
+            .chars()
+            .all(|character| character.is_ascii_alphanumeric() || character == '_')
+    {
+        return Err(EclatError::Validation(
+            "Le pseudo local doit contenir 3 à 16 lettres, chiffres ou tirets bas.".to_string(),
+        ));
+    }
+    Ok(())
+}
+
+fn evaluate_arguments(
+    arguments: &[Argument],
+    context: &RuleContext,
+    substitutions: &HashMap<String, String>,
+) -> Result<Vec<String>, EclatError> {
+    let mut values = Vec::new();
+    for argument in arguments {
+        match argument {
+            Argument::Plain(value) => values.push(substitute(value, substitutions)?),
+            Argument::Conditional { rules, value } => {
+                if rules_allow(rules, context) {
+                    for value in value.values() {
+                        values.push(substitute(&value, substitutions)?);
+                    }
+                }
+            }
+        }
+    }
+    Ok(values)
+}
+
+fn substitute(value: &str, substitutions: &HashMap<String, String>) -> Result<String, EclatError> {
+    let mut result = value.to_string();
+    for (key, replacement) in substitutions {
+        result = result.replace(&format!("${{{key}}}"), replacement);
+    }
+    if let Some(start) = result.find("${") {
+        let end = result[start..]
+            .find('}')
+            .map(|offset| start + offset + 1)
+            .unwrap_or(result.len());
+        return Err(EclatError::Validation(format!(
+            "Placeholder inconnu dans les arguments : {}",
+            &result[start..end]
+        )));
+    }
+    Ok(result)
+}
+
+pub fn split_command_line(input: &str) -> Vec<String> {
+    let mut arguments = Vec::new();
+    let mut current = String::new();
+    let mut quote: Option<char> = None;
+    let mut escaped = false;
+    for character in input.chars() {
+        if escaped {
+            current.push(character);
+            escaped = false;
+            continue;
+        }
+        if character == '\\' {
+            escaped = true;
+            continue;
+        }
+        if let Some(active) = quote {
+            if character == active {
+                quote = None;
+            } else {
+                current.push(character);
+            }
+        } else if character == '"' || character == '\'' {
+            quote = Some(character);
+        } else if character.is_whitespace() {
+            if !current.is_empty() {
+                arguments.push(std::mem::take(&mut current));
+            }
+        } else {
+            current.push(character);
+        }
+    }
+    if !current.is_empty() {
+        arguments.push(current);
+    }
+    arguments
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::version::VersionJson;
+    use eclat_core::paths::AppPaths;
+
+    fn fixture() -> VersionJson {
+        serde_json::from_str(include_str!("../tests/fixtures/26.4.json")).expect("fixture")
+    }
+
+    #[test]
+    fn offline_uuid_is_stable_and_version_three() {
+        let first = offline_uuid("Joueur");
+        let second = offline_uuid("Joueur");
+        assert_eq!(first, second);
+        assert_eq!(first.chars().nth(14), Some('3'));
+        assert_ne!(first, offline_uuid("AutreJoueur"));
+    }
+
+    #[test]
+    fn splits_quoted_jvm_arguments() {
+        assert_eq!(
+            split_command_line("-Xmx4G -Dfoo=\"bar baz\" '-Dqux=hello world'"),
+            vec!["-Xmx4G", "-Dfoo=bar baz", "-Dqux=hello world"]
+        );
+    }
+
+    #[test]
+    fn rejects_unknown_placeholders() {
+        let substitutions = HashMap::new();
+        assert!(substitute("${unknown}", &substitutions).is_err());
+        assert_eq!(substitute("hello", &substitutions).expect("plain"), "hello");
+    }
+
+    #[test]
+    fn builds_a_complete_plan_from_the_real_fixture() {
+        let directory = tempfile::tempdir().expect("temp dir");
+        let paths = AppPaths::with_root(directory.path());
+        let version = fixture();
+        let version_dir = paths.version_dir("26.4").expect("version dir");
+        std::fs::create_dir_all(&version_dir).expect("version dir");
+        std::fs::write(version_dir.join("26.4.jar"), b"client").expect("client jar");
+
+        let context = RuleContext::current();
+        for library in &version.libraries {
+            if !rules_allow(&library.rules, &context) {
+                continue;
+            }
+            if let Some(artifact) = library.resolved_artifact() {
+                let path = artifact_path(&artifact, library, None).expect("artifact path");
+                let destination = paths.libraries_dir().join(path);
+                std::fs::create_dir_all(destination.parent().expect("parent")).expect("dir");
+                std::fs::write(destination, b"library").expect("library");
+            }
+        }
+
+        let natives = paths.natives_dir("26.4").expect("natives");
+        std::fs::create_dir_all(&natives).expect("natives dir");
+        let log_configs = paths.log_configs_dir();
+        std::fs::create_dir_all(&log_configs).expect("logs dir");
+        std::fs::write(log_configs.join("client-1.21.2.xml"), b"<Configuration/>")
+            .expect("log config");
+
+        let java_path = directory.path().join("java");
+        std::fs::write(&java_path, b"fake").expect("java");
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            std::fs::set_permissions(&java_path, std::fs::Permissions::from_mode(0o755))
+                .expect("chmod");
+        }
+
+        let profile = LaunchProfile {
+            id: "00000000-0000-4000-8000-000000000001".to_string(),
+            name: "Test".to_string(),
+            mc_version: "26.4".to_string(),
+            ram_mb: 4096,
+        };
+        let settings = LaunchSettings {
+            local_username: "Joueur".to_string(),
+            jvm_args: "-Dtest.eclat=1".to_string(),
+            resolution_width: 1280,
+            resolution_height: 720,
+            fullscreen: true,
+        };
+        let java = JavaInstallation {
+            path: java_path.clone(),
+            version: "25.0.1".to_string(),
+            major: 25,
+            source: core_java::JavaSource::Managed,
+        };
+
+        let plan =
+            build_launch_plan(&paths, &version, &profile, &settings, &java).expect("launch plan");
+        assert_eq!(plan.program, java_path);
+        assert!(plan.args.contains(&"-Xmx4096M".to_string()));
+        assert!(plan.args.contains(&"-Dtest.eclat=1".to_string()));
+        assert!(plan
+            .args
+            .contains(&"net.minecraft.client.main.Main".to_string()));
+        assert!(plan.args.contains(&"--username".to_string()));
+        assert!(plan.args.contains(&"Joueur".to_string()));
+        assert!(plan.args.contains(&"--version".to_string()));
+        assert!(plan.args.contains(&"26.4".to_string()));
+        assert!(plan.args.contains(&"--assetIndex".to_string()));
+        assert!(plan.args.contains(&"36".to_string()));
+        assert!(plan.args.contains(&"--fullscreen".to_string()));
+        assert!(plan
+            .args
+            .iter()
+            .any(|argument| argument == &format!("-Djava.library.path={}", natives.display())));
+        assert!(plan
+            .args
+            .iter()
+            .any(|argument| argument.starts_with("-Dlog4j.configurationFile=")));
+        assert!(!plan.args.iter().any(|argument| argument.contains("${")));
+
+        let classpath_index = plan
+            .args
+            .iter()
+            .position(|argument| argument == "-cp")
+            .expect("classpath");
+        let classpath = &plan.args[classpath_index + 1];
+        assert!(classpath.contains("26.4.jar"));
+        if cfg!(windows) {
+            assert!(classpath.contains("natives-windows"));
+        } else {
+            assert!(!classpath.contains("natives-windows"));
+        }
+    }
+}

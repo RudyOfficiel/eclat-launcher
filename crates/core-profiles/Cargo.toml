@@ -1,0 +1,16 @@
+[package]
+name = "core-profiles"
+version = "0.1.0"
+edition = "2021"
+license = "MIT"
+description = "Modèles et stockage des profils Minecraft isolés"
+
+[dependencies]
+eclat-core = { path = "../eclat-core" }
+serde = { version = "1", features = ["derive"] }
+rusqlite = { version = "0.44", features = ["bundled"] }
+uuid = { version = "1", features = ["v4", "serde"] }
+chrono = { version = "0.4", features = ["serde"] }
+
+[dev-dependencies]
+tempfile = "3"

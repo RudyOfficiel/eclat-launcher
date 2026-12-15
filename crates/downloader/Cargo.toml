@@ -1,0 +1,21 @@
+[package]
+name = "downloader"
+version = "0.1.0"
+edition = "2021"
+license = "MIT"
+description = "Téléchargements parallèles, reprise, hash et annulation"
+
+[dependencies]
+eclat-core = { path = "../eclat-core" }
+reqwest = { version = "0.13", default-features = false, features = ["rustls", "rustls-native-certs", "stream", "gzip"] }
+tokio = { version = "1", features = ["fs", "io-util", "time", "sync", "macros", "rt"] }
+tokio-util = "0.7"
+futures = "0.3"
+sha1 = "0.11"
+hex = "0.4"
+serde = { version = "1", features = ["derive"] }
+
+[dev-dependencies]
+wiremock = "0.6"
+tempfile = "3"
+tokio = { version = "1", features = ["full"] }

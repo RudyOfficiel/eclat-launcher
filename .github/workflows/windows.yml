@@ -1,0 +1,73 @@
+name: Installeur Windows
+
+# Compile l'application sur une machine Windows de GitHub et produit
+# l'installeur NSIS. Le fichier .exe est ensuite téléchargeable dans l'onglet
+# Actions du dépôt.
+#
+# Lancement : à chaque envoi sur main, à chaque étiquette v*, ou à la main
+# depuis l'onglet Actions (« Run workflow »).
+
+on:
+  push:
+    branches: [main]
+    tags: ["v*"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  installeur:
+    name: Compiler l'installeur
+    runs-on: windows-latest
+    timeout-minutes: 60
+
+    steps:
+      - name: Récupérer le code
+        uses: actions/checkout@v4
+
+      - name: Installer Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Installer Rust
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Mettre en cache les dépendances Rust
+        uses: swatinem/rust-cache@v2
+        with:
+          workspaces: src-tauri
+
+      - name: Installer les dépendances de l'interface
+        run: npm ci
+
+      - name: Vérifier l'interface
+        run: npm run build
+
+      - name: Compiler l'application et l'installeur
+        run: npm run desktop:build
+        env:
+          CARGO_TERM_COLOR: always
+
+      - name: Vérifier que l'installeur existe
+        shell: pwsh
+        run: |
+          $exe = Get-ChildItem "src-tauri/target/release/bundle/nsis/*.exe"
+          if (-not $exe) { throw "Aucun installeur produit." }
+          $exe | ForEach-Object { "{0} ({1:N1} Mo)" -f $_.Name, ($_.Length / 1MB) }
+
+      - name: Publier l'installeur
+        uses: actions/upload-artifact@v4
+        with:
+          name: eclat-launcher-windows
+          path: src-tauri/target/release/bundle/nsis/*.exe
+          if-no-files-found: error
+          retention-days: 30
+
+      - name: Résumé
+        shell: pwsh
+        run: |
+          "L'installeur est prêt." | Out-File -FilePath $env:GITHUB_STEP_SUMMARY -Append
+          "Téléchargez l'artefact **eclat-launcher-windows** en bas de cette page, puis décompressez-le." | Out-File -FilePath $env:GITHUB_STEP_SUMMARY -Append
