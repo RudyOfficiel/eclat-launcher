@@ -5,6 +5,7 @@
 //! fichiers qui n'appartiennent pas à Éclat Launcher.
 
 pub mod model;
+pub mod transfer;
 
 use std::collections::BTreeSet;
 use std::fs::File;
@@ -19,6 +20,10 @@ use zip::{CompressionMethod, ZipArchive, ZipWriter};
 
 pub use model::{
     BackupInfo, BackupKind, BackupManifest, RestoreReport, APP_TAG, FORMAT_VERSION, MANIFEST_NAME,
+};
+pub use transfer::{
+    export_all_data, import_all_data, FullExportManifest, FullExportReport, FullImportReport,
+    FULL_EXPORT_APP, FULL_EXPORT_FORMAT, FULL_EXPORT_MANIFEST,
 };
 
 /// Folders copied from the instance. Anything else (mods, options of other

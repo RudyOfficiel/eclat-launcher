@@ -31,7 +31,7 @@ l'onglet **Actions**.
 2. Ouvrir la dernière exécution de « Installeur Windows ».
 3. Télécharger l'artefact **eclat-launcher-windows** en bas de la page.
 4. Décompresser le fichier `.zip` : il contient
-   `Eclat Launcher_0.2.0_x64-setup.exe`.
+   `Eclat Launcher_0.3.0_x64-setup.exe`.
 5. Double-cliquer sur l'installeur. Il s'installe pour l'utilisateur courant,
 sans droits administrateur.
 
@@ -41,9 +41,10 @@ rapides grâce au cache. La version 0.2.0 a été compilée le 15 décembre 2026
 l'artefact `eclat-launcher-windows` contient
 `Eclat Launcher_0.2.0_x64-setup.exe` (6 044 450 octets, SHA-256
 `ce6d89b3d643a000393336fe510ec44e3f821193c139e977a49a792cc076e52e`).
-La version 0.1.0 avait été compilée le même jour
-([exécution 49480550974](https://github.com/RudyOfficiel/eclat-launcher/actions/runs/49480550974)).
-L'installeur 0.2.0 n'a pas encore été installé ni testé sur un PC Windows.
+La version 0.3.0 est produite par le même workflow : ouvrir la dernière
+exécution de « Installeur Windows » et télécharger l'artefact
+`eclat-launcher-windows`. Aucun installeur 0.3.0 n'a encore été installé ni
+testé sur un PC Windows.
 
 Si la compilation échoue, l'onglet **Actions** affiche l'étape et le message
 d'erreur exacts. Envoyez-moi la capture de l'erreur : je corrige le code.
@@ -64,7 +65,10 @@ efface aussi son dossier de jeu, ses sauvegardes et les versions qui ne servent
 
 La connexion Microsoft reste absente : elle demande une inscription Azure et
 l'accord de Mojang. Le thème clair, les animations, les effets sonores et la
-signature « Créé par Rudy » font partie de l'interface.
+signature « Créé par Rudy » font partie de l'interface. Dans l'onglet Mods, les
+mods les plus téléchargés s'affichent sans recherche. Dans Paramètres, la
+section « Sauvegarde complète » exporte et importe tous les profils, les
+réglages et les sauvegardes de mondes dans une seule archive `.zip`.
 
 ## Prérequis (voie B)
 
@@ -124,11 +128,11 @@ npm run desktop:build
 Fichier attendu :
 
 ```text
-src-tauri\target\release\bundle\nsis\Eclat Launcher_0.2.0_x64-setup.exe
+src-tauri\target\release\bundle\nsis\Eclat Launcher_0.3.0_x64-setup.exe
 ```
 
 L'installeur est en mode « utilisateur courant » : pas besoin des droits
-administrateur. Il n'est pas signé. La version 0.2.0 produite par GitHub
+administrateur. Il n'est pas signé. La version 0.3.0 produite par GitHub
 Actions n'a pas encore été installée ni testée sur un PC Windows.
 
 ## En cas de problème
@@ -180,9 +184,12 @@ Fermez l'autre programme, ou modifiez `server.port` dans `vite.config.ts` et
 10. Créer un profil Forge 26.4 puis un profil NeoForge 26.4, cliquer sur JOUER.
     Éclat télécharge l'installateur officiel, l'exécute avec Java, puis lance le
     jeu. L'installation peut prendre plusieurs minutes.
-11. Ouvrir Mods, chercher « sodium », vérifier que les icônes s'affichent,
-    installer, vérifier le fichier dans `instances/<id>/mods/` et la liste des
-    mods installés.
+11. Ouvrir Mods avec un profil Fabric : les mods les plus téléchargés
+    (Fabric API, Sodium, Iris…) doivent s'afficher sans rien taper, avec leurs
+    icônes. Chercher « sodium », vérifier que les icônes s'affichent, installer,
+    vérifier le fichier dans `instances/<id>/mods/` et la liste des mods
+    installés. Vider le champ puis cliquer sur Chercher pour revenir aux plus
+    téléchargés.
 12. Créer une sauvegarde, modifier un monde, restaurer, vérifier le retour.
 13. Ouvrir Matériel pendant le jeu : l'usage CPU et RAM doit être réel.
 14. Basculer le thème avec le soleil en haut à droite : le thème clair doit
@@ -191,6 +198,14 @@ Fermez l'autre programme, ou modifiez `server.port` dans `vite.config.ts` et
     et ses versions non partagées doivent disparaître de `%APPDATA%\EclatLauncher`.
 16. Vérifier les animations, les petits sons (désactivables dans Paramètres) et
     la signature « Créé par Rudy » en bas à gauche.
+17. Dans Paramètres → Sauvegarde complète, cliquer sur « Exporter tout »,
+    enregistrer l'archive `.zip` (par exemple dans OneDrive), puis vérifier que
+    le message indique le nombre de profils et de sauvegardes.
+18. Sur un autre PC (ou après avoir supprimé un profil de test), cliquer sur
+    « Importer une sauvegarde », choisir l'archive : les profils, les réglages et
+    les sauvegardes de mondes doivent revenir, et un doublon doit s'appeler
+    « … (importé) ». Un fichier `.zip` quelconque doit être refusé avec un
+    message clair.
 
 Le mode local n'est pas un compte Microsoft. Les serveurs en ligne qui exigent
 une authentification Mojang refusent la connexion. C'est normal et annoncé dans
@@ -218,6 +233,9 @@ Ne considérez pas ces fonctions comme acquises avant leurs tests réels.
 
 ## Si le jeu ne démarre pas
 
+- Lire d'abord le message affiché par Éclat : il indique souvent la cause
+  (mémoire insuffisante, Java trop ancien, mod incompatible, fichier manquant,
+  connexion Internet).
 - Vérifier que Java 25 est présent dans `%APPDATA%\EclatLauncher\shared\java`.
 - Vérifier le chemin Java dans Paramètres. Un Java manuel doit correspondre à la
   version majeure demandée par Minecraft.

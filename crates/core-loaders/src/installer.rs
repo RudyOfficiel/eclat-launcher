@@ -429,14 +429,46 @@ async fn run_installer(
             .rev()
             .collect::<Vec<_>>()
             .join(" | ");
-        let suffix = if details.is_empty() {
-            String::new()
+        eprintln!(
+            "[Éclat] L'installateur {label} a échoué (code {:?}) : {details}",
+            status.code()
+        );
+        let lower = details.to_lowercase();
+        let has = |needles: &[&str]| needles.iter().any(|needle| lower.contains(needle));
+        let cause = if has(&[
+            "outofmemoryerror",
+            "could not reserve enough space",
+            "java heap space",
+        ]) {
+            "Pas assez de mémoire pour lancer l'installateur. Ferme des applications, puis réessaie."
+        } else if has(&["unsupportedclassversionerror", "class file version"]) {
+            "La version de Java est trop ancienne pour cet installateur. Laisse le champ Java vide dans Paramètres pour qu'Éclat télécharge la bonne version."
+        } else if has(&[
+            "unknownhostexception",
+            "connectexception",
+            "sockettimeoutexception",
+            "network is unreachable",
+            "connection reset",
+        ]) {
+            "L'installateur n'a pas pu accéder à Internet. Vérifie ta connexion, puis réessaie."
+        } else if has(&[
+            "accessdeniedexception",
+            "permission denied",
+            "access is denied",
+        ]) {
+            "Windows a refusé l'accès à un fichier pendant l'installation. Ferme le programme qui l'utilise, puis réessaie."
+        } else if has(&[
+            "unable to access jarfile",
+            "nosuchfileexception",
+            "filenotfoundexception",
+            "no such file",
+        ]) {
+            "Un fichier nécessaire à l'installateur est introuvable. Réinstalle la version depuis l'onglet Versions, puis réessaie."
         } else {
-            format!(" Dernières lignes : {details}")
+            "Vérifie l'espace disque et ta connexion Internet, puis réessaie."
         };
         return Err(EclatError::Internal(format!(
-            "L'installateur {label} a échoué (code {}).{suffix}",
-            status.code().unwrap_or(-1)
+            "L'installateur {label} n'a pas pu terminer. {cause}"
         )));
     }
     Ok(())

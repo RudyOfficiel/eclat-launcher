@@ -3,6 +3,8 @@ import type {
   AppInfo,
   AppPathsInfo,
   DeleteProfileReport,
+  ExportAllReport,
+  ImportAllReport,
   InstalledVersion,
   JavaInstallation,
   NewProfile,
@@ -176,6 +178,8 @@ function mockGetAppPaths(): AppPathsInfo {
 
 const browserOnlyError =
   "L'installation et le lancement réels nécessitent l'application Windows. L'aperçu navigateur ne simule rien.";
+const browserTransferError =
+  "L'export et l'import complets nécessitent l'application Windows. L'aperçu navigateur ne copie aucun fichier.";
 
 export const ipc = {
   async getSettings(): Promise<Settings> {
@@ -264,16 +268,68 @@ export const ipc = {
 
   async appInfo(): Promise<AppInfo> {
     if (!isTauri) {
-      return { version: "0.2.0", platform: "web-preview" };
+      return { version: "0.3.0", platform: "web-preview" };
     }
     return invoke<AppInfo>("app_info");
   },
+
+  async exportAll(destination: string): Promise<ExportAllReport> {
+    if (!isTauri) throw new Error(browserTransferError);
+    return invoke<ExportAllReport>("export_all_data", { destination });
+  },
+
+  async importAll(archivePath: string): Promise<ImportAllReport> {
+    if (!isTauri) throw new Error(browserTransferError);
+    return invoke<ImportAllReport>("import_all_data", { archivePath });
+  },
 };
 
+/** Traduit les codes techniques restants en phrases compréhensibles. */
+function humanizeErrorMessage(message: string): string {
+  const lower = message.toLowerCase();
+  const has = (...needles: string[]) =>
+    needles.some((needle) => lower.includes(needle));
+  if (
+    has(
+      "outofmemoryerror",
+      "out of memory",
+      "could not reserve enough space",
+      "java heap space",
+      "pas assez de mémoire",
+      "insufficient memory",
+    )
+  ) {
+    return "Pas assez de mémoire pour continuer. Ferme des applications ouvertes, réduis la RAM du profil dans Profils, puis réessaie.";
+  }
+  if (has("os error 112", "os error 28", "os error 39", "no space left", "disk full")) {
+    return "Pas assez d'espace disque. Libère de la place sur le disque, puis réessaie.";
+  }
+  if (has("os error 5", "access is denied", "permission denied", "accès refusé")) {
+    return "Windows a refusé l'accès à un fichier nécessaire. Ferme le programme qui l'utilise ou vérifie les droits, puis réessaie.";
+  }
+  if (
+    has(
+      "os error 2",
+      "os error 3",
+      "no such file or directory",
+      "cannot find the file",
+    )
+  ) {
+    return "Un fichier nécessaire est introuvable. Vérifie que la version est bien installée et que Java est présent, puis réessaie.";
+  }
+  if (
+    /code\s+-?\d+/.test(lower) &&
+    /arrêté|arrêt|sortie|exited|exit/.test(lower)
+  ) {
+    return "Minecraft s'est arrêté à cause d'une erreur pendant le démarrage. Ouvre l'onglet Journaux pour voir la première erreur.";
+  }
+  return message;
+}
+
 export function errorMessage(error: unknown): string {
-  if (typeof error === "string") return error;
+  if (typeof error === "string") return humanizeErrorMessage(error);
   if (error && typeof error === "object" && "message" in error) {
-    return String((error as { message: unknown }).message);
+    return humanizeErrorMessage(String((error as { message: unknown }).message));
   }
   return "Une erreur inattendue est survenue.";
 }

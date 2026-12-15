@@ -1,6 +1,9 @@
-use core_backup::{self as backups, BackupInfo, BackupKind, RestoreReport};
+use core_backup::{
+    self as backups, BackupInfo, BackupKind, FullExportReport, FullImportReport, RestoreReport,
+};
 use core_profiles::repo::ProfileRepo;
 use eclat_core::error::CommandError;
+use std::path::PathBuf;
 use tauri::State;
 
 use crate::state::AppState;
@@ -40,4 +43,24 @@ pub fn delete_backup(
     backup_id: String,
 ) -> Result<(), CommandError> {
     backups::delete_backup(&state.paths, &profile_id, &backup_id).map_err(CommandError::from)
+}
+
+/// Exporte profils, réglages et sauvegardes de mondes dans une seule archive.
+#[tauri::command]
+pub fn export_all_data(
+    state: State<'_, AppState>,
+    destination: String,
+) -> Result<FullExportReport, CommandError> {
+    backups::export_all_data(&state.paths, &state.db, &PathBuf::from(destination))
+        .map_err(CommandError::from)
+}
+
+/// Importe une archive complète créée par l'export de tous les profils.
+#[tauri::command]
+pub fn import_all_data(
+    state: State<'_, AppState>,
+    archive_path: String,
+) -> Result<FullImportReport, CommandError> {
+    backups::import_all_data(&state.paths, &state.db, &PathBuf::from(archive_path))
+        .map_err(CommandError::from)
 }

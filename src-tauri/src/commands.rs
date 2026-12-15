@@ -16,7 +16,7 @@ use core_profiles::{
 };
 use downloader::DownloadProgress;
 use eclat_core::{
-    error::{CommandError, EclatError},
+    error::{friendly_message, CommandError, EclatError},
     settings::{Settings, SettingsStore},
     versions::{remove_unused_versions, InstalledVersion, VersionStore},
 };
@@ -386,7 +386,7 @@ pub async fn start_install(
             Err(error) => {
                 let message = match error {
                     EclatError::Cancelled(_) => "Installation annulée.".to_string(),
-                    other => other.to_string(),
+                    other => friendly_message(&other),
                 };
                 emit_finished(&app_for_task, &job_id_for_task, "install", false, &message);
             }
@@ -450,7 +450,7 @@ pub async fn start_launch(
                     &job_id_for_task,
                     "launch",
                     false,
-                    &error.to_string(),
+                    &friendly_message(&error),
                 );
                 state.jobs.finish(&job_id_for_task);
                 return;
@@ -490,7 +490,7 @@ pub async fn start_launch(
             Err(error) => {
                 let message = match error {
                     EclatError::Cancelled(_) => "Lancement annulé.".to_string(),
-                    other => other.to_string(),
+                    other => friendly_message(&other),
                 };
                 emit_finished(&app_for_task, &job_id_for_task, "launch", false, &message);
                 state.jobs.finish(&job_id_for_task);
@@ -525,7 +525,7 @@ pub async fn start_launch(
                     &job_id_for_task,
                     "launch",
                     false,
-                    &error.to_string(),
+                    &friendly_message(&error),
                 );
                 state.jobs.finish(&job_id_for_task);
                 return;
@@ -551,7 +551,7 @@ pub async fn start_launch(
                     &job_id_for_task,
                     "launch",
                     false,
-                    &error.to_string(),
+                    &friendly_message(&error),
                 );
                 state.jobs.finish(&job_id_for_task);
                 return;
@@ -607,6 +607,7 @@ pub async fn start_launch(
         let _ = ProfileRepo::new(&state.db).touch_last_played(&profile.id);
 
         let cancelled = cancel.is_cancelled();
+        let log_tail = read_log_tail(&log_path, 96 * 1024);
         let (ok, message) = if cancelled {
             (false, "Lancement arrêté.".to_string())
         } else {
@@ -614,15 +615,9 @@ pub async fn start_launch(
                 Ok(status) if status.success() => (true, "Minecraft s'est fermé.".to_string()),
                 Ok(status) => (
                     false,
-                    format!(
-                        "Minecraft s'est arrêté avec le code {}.",
-                        status.code().unwrap_or(-1)
-                    ),
+                    core_minecraft::launch::explain_exit(status.code(), &log_tail),
                 ),
-                Err(error) => (
-                    false,
-                    format!("Impossible de suivre le processus Minecraft : {error}"),
-                ),
+                Err(error) => (false, friendly_message(&EclatError::Io(error))),
             }
         };
         emit_finished(&app_for_task, &job_id_for_task, "launch", ok, &message);
@@ -686,7 +681,7 @@ async fn start_loader_install(
             Err(error) => {
                 let message = match error {
                     EclatError::Cancelled(_) => "Installation annulée.".to_string(),
-                    other => other.to_string(),
+                    other => friendly_message(&other),
                 };
                 emit_finished(&app_for_task, &job_id_for_task, "install", false, &message);
             }
@@ -695,6 +690,15 @@ async fn start_loader_install(
     });
 
     Ok(job_id)
+}
+
+/// Derniers octets du journal, pour reconnaître une cause d'arrêt connue.
+fn read_log_tail(path: &Path, max_bytes: usize) -> String {
+    let Ok(bytes) = std::fs::read(path) else {
+        return String::new();
+    };
+    let start = bytes.len().saturating_sub(max_bytes);
+    String::from_utf8_lossy(&bytes[start..]).to_string()
 }
 
 /// Progression d'installation limitée à un événement toutes les 120 ms, ou à

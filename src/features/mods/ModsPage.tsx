@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import {
   CircleAlert,
   Download,
@@ -8,6 +8,7 @@ import {
   RefreshCw,
   Search,
   Trash2,
+  TrendingUp,
 } from "lucide-react";
 import { motion } from "motion/react";
 import { Badge } from "../../components/ui/Badge";
@@ -134,11 +135,13 @@ export function ModsPage() {
   const push = useToastStore((state) => state.push);
 
   const [query, setQuery] = useState("");
+  const [submittedQuery, setSubmittedQuery] = useState("");
   const [hits, setHits] = useState<ModSearchHit[]>([]);
   const [total, setTotal] = useState(0);
   const [loading, setLoading] = useState(false);
   const [loadingMore, setLoadingMore] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const requestSeq = useRef(0);
 
   const [installed, setInstalled] = useState<InstalledMod[]>([]);
   const [installedError, setInstalledError] = useState<string | null>(null);
@@ -156,9 +159,6 @@ export function ModsPage() {
 
   useEffect(() => {
     let cancelled = false;
-    setHits([]);
-    setTotal(0);
-    setError(null);
     if (!activeProfile) {
       setInstalled([]);
       return;
@@ -177,13 +177,46 @@ export function ModsPage() {
     };
   }, [activeProfile]);
 
-  async function search(offset = 0) {
-    if (!activeProfile) return;
-    if (!supported) return;
-    if (offset === 0 && query.trim().length === 0) {
-      setError("Saisis le nom d'un mod avant de chercher.");
+  const featuredKey = activeProfile && supported
+    ? `${activeProfile.id}|${activeProfile.mcVersion}|${activeProfile.loader}`
+    : null;
+
+  // Sans recherche, l'onglet met en avant les mods les plus téléchargés de
+  // Modrinth compatibles avec le profil actif.
+  useEffect(() => {
+    requestSeq.current += 1;
+    const seq = requestSeq.current;
+    setHits([]);
+    setTotal(0);
+    setError(null);
+    setSubmittedQuery("");
+    setQuery("");
+    setLoadingMore(false);
+    if (!featuredKey || !activeProfile) {
+      setLoading(false);
       return;
     }
+    setLoading(true);
+    modsIpc
+      .search("", activeProfile.mcVersion, activeProfile.loader, 0)
+      .then((result) => {
+        if (seq !== requestSeq.current) return;
+        setHits(result.hits);
+        setTotal(result.totalHits);
+      })
+      .catch((err: unknown) => {
+        if (seq === requestSeq.current) setError(errorMessage(err));
+      })
+      .finally(() => {
+        if (seq === requestSeq.current) setLoading(false);
+      });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [featuredKey]);
+
+  async function search(offset = 0, rawQuery = query) {
+    if (!activeProfile || !supported) return;
+    const text = rawQuery.trim();
+    const seq = offset === 0 ? ++requestSeq.current : requestSeq.current;
     if (offset === 0) {
       setLoading(true);
       setError(null);
@@ -192,20 +225,26 @@ export function ModsPage() {
     }
     try {
       const result = await modsIpc.search(
-        query,
+        text,
         activeProfile.mcVersion,
         activeProfile.loader,
         offset,
       );
+      if (seq !== requestSeq.current) return;
       setTotal(result.totalHits);
-      setHits((current) =>
-        offset === 0 ? result.hits : [...current, ...result.hits],
-      );
+      if (offset === 0) {
+        setSubmittedQuery(text);
+        setHits(result.hits);
+      } else {
+        setHits((current) => [...current, ...result.hits]);
+      }
     } catch (err) {
-      setError(errorMessage(err));
+      if (seq === requestSeq.current) setError(errorMessage(err));
     } finally {
-      setLoading(false);
-      setLoadingMore(false);
+      if (seq === requestSeq.current) {
+        setLoading(false);
+        setLoadingMore(false);
+      }
     }
   }
 
@@ -292,8 +331,9 @@ export function ModsPage() {
             <Badge variant="accent">Modrinth</Badge>
           </div>
           <p className="mt-2 max-w-2xl text-sm leading-relaxed text-muted">
-            Recherche réelle sur Modrinth. Chaque fichier est vérifié par SHA-1,
-            les dépendances requises sont installées et le dossier mods du profil
+            Mods réels sur Modrinth. Sans recherche, les plus téléchargés pour
+            ton profil s'affichent. Chaque fichier est vérifié par SHA-1, les
+            dépendances requises sont installées et le dossier mods du profil
             reste suivi par Éclat.
           </p>
         </div>
@@ -357,7 +397,7 @@ export function ModsPage() {
           className="flex flex-wrap items-center gap-2"
           onSubmit={(event) => {
             event.preventDefault();
-            void search(0);
+            void search(0, query);
           }}
         >
           <div className="relative min-w-[220px] flex-1">
@@ -389,7 +429,8 @@ export function ModsPage() {
           Filtres appliqués automatiquement : version{" "}
           {activeProfile?.mcVersion ?? "—"}, chargeur{" "}
           {activeProfile ? loaderLabels[activeProfile.loader] : "—"}, type mod.
-          Les résultats viennent de Modrinth sans classement inventé.
+          Laisse le champ vide puis clique sur Chercher pour revenir aux mods
+          les plus téléchargés. Rien n'est inventé : tout vient de Modrinth.
         </p>
 
         {error && (
@@ -399,16 +440,43 @@ export function ModsPage() {
           </div>
         )}
 
+        {loading && hits.length === 0 && (
+          <div className="mt-4 flex items-center justify-center gap-2 rounded-xl border border-dashed border-line px-4 py-8 text-xs text-muted">
+            <Loader2 className="h-4 w-4 animate-spin text-accent" />
+            Chargement des mods pour Minecraft {activeProfile?.mcVersion} ·{" "}
+            {activeProfile ? loaderLabels[activeProfile.loader] : ""}…
+          </div>
+        )}
+
         {hits.length > 0 && (
-          <div className="mt-4 flex items-center justify-between gap-3">
-            <p className="text-xs text-muted">
-              {total} résultat{total > 1 ? "s" : ""} compatible
-              {total > 1 ? "s" : ""}
-            </p>
+          <div className="mt-4 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-line bg-bg/35 px-3.5 py-3">
+            <div className="flex items-start gap-2.5">
+              <span className="grid h-8 w-8 shrink-0 place-items-center rounded-lg border border-accent/20 bg-accent-soft text-accent">
+                {submittedQuery ? (
+                  <Search className="h-4 w-4" />
+                ) : (
+                  <TrendingUp className="h-4 w-4" />
+                )}
+              </span>
+              <div>
+                <p className="text-[13px] font-medium text-text">
+                  {submittedQuery
+                    ? `Résultats pour « ${submittedQuery} »`
+                    : "Les mods les plus téléchargés"}
+                </p>
+                <p className="mt-0.5 text-[11.5px] leading-relaxed text-subtle">
+                  {total} mod{total > 1 ? "s" : ""} compatible
+                  {total > 1 ? "s" : ""} avec Minecraft{" "}
+                  {activeProfile?.mcVersion} ·{" "}
+                  {activeProfile ? loaderLabels[activeProfile.loader] : ""}
+                  {submittedQuery ? "" : " · classés par téléchargements sur Modrinth"}
+                </p>
+              </div>
+            </div>
             <Button
               size="sm"
               variant="ghost"
-              onClick={() => void search(0)}
+              onClick={() => void search(0, submittedQuery)}
               disabled={loading}
             >
               <RefreshCw className={loading ? "h-3.5 w-3.5 animate-spin" : "h-3.5 w-3.5"} />
@@ -417,13 +485,24 @@ export function ModsPage() {
           </div>
         )}
 
-        {hits.length === 0 && !loading && !error && (
+        {hits.length === 0 && !loading && !error && featuredKey && (
+          <div className="mt-4 flex flex-col items-center justify-center rounded-xl border border-dashed border-line px-4 py-10 text-center">
+            <PackageOpen className="h-6 w-6 text-subtle" />
+            <p className="mt-3 text-sm font-medium">Aucun mod trouvé</p>
+            <p className="mt-1 max-w-sm text-xs leading-relaxed text-subtle">
+              Aucun mod n'est publié pour cette version et ce chargeur. Essaie
+              une autre version de Minecraft ou un autre loader.
+            </p>
+          </div>
+        )}
+
+        {hits.length === 0 && !loading && !error && !featuredKey && (
           <div className="mt-4 flex flex-col items-center justify-center rounded-xl border border-dashed border-line px-4 py-10 text-center">
             <PackageOpen className="h-6 w-6 text-subtle" />
             <p className="mt-3 text-sm font-medium">Aucun résultat affiché</p>
             <p className="mt-1 max-w-sm text-xs leading-relaxed text-subtle">
-              Lance une recherche. Seuls les mods publiés pour cette version et
-              ce chargeur apparaissent.
+              Active un profil avec un loader (Fabric, Quilt, Forge ou NeoForge)
+              pour voir les mods les plus téléchargés.
             </p>
           </div>
         )}
@@ -447,7 +526,7 @@ export function ModsPage() {
               variant="secondary"
               size="sm"
               disabled={loadingMore}
-              onClick={() => void search(hits.length)}
+              onClick={() => void search(hits.length, submittedQuery)}
             >
               {loadingMore && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
               Voir plus

@@ -5,7 +5,7 @@ Interface React, moteur Rust, application Tauri 2.
 
 ![Accueil d'Éclat Launcher](docs/captures/01-accueil.png)
 
-## Version 0.2.0
+## Version 0.3.0
 
 Éclat Launcher crée des profils isolés et installe puis lance Minecraft Java
 Edition en mode local : Vanilla, Fabric, Quilt, Forge et NeoForge. La connexion
@@ -28,11 +28,24 @@ compte.
   par SHA-1, l'exécute avec Java en mode sans interface, puis fusionne le profil
   du loader avec la version Vanilla pour produire une version lançable. Les mods
   Forge et NeoForge sont acceptés dans la page Mods.
-- **Mods** : recherche réelle sur Modrinth, filtrée par version et loader.
-  Installation du fichier principal vérifié par SHA-1, dépendances requises,
-  manifeste local, détection d'un fichier manquant, suppression. Les icônes des
-  mods sont chargées depuis Modrinth ; un mod sans icône affiche un pictogramme
-  neutre.
+- **Mods** : sans recherche, l'onglet affiche directement les mods les plus
+  téléchargés sur Modrinth pour le profil actif (version et loader). La
+  recherche classique reste disponible et classe par pertinence. Installation
+  du fichier principal vérifié par SHA-1, dépendances requises, manifeste local,
+  détection d'un fichier manquant, suppression. Les icônes des mods sont
+  chargées depuis Modrinth ; un mod sans icône affiche un pictogramme neutre.
+- **Sauvegarde complète** : dans Paramètres, « Exporter tout » crée une seule
+  archive `.zip` avec tous les profils, les réglages et les sauvegardes de
+  mondes, à déposer dans OneDrive ou Google Drive. « Importer une sauvegarde »
+  ajoute les profils de l'archive (un doublon reçoit un nouvel identifiant et
+  le suffixe « (importé) »), applique ses réglages et recopie ses sauvegardes
+  de mondes, sans supprimer les profils existants. Les archives étrangères ou
+  abîmées sont refusées.
+- **Erreurs claires** : les codes techniques bruts sont remplacés par des
+  messages compréhensibles (pas assez de mémoire, pas assez d'espace disque,
+  connexion Internet, droits refusés par Windows, Java trop ancien, mod
+  incompatible ou fichier manquant). En cas d'arrêt de Minecraft, le journal
+  récent est consulté pour nommer la cause probable.
 - **Optimisation** : CPU, RAM et disque détectés. RAM de jeu recommandée avec
   une règle bornée et expliquée, trois presets, arguments G1. Aucune promesse
   de gain de FPS. GPU marqué indisponible.
@@ -62,13 +75,16 @@ compte.
 
 | Vérification | Résultat |
 |---|---|
-| `cargo test --workspace` | 88 tests réussis, 0 échec, 2 tests réseau ignorés par défaut |
+| `cargo test --workspace` | 95 tests réussis, 0 échec, 2 tests réseau ignorés par défaut |
+| Export et import complets (tests unitaires) | Réussis : profils, réglages et sauvegardes exportés puis importés ; doublons renommés ; archive étrangère et fichier absent refusés |
+| Mods les plus téléchargés sans recherche | Réussi : classement `downloads` renvoyé par Modrinth (4 751 mods Fabric pour Minecraft 26.4), icônes réelles vérifiées dans l'aperçu navigateur |
+| Messages d'erreur clairs (tests unitaires) | Réussis : mémoire, espace disque, réseau, droits refusés, fichier manquant et arrêt de Minecraft sans code brut |
 | Test réseau Forge et NeoForge (`-- --ignored`) | Réussi le 15 décembre 2026 avec Java 25 : Forge 67.0.5 et NeoForge 26.4.0.34-beta installés pour Minecraft 26.4 dans un dossier temporaire, version fusionnée et plan de lancement vérifiés |
 | Test réseau Modrinth (`-- --ignored`) | Réussi : installation réelle de Sodium dans un dossier temporaire, SHA-1 validé |
 | `cargo fmt --all -- --check` | Réussi |
 | `npm run build` (TypeScript strict + Vite) | Réussi |
 | Type-check du calque de commandes Tauri avec un stub temporaire | Réussi ; le harnais est supprimé après la vérification |
-| Aperçu navigateur | Accueil, thème clair et sombre, profils, suppression, mods avec icônes réelles Modrinth, paramètres, versions, signature et effets sonores sans erreur console |
+| Aperçu navigateur | Accueil, thème clair et sombre, profils, suppression, mods les plus téléchargés sans recherche avec icônes réelles Modrinth, Paramètres avec la section Sauvegarde complète, versions, signature et effets sonores sans erreur console |
 | Compilation Tauri native sous Linux | Non exécutée : WebKit/GTK absent |
 | Compilation Windows et installeur NSIS | Réussie le 15 décembre 2026 ([exécution 49631005962](https://github.com/RudyOfficiel/eclat-launcher/actions/runs/49631005962)) : `Eclat Launcher_0.2.0_x64-setup.exe`, 6 044 450 octets, SHA-256 `ce6d89b3d643a000393336fe510ec44e3f821193c139e977a49a792cc076e52e` |
 | Lancement réel de Minecraft dans l'application | Non observé : pas de Windows, GPU ni compte |
@@ -109,7 +125,7 @@ npm run desktop:build
 ```
 
 Fichier attendu :
-`src-tauri/target/release/bundle/nsis/Eclat Launcher_0.2.0_x64-setup.exe`.
+`src-tauri/target/release/bundle/nsis/Eclat Launcher_0.3.0_x64-setup.exe`.
 
 ## Structure
 
@@ -145,8 +161,9 @@ scripts/                icône et vérification Windows
 - **Thème clair** : le basculement applique immédiatement le thème dans
   l'interface et garde ce choix même si l'enregistrement échoue. Le
   comportement dans la fenêtre Tauri sous Windows reste à confirmer.
-- **Connexion Microsoft absente.** Le mode local est explicite : aucun
-  contournement de l'authentification, aucun jeton Microsoft stocké.
+- **Export et import complets** : la logique Rust est couverte par des tests
+  unitaires, mais les fenêtres Windows « Enregistrer sous » / « Ouvrir » et
+  l'import réel restent à confirmer dans l'application Windows.
 - **Téléchargements Mojang non observés en réel.** Les tests utilisent un
   serveur simulé.
 - **Une seule version de jeu testée en profondeur** : 26.4, la version réelle
@@ -154,6 +171,9 @@ scripts/                icône et vérification Windows
   garanties.
 - **Pas de mesure de FPS.** L'optimisation propose de la RAM et des arguments,
   jamais un gain chiffré.
+- **Erreurs claires** : les messages sont vérifiés par les tests unitaires ;
+  les cas réels sous Windows (mémoire insuffisante, pilote graphique) restent
+  à observer.
 
 ## Avertissement
 

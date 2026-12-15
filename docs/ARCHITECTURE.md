@@ -4,8 +4,9 @@
 
 Éclat Launcher installe et lance Minecraft Java Edition sur Windows, avec des
 profils isolés : fondations, interface, moteur Vanilla, loaders Fabric, Quilt,
-Forge et NeoForge, mods Modrinth, optimisation, matériel et sauvegardes. La
-connexion Microsoft n'est pas encore disponible.
+Forge et NeoForge, mods Modrinth, optimisation, matériel, sauvegardes et
+transfert complet des données. La connexion Microsoft n'est pas encore
+disponible.
 
 La règle principale : **l'interface ne contient aucune logique de jeu**. React
 affiche et demande. Rust valide, télécharge, vérifie et lance.
@@ -67,8 +68,8 @@ code réel et testé.
 | `core-java` | Détection Java, runtime Mojang, résolution | Livré |
 | `core-minecraft` | Manifestes, installation, classpath, arguments | Livré |
 | `core-loaders` | Fabric, Quilt, Forge et NeoForge : métadonnées, fusion, installation | Livré |
-| `core-mods` | Recherche Modrinth, dépendances, installation | Livré |
-| `core-backup` | Sauvegardes zip, restauration, refus des chemins `..` | Livré |
+| `core-mods` | Recherche Modrinth (plus téléchargés sans requête, pertinence sinon), dépendances, installation | Livré |
+| `core-backup` | Sauvegardes zip, restauration, refus des chemins `..`, export et import complets | Livré |
 | `core-system` | Matériel réel, RAM recommandée, presets, usage | Livré |
 | `core-auth` | Microsoft, Xbox, XSTS, entitlements | Non commencé |
 | `core-diagnostics` | Crash reports, export | Non commencé |
@@ -113,6 +114,10 @@ delete_backup(profileId, backupId) -> ()
 
 get_hardware() -> { hardware, recommendation }
 get_usage() -> UsageSnapshot
+
+export_all_data(destination) -> { path, profiles, backups, sizeBytes }
+import_all_data(archivePath) -> { profilesAdded, profilesRenamed, backupsRestored,
+                                  backupsSkipped, settingsApplied }
 ```
 
 Erreur :
@@ -126,7 +131,11 @@ Erreur :
 ```
 
 Le message principal est compréhensible. Le détail technique ne remplace jamais
-le message. Une erreur de commande n'est jamais convertie en succès.
+le message. `friendly_message` transforme les erreurs du moteur en phrases
+claires (mémoire insuffisante, espace disque, droits refusés par Windows,
+fichier manquant, connexion Internet, réponse HTTP 404/429/5xx) ; les codes
+Windows et `os error` ne sont jamais affichés. Une erreur de commande n'est
+jamais convertie en succès.
 
 Événements réels :
 
@@ -239,7 +248,11 @@ trois tentatives et vérifie le SHA-1 avant le renommage final.
 9. Démarrage du processus Java sans shell.
 10. Lecture de `stdout` et `stderr`, écriture dans `latest.log`, événement
     `launch://log`.
-11. Attente du code de sortie et mise à jour de `lastPlayedAt`.
+11. Attente du code de sortie et mise à jour de `lastPlayedAt`. Un arrêt
+    anormal est expliqué par `explain_exit` à partir des dernières lignes du
+    journal : mémoire insuffisante, mod incompatible ou manquant, Java trop
+    ancien, pilote graphique, option JVM refusée ou crash JVM. Le code brut
+    n'est pas affiché à l'utilisateur.
 
 Le mode local utilise un UUID hors ligne stable (MD5 de
 `OfflinePlayer:<pseudo>`, version 3), le jeton `0` et la session `-`. Aucun jeton
@@ -263,16 +276,19 @@ L'annulation arrête le téléchargement ou tue le processus Java. Sous Windows,
 
 | Vérification | Résultat |
 |---|---|
-| `cargo test --workspace` | 88 tests réussis, 0 échec, 2 tests réseau ignorés par défaut |
+| `cargo test --workspace` | 95 tests réussis, 0 échec, 2 tests réseau ignorés par défaut |
+| Export et import complets | Tests unitaires réussis : profils, réglages, sauvegardes, doublons renommés, archive étrangère refusée |
+| Mods les plus téléchargés sans requête | Test unitaire réussi ; aperçu navigateur vérifié : 4 751 mods Fabric 26.4, Fabric API en tête, icônes réelles |
+| Messages d'erreur clairs | Tests unitaires réussis : mémoire, disque, réseau, droits, fichier manquant, arrêt de Minecraft |
 | Installation complète simulée | 1 test |
 | Test réseau Forge et NeoForge (`-- --ignored`) | Réussi le 15 décembre 2026 avec Java 25 : Forge 67.0.5 et NeoForge 26.4.0.34-beta installés pour 26.4, version fusionnée et plan de lancement vérifiés |
 | Test réseau Modrinth (`-- --ignored`) | Réussi |
 | `cargo fmt --all -- --check` | Réussi |
 | `npm run build` | Réussi |
 | Type-check du calque Tauri avec un stub temporaire | Réussi, harnais supprimé ensuite |
-| Aperçu navigateur | Accueil, thème clair et sombre, profils, suppression, mods avec icônes, paramètres, versions |
+| Aperçu navigateur | Accueil, thème clair et sombre, profils, suppression, mods les plus téléchargés sans recherche avec icônes, Paramètres avec Sauvegarde complète, versions |
 | Compilation Tauri native sous Linux | Non exécutée : WebKit/GTK absent |
-| Compilation Windows et installeur NSIS | Réussie le 15 décembre 2026 (exécution 49631005962) : `Eclat Launcher_0.2.0_x64-setup.exe`, 6 044 450 octets |
+| Compilation Windows et installeur NSIS | Version 0.2.0 réussie le 15 décembre 2026 (exécution 49631005962) : `Eclat Launcher_0.2.0_x64-setup.exe`, 6 044 450 octets ; version 0.3.0 produite par le même workflow |
 | Lancement réel de Minecraft | Non observé |
 
 Le test d'installation complet utilise un serveur HTTP simulé. Il vérifie le
@@ -326,5 +342,10 @@ Linux, mais ne lance pas le jeu.
   sous Windows.
 - Les téléchargements réels depuis Mojang n'ont pas été observés.
 - Les versions anciennes à assets virtuels ne sont pas garanties.
+- Les fenêtres Windows d'export et d'import (plugin Tauri `dialog`) et l'import
+  réel de bout en bout n'ont pas pu être exécutés sous Linux ; la logique
+  d'archive est couverte par des tests unitaires.
+- Les messages d'erreur clairs sont couverts par des tests unitaires ; les cas
+  réels sous Windows restent à observer.
 - La connexion Microsoft n'est pas implémentée et dépend de la revue Mojang.
 - L'installeur Windows est produit par GitHub Actions.

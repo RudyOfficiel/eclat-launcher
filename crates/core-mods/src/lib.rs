@@ -261,6 +261,13 @@ pub async fn search_mods(
         ));
     }
     let limit = limit.clamp(1, 20);
+    // Sans texte de recherche, Modrinth classe par nombre de téléchargements :
+    // l'onglet Mods met ainsi en avant les mods les plus populaires.
+    let index = if query.trim().is_empty() {
+        "downloads"
+    } else {
+        "relevance"
+    };
     let url = format!("{}/search", api.base_url());
     let response = api
         .client
@@ -270,7 +277,7 @@ pub async fn search_mods(
             ("facets", build_facets(version, loader)),
             ("limit", limit.to_string()),
             ("offset", offset.to_string()),
-            ("index", "relevance".to_string()),
+            ("index", index.to_string()),
         ])
         .header(reqwest::header::ACCEPT, "application/json")
         .send()
@@ -647,7 +654,10 @@ pub async fn install_mod(
             };
             match resolved {
                 Ok(version) => queue.push_back((version, depth + 1)),
-                Err(error) => unresolved.push(format!("{project} : {error}")),
+                Err(error) => unresolved.push(format!(
+                    "{project} : {}",
+                    eclat_core::error::friendly_message(&error)
+                )),
             }
         }
     }
@@ -735,7 +745,7 @@ pub fn remove_mod(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use wiremock::matchers::{method, path_regex};
+    use wiremock::matchers::{method, path_regex, query_param};
     use wiremock::{Mock, MockServer, ResponseTemplate};
 
     fn profile(loader: LoaderKind) -> Profile {
@@ -808,6 +818,7 @@ mod tests {
         let server = MockServer::start().await;
         Mock::given(method("GET"))
             .and(path_regex("^/search$"))
+            .and(query_param("index", "relevance"))
             .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
                 "hits": [{
                     "project_id": "AANobbMI",
@@ -836,6 +847,42 @@ mod tests {
         assert_eq!(result.hits[0].title, "Sodium");
         assert_eq!(result.hits[0].downloads, 123456);
         assert_eq!(result.hits[0].versions, vec!["26.4".to_string()]);
+    }
+
+    #[tokio::test]
+    async fn empty_query_lists_most_downloaded_mods() {
+        let server = MockServer::start().await;
+        Mock::given(method("GET"))
+            .and(path_regex("^/search$"))
+            .and(query_param("index", "downloads"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                "hits": [{
+                    "project_id": "P7dR8mSH",
+                    "slug": "fabric-api",
+                    "title": "Fabric API",
+                    "description": "API de Fabric",
+                    "author": "FabricMC",
+                    "icon_url": "https://cdn.modrinth.com/data/P7dR8mSH/icon.png",
+                    "downloads": 301627032,
+                    "categories": ["library"],
+                    "versions": ["26.4"]
+                }],
+                "total_hits": 4750,
+                "offset": 0,
+                "limit": 20
+            })))
+            .expect(1)
+            .mount(&server)
+            .await;
+
+        let api =
+            ModrinthClient::with_base_url(ModrinthClient::http_client().unwrap(), server.uri());
+        let result = search_mods(&api, "   ", "26.4", LoaderKind::Fabric, 0, 20)
+            .await
+            .expect("featured");
+        assert_eq!(result.total_hits, 4750);
+        assert_eq!(result.hits[0].title, "Fabric API");
+        assert_eq!(result.hits[0].downloads, 301627032);
     }
 
     #[tokio::test]

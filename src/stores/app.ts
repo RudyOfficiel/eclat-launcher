@@ -28,6 +28,7 @@ interface AppStore {
   updateProfile: (id: string, input: NewProfile) => Promise<Profile>;
   deleteProfile: (id: string) => Promise<DeleteProfileReport>;
   duplicateProfile: (id: string) => Promise<Profile>;
+  reloadAfterImport: () => Promise<void>;
   clearSaveError: () => void;
 }
 
@@ -168,6 +169,20 @@ export const useAppStore = create<AppStore>((set, get) => ({
     const profile = await ipc.duplicateProfile(id);
     await get().refreshProfiles();
     return profile;
+  },
+
+  reloadAfterImport: async () => {
+    const [settings, profiles, installedVersions] = await Promise.all([
+      ipc.getSettings(),
+      ipc.listProfiles(),
+      ipc.listInstalledVersions(),
+    ]);
+    const active =
+      profiles.find((profile) => profile.id === settings.activeProfileId) ??
+      profiles[0] ??
+      null;
+    applyTheme(settings.theme, settings.animations, settings.accent);
+    set({ settings, profiles, activeProfile: active, installedVersions });
   },
 
   clearSaveError: () => set({ saveError: null }),

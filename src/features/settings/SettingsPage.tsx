@@ -2,25 +2,38 @@ import { useEffect, useState } from "react";
 import type { ReactNode } from "react";
 import type { LucideIcon } from "lucide-react";
 import {
+  Archive,
   Check,
   Coffee,
+  Download,
   FolderOpen,
   Gauge,
   HardDrive,
   Languages,
+  Loader2,
   Palette,
   Save,
   ShieldCheck,
   SlidersHorizontal,
   Sparkles,
   Terminal,
+  Upload,
 } from "lucide-react";
 import { motion } from "motion/react";
 import { Badge } from "../../components/ui/Badge";
 import { Button } from "../../components/ui/Button";
 import { Card } from "../../components/ui/Card";
+import {
+  Dialog,
+  DialogActions,
+  DialogClose,
+  DialogContent,
+  DialogDescription,
+  DialogTitle,
+} from "../../components/ui/Dialog";
 import { Field, Input, Select, Textarea } from "../../components/ui/Input";
 import { Toggle } from "../../components/ui/Toggle";
+import { pickExportDestination, pickImportArchive } from "../../lib/dialogs";
 import { errorMessage, ipc, isTauri } from "../../lib/ipc";
 import { useAppStore } from "../../stores/app";
 import { useToastStore } from "../../stores/toasts";
@@ -100,6 +113,7 @@ export function SettingsPage() {
   const saving = useAppStore((state) => state.saving);
   const saveError = useAppStore((state) => state.saveError);
   const clearSaveError = useAppStore((state) => state.clearSaveError);
+  const reloadAfterImport = useAppStore((state) => state.reloadAfterImport);
   const push = useToastStore((state) => state.push);
 
   const [form, setForm] = useState<Settings>(settings);
@@ -109,6 +123,11 @@ export function SettingsPage() {
   const [javaList, setJavaList] = useState<JavaInstallation[]>([]);
   const [detecting, setDetecting] = useState(false);
   const [javaError, setJavaError] = useState<string | null>(null);
+  const [transferBusy, setTransferBusy] = useState<"export" | "import" | null>(
+    null,
+  );
+  const [importCandidate, setImportCandidate] = useState<string | null>(null);
+  const [lastExport, setLastExport] = useState<string | null>(null);
 
   useEffect(() => {
     setForm(settings);
@@ -195,6 +214,114 @@ export function SettingsPage() {
       setDetecting(false);
     }
   }
+
+  function plural(count: number, singular: string, pluralForm: string): string {
+    return `${count} ${count > 1 ? pluralForm : singular}`;
+  }
+
+  async function exportAll() {
+    if (!isTauri) {
+      push({
+        tone: "info",
+        title: "Application Windows requise",
+        message:
+          "L'export complet nécessite l'application Windows. L'aperçu navigateur ne copie aucun fichier.",
+      });
+      return;
+    }
+    setTransferBusy("export");
+    try {
+      const destination = await pickExportDestination();
+      if (!destination) return;
+      const report = await ipc.exportAll(destination);
+      setLastExport(report.path);
+      push({
+        tone: "success",
+        title: "Sauvegarde complète exportée",
+        message: `${plural(report.profiles, "profil", "profils")}, ${plural(report.backups, "sauvegarde de monde", "sauvegardes de mondes")} et les réglages. Fichier : ${report.path}`,
+      });
+    } catch (err) {
+      push({
+        tone: "error",
+        title: "Export impossible",
+        message: errorMessage(err),
+      });
+    } finally {
+      setTransferBusy(null);
+    }
+  }
+
+  async function chooseImport() {
+    if (!isTauri) {
+      push({
+        tone: "info",
+        title: "Application Windows requise",
+        message:
+          "L'import d'une sauvegarde complète nécessite l'application Windows. L'aperçu navigateur ne copie aucun fichier.",
+      });
+      return;
+    }
+    try {
+      const archive = await pickImportArchive();
+      if (archive) setImportCandidate(archive);
+    } catch (err) {
+      push({
+        tone: "error",
+        title: "Choix du fichier impossible",
+        message: errorMessage(err),
+      });
+    }
+  }
+
+  async function confirmImport() {
+    if (!importCandidate) return;
+    setTransferBusy("import");
+    try {
+      const report = await ipc.importAll(importCandidate);
+      await reloadAfterImport();
+      const parts = [
+        plural(report.profilesAdded, "profil ajouté", "profils ajoutés"),
+      ];
+      if (report.profilesRenamed > 0) {
+        parts.push(
+          plural(report.profilesRenamed, "doublon renommé", "doublons renommés"),
+        );
+      }
+      if (report.backupsRestored > 0) {
+        parts.push(
+          plural(
+            report.backupsRestored,
+            "sauvegarde de monde restaurée",
+            "sauvegardes de mondes restaurées",
+          ),
+        );
+      }
+      if (report.backupsSkipped > 0) {
+        parts.push(
+          plural(report.backupsSkipped, "sauvegarde ignorée", "sauvegardes ignorées"),
+        );
+      }
+      if (report.settingsApplied) parts.push("réglages appliqués");
+      push({
+        tone: report.backupsSkipped > 0 ? "info" : "success",
+        title: "Sauvegarde importée",
+        message: `${parts.join(", ")}.`,
+      });
+      setImportCandidate(null);
+    } catch (err) {
+      push({
+        tone: "error",
+        title: "Import impossible",
+        message: errorMessage(err),
+      });
+    } finally {
+      setTransferBusy(null);
+    }
+  }
+
+  const importFileName = importCandidate
+    ? importCandidate.split(/[\\/]/).pop()
+    : null;
 
   return (
     <motion.div
@@ -541,6 +668,60 @@ export function SettingsPage() {
         </Section>
 
         <Section
+          icon={Archive}
+          title="Sauvegarde complète"
+          description="Emporte tes profils, tes réglages et tes sauvegardes de mondes sur un autre PC."
+        >
+          <p className="rounded-xl border border-line bg-bg/35 px-3 py-2.5 text-[11.5px] leading-relaxed text-muted">
+            « Exporter tout » crée une seule archive <span className="font-mono">.zip</span>{" "}
+            avec tous les profils, les réglages et les sauvegardes de mondes.
+            Dépose-la dans OneDrive ou Google Drive pour la retrouver sur un
+            autre PC. « Importer » ajoute les profils de l'archive, applique ses
+            réglages et recopie ses sauvegardes de mondes, sans supprimer les
+            profils déjà présents.
+          </p>
+          <div className="flex flex-wrap gap-2">
+            <Button
+              variant="secondary"
+              size="sm"
+              onClick={() => void exportAll()}
+              disabled={transferBusy !== null}
+            >
+              {transferBusy === "export" ? (
+                <Loader2 className="h-3.5 w-3.5 animate-spin" />
+              ) : (
+                <Download className="h-3.5 w-3.5" />
+              )}
+              {transferBusy === "export" ? "Export en cours…" : "Exporter tout"}
+            </Button>
+            <Button
+              variant="secondary"
+              size="sm"
+              onClick={() => void chooseImport()}
+              disabled={transferBusy !== null}
+            >
+              {transferBusy === "import" ? (
+                <Loader2 className="h-3.5 w-3.5 animate-spin" />
+              ) : (
+                <Upload className="h-3.5 w-3.5" />
+              )}
+              Importer une sauvegarde
+            </Button>
+          </div>
+          {lastExport && (
+            <p className="break-all rounded-xl border border-success/20 bg-success/5 px-3 py-2.5 text-[11px] leading-relaxed text-success">
+              Dernier export : {lastExport}
+            </p>
+          )}
+          {!isTauri && (
+            <p className="text-[11px] leading-relaxed text-subtle">
+              Aperçu navigateur : l'export et l'import réels demandent
+              l'application Windows.
+            </p>
+          )}
+        </Section>
+
+        <Section
           icon={HardDrive}
           title="Stockage"
           description="Chemins utilisés par le launcher et les installations."
@@ -607,6 +788,51 @@ export function SettingsPage() {
           </Button>
         </div>
       </Card>
+
+      <Dialog
+        open={importCandidate !== null}
+        onOpenChange={(open) => {
+          if (!open && transferBusy !== "import") setImportCandidate(null);
+        }}
+      >
+        <DialogContent>
+          <DialogTitle className="font-display text-xl font-semibold">
+            Importer cette sauvegarde ?
+          </DialogTitle>
+          <DialogDescription className="mt-2 text-sm leading-relaxed">
+            {importFileName ? `Le fichier « ${importFileName} » va être importé. ` : ""}
+            Les profils de l'archive seront ajoutés à ceux déjà présents. En cas
+            de doublon, le profil importé reçoit un nouvel identifiant et le
+            suffixe « (importé) ». Les réglages de l'archive seront appliqués et
+            ses sauvegardes de mondes recopiées. Aucun profil existant n'est
+            supprimé.
+          </DialogDescription>
+          <DialogActions>
+            <DialogClose asChild>
+              <Button
+                variant="secondary"
+                size="sm"
+                disabled={transferBusy === "import"}
+              >
+                Annuler
+              </Button>
+            </DialogClose>
+            <Button
+              variant="primary"
+              size="sm"
+              disabled={transferBusy === "import"}
+              onClick={() => void confirmImport()}
+            >
+              {transferBusy === "import" ? (
+                <Loader2 className="h-3.5 w-3.5 animate-spin" />
+              ) : (
+                <Upload className="h-3.5 w-3.5" />
+              )}
+              {transferBusy === "import" ? "Import en cours…" : "Importer"}
+            </Button>
+          </DialogActions>
+        </DialogContent>
+      </Dialog>
     </motion.div>
   );
 }

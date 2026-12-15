@@ -127,6 +127,35 @@ impl<'a> ProfileRepo<'a> {
         })
     }
 
+    /// Insère un profil complet avec son identifiant et ses dates, pour
+    /// l'import d'une archive de sauvegarde. L'identifiant doit être libre.
+    pub fn insert_imported(&self, profile: &Profile) -> Result<(), EclatError> {
+        profile.validate()?;
+        let connection = self.db.connect()?;
+        connection.execute(
+            "INSERT INTO profiles
+             (id, name, description, mc_version, loader, loader_version, ram_mb, game_dir,
+              icon, cover, created_at, updated_at, last_played_at)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13)",
+            params![
+                &profile.id,
+                profile.name.trim(),
+                profile.description.trim(),
+                profile.mc_version.trim(),
+                profile.loader.as_str(),
+                profile.loader_version,
+                profile.ram_mb,
+                profile.game_dir.trim(),
+                profile.icon,
+                profile.cover,
+                &profile.created_at,
+                &profile.updated_at,
+                profile.last_played_at
+            ],
+        )?;
+        Ok(())
+    }
+
     pub fn touch_last_played(&self, id: &str) -> Result<(), EclatError> {
         validate_id(id)?;
         let now = Utc::now().to_rfc3339();

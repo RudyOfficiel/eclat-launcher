@@ -166,7 +166,7 @@ export function Sidebar() {
             Créé par{" "}
             <span className="font-semibold text-muted">Rudy</span>
           </span>
-          <span className="text-[10px] text-subtle">v0.2.0</span>
+          <span className="text-[10px] text-subtle">v0.3.0</span>
         </div>
       </div>
     </aside>

@@ -91,7 +91,7 @@ async function browserSearch(
     facets: facets(mcVersion, loader),
     limit: String(PAGE_SIZE),
     offset: String(offset),
-    index: "relevance",
+    index: query.trim().length === 0 ? "downloads" : "relevance",
   });
   const response = await fetch(`${API}/search?${params.toString()}`, {
     headers: { Accept: "application/json" },

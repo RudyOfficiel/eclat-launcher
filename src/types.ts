@@ -69,6 +69,21 @@ export interface DeleteProfileReport {
   removedBackups: boolean;
 }
 
+export interface ExportAllReport {
+  path: string;
+  profiles: number;
+  backups: number;
+  sizeBytes: number;
+}
+
+export interface ImportAllReport {
+  profilesAdded: number;
+  profilesRenamed: number;
+  backupsRestored: number;
+  backupsSkipped: number;
+  settingsApplied: boolean;
+}
+
 export interface VersionSummary {
   id: string;
   type: string;

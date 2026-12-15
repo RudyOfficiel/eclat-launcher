@@ -16,6 +16,7 @@ pub fn run() {
         .init();
 
     tauri::Builder::default()
+        .plugin(tauri_plugin_dialog::init())
         .setup(|app| {
             let app_state = state::AppState::bootstrap()
                 .map_err(|error| -> Box<dyn std::error::Error> { Box::new(error) })?;
@@ -44,6 +45,8 @@ pub fn run() {
             commands_backup::create_backup,
             commands_backup::restore_backup,
             commands_backup::delete_backup,
+            commands_backup::export_all_data,
+            commands_backup::import_all_data,
             commands_mods::search_mods,
             commands_mods::install_mod,
             commands_mods::list_installed_mods,

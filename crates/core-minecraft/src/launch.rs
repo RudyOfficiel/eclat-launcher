@@ -306,11 +306,103 @@ pub fn spawn(plan: &LaunchPlan) -> Result<Child, EclatError> {
         command.env(key, value);
     }
     command.spawn().map_err(|error| {
-        EclatError::Internal(format!(
-            "Impossible de démarrer Java ({}). Vérifie le chemin de Java dans les réglages : {error}",
-            plan.program.display()
-        ))
+        let lower = error.to_string().to_lowercase();
+        let explanation = if error.kind() == std::io::ErrorKind::NotFound
+            || lower.contains("os error 2")
+            || lower.contains("cannot find the file")
+        {
+            "Java est introuvable. Vérifie le chemin de Java dans Paramètres, ou vide-le pour laisser Éclat télécharger Java."
+        } else if error.kind() == std::io::ErrorKind::OutOfMemory
+            || lower.contains("not enough memory")
+            || lower.contains("out of memory")
+        {
+            "Pas assez de mémoire pour démarrer Java. Ferme d'autres applications, puis réessaie."
+        } else if error.kind() == std::io::ErrorKind::PermissionDenied
+            || lower.contains("access is denied")
+            || lower.contains("os error 5")
+        {
+            "Windows a refusé de démarrer Java. Vérifie les droits ou l'antivirus, puis réessaie."
+        } else {
+            "Java n'a pas pu démarrer. Vérifie le chemin de Java dans Paramètres, puis réessaie."
+        };
+        EclatError::Internal(explanation.to_string())
     })
+}
+
+/// Explique l'arrêt de Minecraft en français, sans afficher de code brut.
+/// Le début du journal est consulté d'abord : il nomme souvent la cause
+/// réelle (mémoire, mod incompatible, pilote graphique).
+pub fn explain_exit(code: Option<i32>, log_tail: &str) -> String {
+    let log = log_tail.to_lowercase();
+    let has = |patterns: &[&str]| patterns.iter().any(|pattern| log.contains(pattern));
+
+    if has(&[
+        "outofmemoryerror",
+        "java heap space",
+        "could not reserve enough space",
+        "insufficient memory",
+        "unable to allocate",
+    ]) {
+        return "Pas assez de mémoire pour faire tourner Minecraft. Réduis la RAM allouée dans Profils ou ferme d'autres applications, puis réessaie.".to_string();
+    }
+    if has(&["unsupportedclassversionerror"]) {
+        return "La version de Java installée est trop ancienne pour ce Minecraft. Laisse le champ Java vide dans Paramètres pour qu'Éclat télécharge la bonne version.".to_string();
+    }
+    if has(&[
+        "incompatible mods found",
+        "missing or unsupported mandatory dependencies",
+        "modloadingexception",
+        "mod loading has failed",
+        "incompatible mod set",
+        "some of your mods are incompatible",
+    ]) {
+        return "Un mod est incompatible avec cette version ou il manque une dépendance. Ouvre l'onglet Journaux pour voir le mod en cause, puis retire-le ou installe la dépendance manquante.".to_string();
+    }
+    if has(&[
+        "classnotfoundexception",
+        "noclassdeffounderror",
+        "could not find or load main class",
+    ]) {
+        return "Un fichier de Minecraft est manquant ou abîmé. Réinstalle la version depuis l'onglet Versions, puis réessaie.".to_string();
+    }
+    if has(&[
+        "glfw error",
+        "failed to create window",
+        "pixel format not accelerated",
+        "wgl: the driver does not appear to support opengl",
+        "your graphics driver does not appear to support opengl",
+    ]) {
+        return "La carte graphique n'a pas pu créer la fenêtre du jeu. Mets à jour tes pilotes graphiques, puis réessaie.".to_string();
+    }
+    if has(&[
+        "unrecognized vm option",
+        "could not create the java virtual machine",
+    ]) {
+        return "Une option Java du lancement est refusée par cette version de Java. Vérifie les arguments JVM dans Paramètres (ou vide-les), puis réessaie.".to_string();
+    }
+    if has(&[
+        "exception_access_violation",
+        "a fatal error has been detected by the java runtime environment",
+    ]) {
+        return "Java a planté pendant le démarrage, souvent à cause d'un mod ou d'un pilote graphique. Ouvre l'onglet Journaux pour voir la première erreur.".to_string();
+    }
+
+    let windows_access_violation =
+        matches!(code, Some(value) if value == -1073741819 || value as u32 == 0xC0000005);
+    let windows_stack_overflow =
+        matches!(code, Some(value) if value == -1073741571 || value as u32 == 0xC00000FD);
+    if windows_access_violation {
+        return "Java a planté en accédant à la mémoire, souvent à cause d'un mod ou des pilotes graphiques. Ouvre l'onglet Journaux pour voir la première erreur.".to_string();
+    }
+    if windows_stack_overflow {
+        return "Le jeu a manqué de mémoire. Réduis la RAM dans Profils ou retire des mods, puis réessaie.".to_string();
+    }
+    match code {
+        Some(137) | Some(-9) => "Minecraft a été arrêté par le système, souvent par manque de mémoire. Ferme d'autres applications, puis réessaie.".to_string(),
+        Some(143) | Some(-15) => "Minecraft a été arrêté de force.".to_string(),
+        None => "Minecraft s'est arrêté brutalement, souvent à cause d'un manque de mémoire ou d'un mod. Ouvre l'onglet Journaux pour voir la cause.".to_string(),
+        Some(_) => "Minecraft s'est arrêté à cause d'une erreur pendant le démarrage. Ouvre l'onglet Journaux pour voir la première erreur.".to_string(),
+    }
 }
 
 fn validate_username(username: &str) -> Result<(), EclatError> {
@@ -411,6 +503,38 @@ mod tests {
 
     fn fixture() -> VersionJson {
         serde_json::from_str(include_str!("../tests/fixtures/26.4.json")).expect("fixture")
+    }
+
+    #[test]
+    fn explains_launch_exit_without_raw_codes() {
+        let memory = explain_exit(
+            Some(1),
+            "[main/ERROR]: java.lang.OutOfMemoryError: Java heap space\n",
+        );
+        assert!(memory.contains("Pas assez de mémoire"), "{memory}");
+
+        let mods = explain_exit(
+            Some(1),
+            "Missing or unsupported mandatory dependencies:\nMod ID: sodium",
+        );
+        assert!(mods.contains("mod est incompatible"), "{mods}");
+
+        let generic = explain_exit(Some(-2), "some unrelated game output");
+        assert!(!generic.contains("-2"), "{generic}");
+        assert!(generic.contains("Journaux"), "{generic}");
+
+        let crash = explain_exit(Some(-1073741819), "");
+        assert!(crash.contains("planté"), "{crash}");
+        assert!(!crash.contains("1073741819"), "{crash}");
+
+        let missing = explain_exit(
+            Some(1),
+            "java.lang.UnsupportedClassVersionError: net/minecraft",
+        );
+        assert!(missing.contains("Java"), "{missing}");
+
+        let killed = explain_exit(None, "");
+        assert!(killed.contains("brutalement"), "{killed}");
     }
 
     #[test]
