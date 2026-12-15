@@ -19,7 +19,8 @@ l'onglet **Actions**.
    tokens → Fine-grained tokens → Generate new token**. Choisir le dépôt
    `eclat-launcher`, puis deux permissions : **Contents : Read and write** et
    **Workflows : Read and write** (nécessaire pour envoyer le fichier de
-   compilation).
+   compilation). Un jeton classique (**Tokens (classic)**) avec les cases
+   `repo` et `workflow` fonctionne aussi.
 3. Enregistrer le jeton dans Freebuff : **Settings → Project settings →
    Secrets**, nom `GH_TOKEN`. Ne pas l'envoyer dans la conversation.
 4. Répondre dans la conversation que le jeton est enregistré.
@@ -35,7 +36,9 @@ l'onglet **Actions**.
 sans droits administrateur.
 
 La première compilation prend environ 10 à 20 minutes. Les suivantes sont plus
-rapides grâce au cache.
+rapides grâce au cache. Une première compilation a réussi le 15 décembre 2026
+([exécution 49480550974](https://github.com/RudyOfficiel/eclat-launcher/actions/runs/49480550974)) :
+l'artefact `eclat-launcher-windows` contient l'installeur.
 
 Si la compilation échoue, l'onglet **Actions** affiche l'étape et le message
 d'erreur exacts. Envoyez-moi la capture de l'erreur : je corrige le code.
@@ -183,7 +186,9 @@ l'interface.
 - L'installeur signé : non signé.
 
 Tout le reste (Vanilla, Fabric, Quilt, mods, optimisation, matériel,
-sauvegardes) est compilé et testé ici, mais doit encore être vu en vrai sur
+sauvegardes) est compilé et testé par les tests unitaires sous Linux.
+L'application se compile aussi sur Windows depuis le 15 décembre 2026, mais
+aucune installation ni aucun lancement réel n'a encore été fait sur un PC
 Windows.
 
 Ne considérez pas ces fonctions comme acquises avant leurs tests réels.

@@ -17,7 +17,7 @@ Interface React, moteur Rust, application Tauri 2.
 | 5 | Mods et contenus | **Livrée pour les mods** : recherche et installation Modrinth, dépendances, suppression. Modpacks, shaders et packs non faits |
 | 6 | Optimisation | **Livrée** : matériel réel, RAM recommandée, presets, arguments JVM |
 | 7 | Matériel et sauvegardes | **Livrée** : usage CPU/RAM en direct, sauvegardes zip et restauration |
-| 8 | Installeur et mises à jour | **Partielle** : compilation Windows automatique prête, non exécutée ; mises à jour non faites |
+| 8 | Installeur et mises à jour | **Partielle** : compilation Windows réussie le 15 décembre 2026, installeur NSIS produit ; mises à jour non faites |
 
 Le moteur est branché pour Vanilla, Fabric et Quilt. Le mode local reste le
 seul mode de compte. Microsoft n'est pas disponible.
@@ -70,7 +70,7 @@ seul mode de compte. Microsoft n'est pas disponible.
 | Type-check du calque de commandes Tauri avec un stub | Réussi |
 | Aperçu navigateur | Accueil, profils, mods (21 résultats réels pour « sodium » sur 26.4 Fabric), optimisation, matériel, sauvegardes |
 | Compilation Tauri native sous Linux | Non exécutée : WebKit/GTK absent |
-| Compilation Windows et installeur NSIS | Non exécutés : workflow prêt, jamais lancé |
+| Compilation Windows et installeur NSIS | Réussie le 15 décembre 2026 (GitHub Actions) : installeur de 5,7 Mo produit et récupéré |
 | Lancement réel de Minecraft | Non observé : pas de Windows, GPU ni compte |
 
 Les tests du moteur utilisent un serveur HTTP simulé pour les manifestes et les
@@ -95,7 +95,9 @@ l'application Windows.
 
 Le fichier `.github/workflows/windows.yml` compile l'application sur une machine
 Windows du dépôt <https://github.com/RudyOfficiel/eclat-launcher> et publie
-l'installeur. Voir [docs/WINDOWS.md](docs/WINDOWS.md), voie A.
+l'installeur. Une première compilation a réussi le 15 décembre 2026
+([exécution 49480550974](https://github.com/RudyOfficiel/eclat-launcher/actions/runs/49480550974)).
+Voir [docs/WINDOWS.md](docs/WINDOWS.md), voie A.
 
 ### Sur un PC Windows
 
@@ -140,8 +142,9 @@ scripts/                icône et vérification Windows
 - **Le shell Tauri n'est pas compilé ici.** Linux n'a pas WebKit/GTK. Le code
   des commandes est vérifié avec un stub, mais la fenêtre, les événements et
   l'installeur doivent être testés sur Windows.
-- **Aucun `.exe` n'est produit.** Le workflow GitHub n'a jamais été exécuté.
-  L'installeur ne sera pas signé.
+- **Installeur non signé.** Le workflow GitHub l'a produit le 15 décembre 2026,
+  mais l'application n'a encore été ni installée ni testée en vrai sur un PC
+  Windows. L'installation et le lancement du jeu restent à vérifier.
 - **Aucun lancement réel observé**, ni pour Vanilla, ni pour Fabric ou Quilt.
 - **Forge et NeoForge ne sont pas pris en charge.**
 - **Connexion Microsoft absente.** Le mode local est explicite : aucun

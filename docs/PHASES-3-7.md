@@ -97,15 +97,20 @@ l'instance : `saves`, `config`, `options.txt`, `servers.dat`, `resourcepacks`,
   restauration est annulée.
 - Un zip sans manifeste Éclat est refusé.
 
-## Phase 8 — Installeur : préparation seulement
+## Phase 8 — Installeur : compilation réussie, mises à jour absentes
 
 `.github/workflows/windows.yml` compile l'application sur `windows-latest`,
 vérifie que l'installeur existe et le publie comme artefact.
 
-Le workflow n'a jamais été exécuté. Le dépôt GitHub
-<https://github.com/RudyOfficiel/eclat-launcher> a été indiqué, mais le jeton
-`GH_TOKEN` manque encore pour envoyer le code. La compilation Tauri native n'a
-pas été faite non plus. Les mises à jour automatiques ne sont pas implémentées.
+Le workflow a été exécuté avec succès le 15 décembre 2026
+([exécution 49480550974](https://github.com/RudyOfficiel/eclat-launcher/actions/runs/49480550974)).
+Toutes les étapes ont réussi, y compris la compilation Tauri en mode release
+(13 min 44 s) et la création de l'installeur NSIS
+`Eclat Launcher_0.1.0_x64-setup.exe` (5,7 Mo). L'installeur est publié comme
+artefact et a été récupéré. Il n'est pas signé.
+
+L'application n'a pas encore été installée ni lancée en vrai sur un PC Windows.
+Les mises à jour automatiques ne sont pas implémentées.
 
 ## Vérifications
 
@@ -120,8 +125,9 @@ pas été faite non plus. Les mises à jour automatiques ne sont pas implément�
 | Recherche dans l'aperçu | 21 résultats réels pour « sodium », 26.4 Fabric |
 | `npm run build` | Réussi |
 | Type-check Tauri avec stub | Réussi |
-| Compilation Windows | Non exécutée |
-| Lancement réel du jeu | Non observé |
+| Compilation Windows (GitHub Actions) | Réussie le 15 décembre 2026, toutes les étapes vertes |
+| Installeur NSIS | Produit : `Eclat Launcher_0.1.0_x64-setup.exe` (5,7 Mo, non signé) |
+| Installation et lancement réels sur Windows | Non observés |
 
 ## À tester sur Windows
 
