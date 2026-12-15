@@ -23,6 +23,7 @@ export const DEFAULT_SETTINGS: Settings = {
   accent: "#f5a524",
   language: "fr",
   animations: true,
+  sounds: true,
   minecraftDir: null,
   profilesDir: null,
   defaultRamMb: 4096,

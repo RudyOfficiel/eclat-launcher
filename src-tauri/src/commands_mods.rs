@@ -1,7 +1,7 @@
 use core_mods::{
     install_mod as install_modrinth_mod, list_installed_mods as list_mods,
-    remove_mod as remove_installed_mod, search_mods as search_modrinth, InstalledMod,
-    InstallReport, ModSearchResult, ModrinthClient,
+    remove_mod as remove_installed_mod, search_mods as search_modrinth, InstallReport,
+    InstalledMod, ModSearchResult, ModrinthClient,
 };
 use core_profiles::{model::LoaderKind, repo::ProfileRepo};
 use eclat_core::error::CommandError;

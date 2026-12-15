@@ -31,31 +31,36 @@ l'onglet **Actions**.
 2. Ouvrir la dernière exécution de « Installeur Windows ».
 3. Télécharger l'artefact **eclat-launcher-windows** en bas de la page.
 4. Décompresser le fichier `.zip` : il contient
-   `Eclat Launcher_0.1.0_x64-setup.exe`.
+   `Eclat Launcher_0.2.0_x64-setup.exe`.
 5. Double-cliquer sur l'installeur. Il s'installe pour l'utilisateur courant,
 sans droits administrateur.
 
 La première compilation prend environ 10 à 20 minutes. Les suivantes sont plus
-rapides grâce au cache. Une première compilation a réussi le 15 décembre 2026
-([exécution 49480550974](https://github.com/RudyOfficiel/eclat-launcher/actions/runs/49480550974)) :
-l'artefact `eclat-launcher-windows` contient l'installeur.
+rapides grâce au cache. Une version 0.1.0 a été compilée le 15 décembre 2026
+([exécution 49480550974](https://github.com/RudyOfficiel/eclat-launcher/actions/runs/49480550974)).
+La version 0.2.0 est produite de la même façon : ouvrir la dernière exécution
+de « Installeur Windows » et télécharger l'artefact `eclat-launcher-windows`.
 
 Si la compilation échoue, l'onglet **Actions** affiche l'étape et le message
 d'erreur exacts. Envoyez-moi la capture de l'erreur : je corrige le code.
 
 **Voie B — vous acceptez une installation unique de Node.js et Rust.**
-C'est la voie recommandée pour valider chaque phase. Une seule installation,
-puis deux commandes. Vous n'avez pas besoin de savoir programmer.
+C'est la voie recommandée pour modifier le projet et le compiler soi-même.
+Une seule installation, puis deux commandes. Vous n'avez pas besoin de savoir
+programmer.
 
 ## Ce que fait cette version
 
-Les phases 0 à 7 sont livrées, sauf la connexion Microsoft. L'application permet
-de créer des profils, installer Vanilla, Fabric ou Quilt, lancer le jeu avec un
-pseudo local, installer des mods Modrinth, mesurer le matériel et sauvegarder
-les mondes. Elle télécharge Java et les fichiers Minecraft au premier lancement.
+L'application permet de créer des profils, d'installer Vanilla, Fabric, Quilt,
+Forge ou NeoForge, de lancer le jeu avec un pseudo local, d'installer des mods
+Modrinth, de mesurer le matériel et de sauvegarder les mondes. Elle télécharge
+Java et les fichiers Minecraft au premier lancement. La suppression d'un profil
+efface aussi son dossier de jeu, ses sauvegardes et les versions qui ne servent
+à aucun autre profil.
 
 La connexion Microsoft reste absente : elle demande une inscription Azure et
-l'accord de Mojang. Forge et NeoForge ne sont pas pris en charge.
+l'accord de Mojang. Le thème clair, les animations, les effets sonores et la
+signature « Créé par Rudy » font partie de l'interface.
 
 ## Prérequis (voie B)
 
@@ -115,7 +120,7 @@ npm run desktop:build
 Fichier attendu :
 
 ```text
-src-tauri\target\release\bundle\nsis\Eclat Launcher_0.1.0_x64-setup.exe
+src-tauri\target\release\bundle\nsis\Eclat Launcher_0.2.0_x64-setup.exe
 ```
 
 L'installeur est en mode « utilisateur courant » : pas besoin des droits
@@ -167,10 +172,20 @@ Fermez l'autre programme, ou modifiez `server.port` dans `vite.config.ts` et
 8. Tester le thème, le plein écran et la résolution dans Paramètres.
 9. Créer un profil Fabric 26.4, cliquer sur JOUER, vérifier l'installation du
    loader puis le démarrage du jeu.
-10. Ouvrir Mods, chercher « sodium », installer, vérifier le fichier dans
-    `instances/<id>/mods/` et la liste des mods installés.
-11. Créer une sauvegarde, modifier un monde, restaurer, vérifier le retour.
-12. Ouvrir Matériel pendant le jeu : l'usage CPU et RAM doit être réel.
+10. Créer un profil Forge 26.4 puis un profil NeoForge 26.4, cliquer sur JOUER.
+    Éclat télécharge l'installateur officiel, l'exécute avec Java, puis lance le
+    jeu. L'installation peut prendre plusieurs minutes.
+11. Ouvrir Mods, chercher « sodium », vérifier que les icônes s'affichent,
+    installer, vérifier le fichier dans `instances/<id>/mods/` et la liste des
+    mods installés.
+12. Créer une sauvegarde, modifier un monde, restaurer, vérifier le retour.
+13. Ouvrir Matériel pendant le jeu : l'usage CPU et RAM doit être réel.
+14. Basculer le thème avec le soleil en haut à droite : le thème clair doit
+    s'appliquer immédiatement, puis revenir au sombre au clic suivant.
+15. Supprimer un profil de test : son dossier `instances/<id>`, ses sauvegardes
+    et ses versions non partagées doivent disparaître de `%APPDATA%\EclatLauncher`.
+16. Vérifier les animations, les petits sons (désactivables dans Paramètres) et
+    la signature « Créé par Rudy » en bas à gauche.
 
 Le mode local n'est pas un compte Microsoft. Les serveurs en ligne qui exigent
 une authentification Mojang refusent la connexion. C'est normal et annoncé dans
@@ -180,13 +195,16 @@ l'interface.
 
 - La connexion Microsoft : elle n'existe pas encore (inscription Azure et accord
   de Mojang).
-- Forge et NeoForge : refusés volontairement.
+- Le lancement réel de Minecraft dans l'application, en particulier avec Forge
+  et NeoForge : les installateurs officiels Forge 67.0.5 et NeoForge
+  26.4.0.34-beta ont été exécutés avec succès sous Linux avec Java 25 et leur
+  version fusionnée a été vérifiée, mais le jeu n'a pas été lancé.
 - Les modpacks, shaders et packs de ressources : non gérés.
 - Les mises à jour automatiques : non implémentées.
 - L'installeur signé : non signé.
 
-Tout le reste (Vanilla, Fabric, Quilt, mods, optimisation, matériel,
-sauvegardes) est compilé et testé par les tests unitaires sous Linux.
+Tout le reste (Vanilla, Fabric, Quilt, Forge, NeoForge, mods, optimisation,
+matériel, sauvegardes) est couvert par les tests unitaires sous Linux.
 L'application se compile aussi sur Windows depuis le 15 décembre 2026, mais
 aucune installation ni aucun lancement réel n'a encore été fait sur un PC
 Windows.

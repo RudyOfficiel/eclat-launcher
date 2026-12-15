@@ -209,7 +209,6 @@ export function SettingsPage() {
             <h1 className="font-display text-2xl font-semibold tracking-tight">
               Paramètres
             </h1>
-            <Badge variant="accent">Phase 1</Badge>
             {saved && (
               <Badge variant="success">
                 <Check className="h-3 w-3" />
@@ -244,7 +243,7 @@ export function SettingsPage() {
         <Section
           icon={Palette}
           title="Apparence"
-          description="Thème sombre par défaut, thème clair et couleur d'accent."
+          description="Thème sombre par défaut, thème clair, couleur d'accent, animations et sons."
         >
           <div className="grid grid-cols-2 gap-2">
             {(["dark", "light"] as const).map((theme) => (
@@ -295,9 +294,16 @@ export function SettingsPage() {
 
           <ToggleRow
             title="Animations"
-            description="Transitions et effets de l'interface. Désactive-les si tu préfères une interface immédiate."
+            description="Transitions et effets visuels de l'interface. Désactive-les si tu préfères une interface immédiate."
             checked={form.animations}
             onChange={(value) => patch({ animations: value })}
+          />
+
+          <ToggleRow
+            title="Effets sonores"
+            description="Petits sons discrets au clic, à la navigation et aux notifications. Désactive-les pour un launcher silencieux."
+            checked={form.sounds}
+            onChange={(value) => patch({ sounds: value })}
           />
         </Section>
 
@@ -333,7 +339,8 @@ export function SettingsPage() {
           <div className="rounded-xl border border-warning/20 bg-warning/5 p-3.5">
             <p className="text-[11.5px] leading-relaxed text-warning">
               Mode local : les serveurs en ligne qui exigent une authentification
-              Mojang sont refusés. La connexion Microsoft arrive à la Phase 3.
+              Mojang sont refusés. La connexion Microsoft n'est pas encore
+              disponible.
             </p>
           </div>
         </Section>
@@ -517,11 +524,12 @@ export function SettingsPage() {
                 Vérification des mises à jour
               </p>
               <p className="mt-0.5 text-[11.5px] leading-relaxed text-subtle">
-                Prévue à la Phase 8. Le launcher ne contacte pas de serveur de
-                mise à jour pour l'instant.
+                Les mises à jour automatiques ne sont pas encore disponibles.
+                Le launcher ne contacte pas de serveur de mise à jour pour
+                l'instant.
               </p>
             </div>
-            <Badge variant="outline">Phase 8</Badge>
+            <Badge variant="outline">Non disponible</Badge>
           </div>
 
           <ToggleRow

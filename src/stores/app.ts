@@ -1,7 +1,9 @@
 import { create } from "zustand";
+import { applyTheme } from "../hooks/useTheme";
 import { errorMessage, ipc } from "../lib/ipc";
 import { DEFAULT_SETTINGS } from "../lib/defaults";
 import type {
+  DeleteProfileReport,
   InstalledVersion,
   NewProfile,
   Profile,
@@ -24,7 +26,7 @@ interface AppStore {
   setActiveProfile: (id: string) => Promise<void>;
   createProfile: (input: NewProfile) => Promise<Profile>;
   updateProfile: (id: string, input: NewProfile) => Promise<Profile>;
-  deleteProfile: (id: string) => Promise<void>;
+  deleteProfile: (id: string) => Promise<DeleteProfileReport>;
   duplicateProfile: (id: string) => Promise<Profile>;
   clearSaveError: () => void;
 }
@@ -93,16 +95,28 @@ export const useAppStore = create<AppStore>((set, get) => ({
   updateSettings: async (patch) => {
     const previous = get().settings;
     const next = { ...previous, ...patch };
+    // Le thème et les autres réglages visuels s'appliquent tout de suite,
+    // sans attendre l'écriture en base.
+    applyTheme(next.theme, next.animations, next.accent);
     set({ settings: next, saveError: null, saving: true });
     try {
       const saved = await ipc.saveSettings(next);
+      applyTheme(saved.theme, saved.animations, saved.accent);
       set({ settings: saved, saving: false });
     } catch (error) {
-      set({
-        settings: previous,
-        saveError: errorMessage(error),
-        saving: false,
-      });
+      const themeOnly =
+        Object.keys(patch).length === 1 && Object.prototype.hasOwnProperty.call(patch, "theme");
+      if (themeOnly) {
+        // Le thème choisi reste visible ; seule l'écriture a échoué.
+        set({ settings: next, saveError: errorMessage(error), saving: false });
+      } else {
+        applyTheme(previous.theme, previous.animations, previous.accent);
+        set({
+          settings: previous,
+          saveError: errorMessage(error),
+          saving: false,
+        });
+      }
     }
   },
 
@@ -141,10 +155,13 @@ export const useAppStore = create<AppStore>((set, get) => ({
   },
 
   deleteProfile: async (id) => {
-    await ipc.deleteProfile(id);
+    const report = await ipc.deleteProfile(id);
     const settings = await ipc.getSettings();
+    applyTheme(settings.theme, settings.animations, settings.accent);
     set({ settings });
     await get().refreshProfiles();
+    await get().refreshInstalledVersions();
+    return report;
   },
 
   duplicateProfile: async (id) => {

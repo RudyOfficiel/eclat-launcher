@@ -24,7 +24,7 @@ import { useAppStore } from "../../stores/app";
 import { useToastStore } from "../../stores/toasts";
 import { loaderLabels, type LoaderKind } from "../../types";
 
-const supportedLoaders: LoaderKind[] = ["fabric", "quilt"];
+const supportedLoaders: LoaderKind[] = ["fabric", "quilt", "forge", "neoforge"];
 
 function formatDownloads(value: number): string {
   return new Intl.NumberFormat("fr-FR", {
@@ -45,6 +45,30 @@ function formatBytes(value: number): string {
   return `${size.toFixed(unit === 0 ? 0 : 1)} ${units[unit]}`;
 }
 
+function ModIcon({ url, title }: { url: string | null; title: string }) {
+  const [failed, setFailed] = useState(false);
+  useEffect(() => {
+    setFailed(false);
+  }, [url]);
+  if (!url || failed) {
+    return (
+      <div className="grid h-11 w-11 shrink-0 place-items-center rounded-lg border border-line bg-panel text-subtle">
+        <Puzzle className="h-5 w-5" />
+      </div>
+    );
+  }
+  return (
+    <img
+      src={url}
+      alt={`Icône de ${title}`}
+      loading="lazy"
+      referrerPolicy="no-referrer"
+      onError={() => setFailed(true)}
+      className="h-11 w-11 shrink-0 rounded-lg border border-line bg-panel-strong object-cover"
+    />
+  );
+}
+
 function ResultRow({
   hit,
   installed,
@@ -59,19 +83,8 @@ function ResultRow({
   onInstall: () => void;
 }) {
   return (
-    <div className="flex flex-wrap items-start gap-3 rounded-xl border border-line bg-bg/35 p-3 transition-colors hover:border-line-strong">
-      {hit.iconUrl ? (
-        <img
-          src={hit.iconUrl}
-          alt=""
-          loading="lazy"
-          className="h-11 w-11 shrink-0 rounded-lg border border-line object-cover"
-        />
-      ) : (
-        <div className="grid h-11 w-11 shrink-0 place-items-center rounded-lg border border-line bg-panel text-subtle">
-          <Puzzle className="h-5 w-5" />
-        </div>
-      )}
+    <div className="flex flex-wrap items-start gap-3 rounded-xl border border-line bg-bg/35 p-3 transition-all duration-200 hover:-translate-y-0.5 hover:border-line-strong hover:bg-panel/60">
+      <ModIcon url={hit.iconUrl} title={hit.title} />
 
       <div className="min-w-0 flex-1">
         <div className="flex flex-wrap items-center gap-2">
@@ -300,8 +313,8 @@ export function ModsPage() {
           <p className="text-[12.5px] leading-relaxed text-warning">
             Le profil « {activeProfile.name} » utilise{" "}
             {loaderLabels[activeProfile.loader]}. Les mods demandent un profil
-            Fabric ou Quilt. Les profils Forge et NeoForge ne sont pas encore
-            pris en charge.
+            avec un loader : Fabric, Quilt, Forge ou NeoForge. Crée ou active un
+            autre profil pour installer des mods.
           </p>
         </Card>
       )}

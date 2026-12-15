@@ -15,6 +15,7 @@ export interface Settings {
   accent: string;
   language: string;
   animations: boolean;
+  sounds: boolean;
   minecraftDir: string | null;
   profilesDir: string | null;
   defaultRamMb: number;
@@ -60,7 +61,12 @@ export interface NewProfile {
 export interface AppInfo {
   version: string;
   platform: string;
-  phase: string;
+}
+
+export interface DeleteProfileReport {
+  removedInstance: boolean;
+  removedVersions: string[];
+  removedBackups: boolean;
 }
 
 export interface VersionSummary {

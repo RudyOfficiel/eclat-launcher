@@ -1,4 +1,5 @@
 import { create } from "zustand";
+import { sounds } from "../lib/sound";
 
 export type ToastTone = "success" | "error" | "info";
 
@@ -26,6 +27,9 @@ export const useToastStore = create<ToastStore>((set) => ({
   toasts: [],
   push: (toast) => {
     const id = newId();
+    if (toast.tone === "success") sounds.success();
+    else if (toast.tone === "error") sounds.error();
+    else sounds.info();
     set((state) => ({ toasts: [...state.toasts, { ...toast, id }] }));
     window.setTimeout(() => {
       set((state) => ({ toasts: state.toasts.filter((item) => item.id !== id) }));

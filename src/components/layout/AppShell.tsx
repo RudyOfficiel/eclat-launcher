@@ -1,6 +1,7 @@
 import { useEffect } from "react";
 import type { ReactNode } from "react";
 import { X } from "lucide-react";
+import { installClickSounds } from "../../lib/sound";
 import { useAppStore } from "../../stores/app";
 import { useJobsStore } from "../../stores/jobs";
 import { ToastViewport } from "../ui/ToastViewport";
@@ -16,8 +17,17 @@ export function AppShell({ children }: { children: ReactNode }) {
     void ensureListeners();
   }, [ensureListeners]);
 
+  useEffect(() => installClickSounds(), []);
+
   return (
     <div className="app-backdrop flex h-full flex-col overflow-hidden bg-bg text-text">
+      <div
+        aria-hidden
+        className="pointer-events-none absolute inset-0 -z-10 overflow-hidden"
+      >
+        <div className="eclat-orb eclat-orb-a" />
+        <div className="eclat-orb eclat-orb-b" />
+      </div>
       <TitleBar />
       <div className="flex min-h-0 flex-1">
         <Sidebar />
@@ -33,7 +43,7 @@ export function AppShell({ children }: { children: ReactNode }) {
       {saveError && (
         <div
           role="alert"
-          className="fixed bottom-5 left-1/2 z-[120] flex -translate-x-1/2 items-center gap-3 rounded-xl border border-danger/30 bg-panel px-4 py-3 text-sm text-text shadow-2xl"
+          className="animate-eclat-toast fixed bottom-5 left-1/2 z-[120] flex -translate-x-1/2 items-center gap-3 rounded-xl border border-danger/30 bg-panel px-4 py-3 text-sm text-text shadow-2xl"
         >
           <span className="max-w-[60vw] truncate">{saveError}</span>
           <button

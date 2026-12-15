@@ -64,7 +64,6 @@ export function DownloadsPage() {
             <h1 className="font-display text-2xl font-semibold tracking-tight">
               Téléchargements
             </h1>
-            <Badge variant="accent">Phase 2</Badge>
           </div>
           <p className="mt-2 max-w-2xl text-sm leading-relaxed text-muted">
             Les fichiers sont téléchargés en parallèle, repris après une coupure

@@ -1,10 +1,11 @@
-import { useEffect } from "react";
+import { useEffect, useRef } from "react";
 import { CircleAlert } from "lucide-react";
 import { MotionConfig } from "motion/react";
 import {
   HashRouter,
   Route,
   Routes,
+  useLocation,
   useNavigate,
 } from "react-router-dom";
 import { LogoMark } from "./components/brand/Logo";
@@ -23,17 +24,31 @@ import { ProfilesPage } from "./features/profiles/ProfilesPage";
 import { SettingsPage } from "./features/settings/SettingsPage";
 import { VersionsPage } from "./features/versions/VersionsPage";
 import { useTheme } from "./hooks/useTheme";
+import { setSoundsEnabled, sounds } from "./lib/sound";
 import { useAppStore } from "./stores/app";
 
 function Splash() {
   return (
-    <div className="flex h-full flex-col items-center justify-center gap-5 bg-bg">
-      <LogoMark className="h-16 w-16 animate-eclat-pulse" />
-      <p className="font-display text-[11px] font-medium tracking-[0.3em] text-subtle">
+    <div className="app-backdrop flex h-full flex-col items-center justify-center gap-5 bg-bg">
+      <LogoMark className="h-16 w-16 eclat-logo-glow" />
+      <p className="animate-eclat-pulse font-display text-[11px] font-medium tracking-[0.3em] text-subtle">
         ÉCLAT LAUNCHER
       </p>
     </div>
   );
+}
+
+function RouteSounds() {
+  const location = useLocation();
+  const first = useRef(true);
+  useEffect(() => {
+    if (first.current) {
+      first.current = false;
+      return;
+    }
+    sounds.nav();
+  }, [location.pathname]);
+  return null;
 }
 
 function BootError({
@@ -90,6 +105,10 @@ export default function App() {
   useTheme(settings);
 
   useEffect(() => {
+    setSoundsEnabled(settings.sounds);
+  }, [settings.sounds]);
+
+  useEffect(() => {
     void bootstrap();
   }, [bootstrap]);
 
@@ -109,6 +128,7 @@ export default function App() {
     <TooltipProvider>
       <MotionConfig reducedMotion={settings.animations ? "user" : "always"}>
         <HashRouter>
+          <RouteSounds />
           <AppShell>
             <Routes>
               <Route path="/" element={<HomePage />} />

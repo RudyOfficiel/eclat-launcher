@@ -28,7 +28,7 @@ export function ProgressBar({
     >
       <div
         className={cn(
-          "h-full rounded-full transition-[width] duration-300 ease-out",
+          "progress-shimmer h-full rounded-full transition-[width] duration-300 ease-out",
           toneClass,
         )}
         style={{ width: `${Math.max(0, Math.min(100, value))}%` }}

@@ -1,8 +1,10 @@
+use std::collections::HashSet;
+
 use chrono::Utc;
 use rusqlite::{params, OptionalExtension};
 use serde::{Deserialize, Serialize};
 
-use crate::{db::Database, error::EclatError};
+use crate::{db::Database, error::EclatError, paths::AppPaths};
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -100,6 +102,46 @@ impl<'a> VersionStore<'a> {
     }
 }
 
+/// Supprime les dossiers et les entrées en base des versions candidates, sauf
+/// celles encore utilisées par un autre profil (`kept`). Retourne les versions
+/// effectivement présentes sur le disque ou en base avant le nettoyage.
+pub fn remove_unused_versions(
+    paths: &AppPaths,
+    db: &Database,
+    candidates: &[String],
+    kept: &HashSet<String>,
+) -> Result<Vec<String>, EclatError> {
+    let store = VersionStore::new(db);
+    let mut removed = Vec::new();
+    let mut seen = HashSet::new();
+    for candidate in candidates {
+        let version_id = candidate.trim();
+        if version_id.is_empty() || kept.contains(version_id) || !seen.insert(version_id) {
+            continue;
+        }
+        let directory = paths.version_dir(version_id)?;
+        let was_on_disk = if directory.is_dir() {
+            std::fs::remove_dir_all(&directory).map_err(|error| {
+                EclatError::Internal(format!(
+                    "Le dossier {} n'a pas pu être supprimé : {error}",
+                    directory.display()
+                ))
+            })?;
+            true
+        } else {
+            false
+        };
+        let was_in_db = store.get(version_id)?.is_some();
+        if was_in_db {
+            store.remove(version_id)?;
+        }
+        if was_on_disk || was_in_db {
+            removed.push(version_id.to_string());
+        }
+    }
+    Ok(removed)
+}
+
 fn map_version(row: &rusqlite::Row<'_>) -> rusqlite::Result<InstalledVersion> {
     let java_major: Option<i64> = row.get(3)?;
     Ok(InstalledVersion {
@@ -139,5 +181,46 @@ mod tests {
 
         store.remove("26.4").expect("remove");
         assert!(store.get("26.4").expect("get").is_none());
+    }
+
+    #[test]
+    fn removes_unused_versions_from_disk_and_db_only() {
+        let directory = tempfile::tempdir().expect("temp dir");
+        let paths = AppPaths::with_root(directory.path());
+        let db = Database::open(directory.path().join("eclat.db")).expect("open db");
+        let store = VersionStore::new(&db);
+
+        for id in ["26.4", "forge-loader-67.0.5-26.4", "26.3"] {
+            let version_dir = paths.version_dir(id).expect("version dir");
+            std::fs::create_dir_all(version_dir.join("natives")).expect("version files");
+            std::fs::write(version_dir.join(format!("{id}.json")), b"{}").expect("json");
+            store
+                .mark_installed(id, "release", None, None)
+                .expect("mark installed");
+        }
+
+        let kept: HashSet<String> = ["26.4".to_string()].into_iter().collect();
+        let candidates = vec![
+            "26.4".to_string(),
+            "forge-loader-67.0.5-26.4".to_string(),
+            "26.3".to_string(),
+            "absent".to_string(),
+            " ".to_string(),
+        ];
+        let removed = remove_unused_versions(&paths, &db, &candidates, &kept).expect("cleanup");
+        assert_eq!(removed, vec!["forge-loader-67.0.5-26.4", "26.3"]);
+
+        assert!(paths.version_dir("26.4").expect("dir").is_dir());
+        assert!(store.get("26.4").expect("get").is_some());
+        assert!(!paths
+            .version_dir("forge-loader-67.0.5-26.4")
+            .expect("dir")
+            .exists());
+        assert!(!paths.version_dir("26.3").expect("dir").exists());
+        assert!(store
+            .get("forge-loader-67.0.5-26.4")
+            .expect("get")
+            .is_none());
+        assert!(store.get("26.3").expect("get").is_none());
     }
 }

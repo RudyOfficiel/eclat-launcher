@@ -7,6 +7,7 @@ import {
   Play,
   Plus,
   Trash2,
+  TriangleAlert,
   UserRound,
 } from "lucide-react";
 import { motion } from "motion/react";
@@ -173,21 +174,23 @@ function ProfileForm({
           </Field>
         </div>
 
-        {(loader === "fabric" || loader === "quilt") && (
+        {loader !== "vanilla" && (
           <p className="rounded-xl border border-line bg-panel/60 px-3 py-2.5 text-[11.5px] leading-relaxed text-muted">
-            Éclat installe {loaderLabels[loader]} automatiquement, avec la
-            version la plus récente {loader === "fabric" ? "stable" : "disponible"} pour
-            Minecraft {mcVersion.trim() || "choisi"}. Aucune version de loader à
-            saisir.
-          </p>
-        )}
-
-        {(loader === "forge" || loader === "neoforge") && (
-          <p className="rounded-xl border border-warning/20 bg-warning/10 px-3 py-2.5 text-[11.5px] leading-relaxed text-warning">
-            Forge et NeoForge ne sont pas encore pris en charge : leur
-            installateur Java demande un travail séparé. Le profil sera
-            enregistré, mais il ne pourra pas être installé ni lancé. Fabric et
-            Quilt fonctionnent.
+            {loader === "fabric" || loader === "quilt" ? (
+              <>
+                Éclat installe {loaderLabels[loader]} automatiquement, avec la
+                version la plus récente {loader === "fabric" ? "stable" : "disponible"} pour
+                Minecraft {mcVersion.trim() || "choisi"}. Aucune version de loader à
+                saisir.
+              </>
+            ) : (
+              <>
+                Éclat télécharge l'installateur officiel {loaderLabels[loader]},
+                l'exécute avec Java pour Minecraft {mcVersion.trim() || "choisi"}, puis
+                prépare le lancement. La version la plus récente est choisie
+                automatiquement. L'installation peut prendre plusieurs minutes.
+              </>
+            )}
           </p>
         )}
 
@@ -294,11 +297,22 @@ export function ProfilesPage() {
     if (!deleting) return;
     setBusyId(deleting.id);
     try {
-      await deleteProfile(deleting.id);
+      const report = await deleteProfile(deleting.id);
+      const removed: string[] = [];
+      if (report.removedInstance) removed.push("dossier de jeu (mondes, mods, options)");
+      if (report.removedBackups) removed.push("sauvegardes");
+      if (report.removedVersions.length > 0) {
+        removed.push(
+          `${report.removedVersions.length} version${report.removedVersions.length > 1 ? "s" : ""} de Minecraft ou de loader`,
+        );
+      }
       push({
         tone: "success",
         title: "Profil supprimé",
-        message: `${deleting.name} a été retiré. Les fichiers du jeu ne sont pas supprimés.`,
+        message:
+          removed.length > 0
+            ? `Toutes les données de ${deleting.name} ont été supprimées : ${removed.join(", ")}.`
+            : `${deleting.name} a été retiré.`,
       });
       setDeleting(null);
     } catch (error) {
@@ -325,7 +339,6 @@ export function ProfilesPage() {
             <h1 className="font-display text-2xl font-semibold tracking-tight">
               Profils
             </h1>
-            <Badge variant="accent">Phase 1</Badge>
           </div>
           <p className="mt-2 max-w-2xl text-sm leading-relaxed text-muted">
             Sépare tes mondes, versions et réglages. Chaque profil possède son
@@ -368,8 +381,8 @@ export function ProfilesPage() {
                 key={profile.id}
                 className={
                   isActive
-                    ? "relative overflow-hidden border-accent/30 p-5"
-                    : "relative overflow-hidden p-5"
+                    ? "card-hover relative overflow-hidden border-accent/30 p-5"
+                    : "card-hover relative overflow-hidden p-5"
                 }
               >
                 {isActive && (
@@ -494,12 +507,20 @@ export function ProfilesPage() {
         }}
       >
         <DialogContent>
-          <DialogTitle className="font-display text-xl font-semibold">
-            Supprimer ce profil ?
-          </DialogTitle>
-          <DialogDescription className="mt-2 text-sm leading-relaxed">
-            {deleting?.name} sera retiré du launcher. Son dossier de jeu et ses
-            mondes ne seront pas supprimés du disque.
+          <div className="flex items-center gap-2.5">
+            <span className="grid h-9 w-9 place-items-center rounded-xl border border-danger/25 bg-danger/10 text-danger">
+              <TriangleAlert className="h-4 w-4" />
+            </span>
+            <DialogTitle className="font-display text-xl font-semibold">
+              Supprimer ce profil ?
+            </DialogTitle>
+          </div>
+          <DialogDescription className="mt-3 text-sm leading-relaxed">
+            {deleting?.name} sera supprimé définitivement. Éclat effacera son
+            dossier de jeu (mondes, mods, options), ses sauvegardes et les
+            versions de Minecraft ou de loader installées uniquement pour lui.
+            Les versions encore utilisées par un autre profil sont conservées.
+            Cette action est irréversible.
           </DialogDescription>
           <DialogActions>
             <DialogClose asChild>
@@ -514,7 +535,7 @@ export function ProfilesPage() {
               onClick={() => void confirmDelete()}
             >
               <Trash2 className="h-3.5 w-3.5" />
-              Supprimer
+              Supprimer définitivement
             </Button>
           </DialogActions>
         </DialogContent>

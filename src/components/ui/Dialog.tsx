@@ -14,10 +14,10 @@ export function DialogContent({
 }: ComponentPropsWithoutRef<typeof DialogPrimitive.Content>) {
   return (
     <DialogPrimitive.Portal>
-      <DialogPrimitive.Overlay className="fixed inset-0 z-[90] bg-black/70 backdrop-blur-sm" />
+      <DialogPrimitive.Overlay className="animate-eclat-overlay fixed inset-0 z-[90] bg-black/70 backdrop-blur-sm" />
       <DialogPrimitive.Content
         className={cn(
-          "fixed left-1/2 top-1/2 z-[100] w-[min(92vw,470px)] -translate-x-1/2 -translate-y-1/2 rounded-2xl border border-line bg-panel p-6 shadow-2xl focus:outline-none",
+          "animate-eclat-dialog fixed left-1/2 top-1/2 z-[100] w-[min(92vw,470px)] -translate-x-1/2 -translate-y-1/2 rounded-2xl border border-line bg-panel p-6 shadow-2xl focus:outline-none",
           className,
         )}
         {...props}

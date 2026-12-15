@@ -3,7 +3,7 @@ name = "core-loaders"
 version = "0.1.0"
 edition = "2021"
 license = "MIT"
-description = "Loaders Fabric et Quilt : métadonnées, installation et lancement"
+description = "Loaders Fabric, Quilt, Forge et NeoForge : métadonnées, installation et lancement"
 
 [dependencies]
 eclat-core = { path = "../eclat-core" }
@@ -14,13 +14,13 @@ downloader = { path = "../downloader" }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 reqwest = { version = "0.13", default-features = false, features = ["rustls", "rustls-native-certs", "json"] }
-tokio = { version = "1", features = ["fs", "time", "sync", "macros", "rt", "process"] }
+tokio = { version = "1", features = ["fs", "time", "sync", "macros", "rt", "process", "io-util"] }
 tokio-util = "0.7"
 sha1 = "0.11"
 hex = "0.4"
+zip = "9"
 
 [dev-dependencies]
 wiremock = "0.6"
 tempfile = "3"
-zip = "9"
 tokio = { version = "1", features = ["full"] }

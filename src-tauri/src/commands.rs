@@ -1,4 +1,6 @@
+use std::collections::HashSet;
 use std::io::{BufRead, BufReader};
+use std::path::Path;
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
@@ -16,7 +18,7 @@ use downloader::DownloadProgress;
 use eclat_core::{
     error::{CommandError, EclatError},
     settings::{Settings, SettingsStore},
-    versions::{InstalledVersion, VersionStore},
+    versions::{remove_unused_versions, InstalledVersion, VersionStore},
 };
 use serde::Serialize;
 use tauri::{AppHandle, Emitter, Manager, State};
@@ -28,7 +30,14 @@ use crate::state::AppState;
 pub struct AppInfo {
     pub version: String,
     pub platform: String,
-    pub phase: String,
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct DeleteProfileReport {
+    pub removed_instance: bool,
+    pub removed_versions: Vec<String>,
+    pub removed_backups: bool,
 }
 
 #[derive(Debug, Serialize)]
@@ -76,7 +85,6 @@ pub fn app_info() -> AppInfo {
     AppInfo {
         version: env!("CARGO_PKG_VERSION").to_string(),
         platform: std::env::consts::OS.to_string(),
-        phase: "Phases 0 à 7".to_string()
     }
 }
 
@@ -133,15 +141,32 @@ pub fn update_profile(
     Ok(existing)
 }
 
+/// Retire toutes les données d'un profil : son instance (mondes, mods,
+/// options), ses sauvegardes, et les versions de Minecraft ou de loader qui
+/// n'ont été installées que pour lui. Les versions encore utilisées par un
+/// autre profil sont conservées.
 #[tauri::command]
-pub fn delete_profile(state: State<'_, AppState>, id: String) -> Result<(), CommandError> {
+pub fn delete_profile(
+    state: State<'_, AppState>,
+    id: String,
+) -> Result<DeleteProfileReport, CommandError> {
     let repo = ProfileRepo::new(&state.db);
+    let profile = repo.get(&id).map_err(CommandError::from)?;
     let profiles = repo.list().map_err(CommandError::from)?;
     if profiles.len() <= 1 {
         return Err(CommandError::from(EclatError::Validation(
             "Tu dois garder au moins un profil.".to_string(),
         )));
     }
+
+    let mut kept_versions = HashSet::new();
+    for other in profiles.iter().filter(|other| other.id != id) {
+        for version_id in core_loaders::profile_version_ids(&state.paths, other) {
+            kept_versions.insert(version_id);
+        }
+    }
+    let candidate_versions = core_loaders::profile_version_ids(&state.paths, &profile);
+
     repo.delete(&id).map_err(CommandError::from)?;
 
     let store = SettingsStore::new(&state.db);
@@ -152,7 +177,42 @@ pub fn delete_profile(state: State<'_, AppState>, id: String) -> Result<(), Comm
             store.save(&settings).map_err(CommandError::from)?;
         }
     }
-    Ok(())
+
+    let instance_dir = state.paths.instance_dir(&id).map_err(CommandError::from)?;
+    let removed_instance = remove_directory(&instance_dir)?;
+
+    let marker = state
+        .paths
+        .versions_dir()
+        .join(format!(".eclat-loader-{id}.json"));
+    if marker.is_file() {
+        let _ = std::fs::remove_file(&marker);
+    }
+
+    let removed_backups = remove_directory(&state.paths.backups_dir().join(&id))?;
+
+    let removed_versions =
+        remove_unused_versions(&state.paths, &state.db, &candidate_versions, &kept_versions)
+            .map_err(CommandError::from)?;
+
+    Ok(DeleteProfileReport {
+        removed_instance,
+        removed_versions,
+        removed_backups,
+    })
+}
+
+fn remove_directory(path: &Path) -> Result<bool, CommandError> {
+    if !path.is_dir() {
+        return Ok(false);
+    }
+    std::fs::remove_dir_all(path).map_err(|error| {
+        CommandError::from(EclatError::Internal(format!(
+            "Le dossier {} n'a pas pu être supprimé : {error}",
+            path.display()
+        )))
+    })?;
+    Ok(true)
 }
 
 #[tauri::command]
@@ -243,8 +303,8 @@ pub async fn start_install(
     if profile.loader != LoaderKind::Vanilla {
         if !core_loaders::is_supported(profile.loader) {
             return Err(CommandError::from(EclatError::Validation(
-                "Forge et NeoForge ne sont pas encore pris en charge. Choisis Vanilla, Fabric ou Quilt."
-                    .to_string(),
+                    "Ce loader n'est pas pris en charge. Choisis Vanilla, Fabric, Quilt, Forge ou NeoForge."
+                        .to_string(),
             )));
         }
         return start_loader_install(app, state, profile).await;
@@ -577,8 +637,9 @@ pub fn cancel_job(state: State<'_, AppState>, job_id: String) -> bool {
     state.jobs.cancel(&job_id)
 }
 
-/// Installe un loader (Fabric ou Quilt) dans une tâche annulable. La version
-/// Vanilla de base est installée d'abord, puis le profil loader est fusionné.
+/// Installe un loader (Fabric, Quilt, Forge ou NeoForge) dans une tâche
+/// annulable. La version Vanilla de base est installée d'abord, puis le
+/// profil du loader est fusionné.
 async fn start_loader_install(
     app: AppHandle,
     state: State<'_, AppState>,

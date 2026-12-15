@@ -5,22 +5,12 @@ Interface React, moteur Rust, application Tauri 2.
 
 ![Accueil d'Éclat Launcher](docs/captures/01-accueil.png)
 
-## État : phases 0 à 7
+## Version 0.2.0
 
-| Phase | Contenu | État |
-|---|---|---|
-| 0 | Socle Tauri, design system, SQLite, profils, réglages | Livrée |
-| 1 | Accueil, profils, paramètres, notifications, journaux | Livrée |
-| 2 | Manifestes Mojang, téléchargements vérifiés, Java, Vanilla | Livrée |
-| 3 | Connexion Microsoft | **Non commencée** : demande une inscription Azure et l'accord de Mojang |
-| 4 | Loaders | **Partielle** : Fabric et Quilt installent et lancent le jeu ; Forge et NeoForge non pris en charge |
-| 5 | Mods et contenus | **Livrée pour les mods** : recherche et installation Modrinth, dépendances, suppression. Modpacks, shaders et packs non faits |
-| 6 | Optimisation | **Livrée** : matériel réel, RAM recommandée, presets, arguments JVM |
-| 7 | Matériel et sauvegardes | **Livrée** : usage CPU/RAM en direct, sauvegardes zip et restauration |
-| 8 | Installeur et mises à jour | **Partielle** : compilation Windows réussie le 15 décembre 2026, installeur NSIS produit ; mises à jour non faites |
-
-Le moteur est branché pour Vanilla, Fabric et Quilt. Le mode local reste le
-seul mode de compte. Microsoft n'est pas disponible.
+Éclat Launcher crée des profils isolés et installe puis lance Minecraft Java
+Edition en mode local : Vanilla, Fabric, Quilt, Forge et NeoForge. La connexion
+Microsoft n'est pas encore disponible ; le mode local reste le seul mode de
+compte.
 
 ## Fonctionnalités
 
@@ -28,12 +18,21 @@ seul mode de compte. Microsoft n'est pas disponible.
   progression, annulation, historique de session. JOUER installe la version ou
   le loader s'il manque, puis lance le jeu.
 - **Profils** : création, modification, duplication, suppression et activation.
-  Nom, description, version, loader et RAM.
-- **Versions** : manifeste Mojang réel. Installation de Vanilla, Fabric ou
-  Quilt. La version du loader est choisie automatiquement (dernière stable).
+  Nom, description, version, loader et RAM. La suppression d'un profil efface
+  son dossier de jeu (mondes, mods, options), ses sauvegardes et les versions de
+  Minecraft ou de loader installées uniquement pour lui. Les versions encore
+  utilisées par un autre profil sont conservées.
+- **Versions** : manifeste Mojang réel. Installation de Vanilla, Fabric, Quilt,
+  Forge ou NeoForge. La version du loader est choisie automatiquement.
+- **Forge et NeoForge** : Éclat télécharge l'installateur officiel, le vérifie
+  par SHA-1, l'exécute avec Java en mode sans interface, puis fusionne le profil
+  du loader avec la version Vanilla pour produire une version lançable. Les mods
+  Forge et NeoForge sont acceptés dans la page Mods.
 - **Mods** : recherche réelle sur Modrinth, filtrée par version et loader.
   Installation du fichier principal vérifié par SHA-1, dépendances requises,
-  manifeste local, détection d'un fichier manquant, suppression.
+  manifeste local, détection d'un fichier manquant, suppression. Les icônes des
+  mods sont chargées depuis Modrinth ; un mod sans icône affiche un pictogramme
+  neutre.
 - **Optimisation** : CPU, RAM et disque détectés. RAM de jeu recommandée avec
   une règle bornée et expliquée, trois presets, arguments G1. Aucune promesse
   de gain de FPS. GPU marqué indisponible.
@@ -42,7 +41,9 @@ seul mode de compte. Microsoft n'est pas disponible.
 - **Sauvegardes** : archive zip des mondes, réglages, packs et shaders.
   Restauration avec sauvegarde de sécurité automatique, suppression, refus des
   archives étrangères et des chemins `..`.
-- **Téléchargements, journaux, paramètres** : inchangés depuis la phase 2.
+- **Interface** : thème sombre par défaut, thème clair, couleur d'accent,
+  animations légères, petits effets sonores synthétisés (désactivables dans
+  Paramètres) et signature « Créé par Rudy » en bas de la barre latérale.
 - **Mode local** : pseudo hors ligne, UUID stable, aucun compte Microsoft.
 
 ## Ce qui n'est pas encore livré
@@ -50,32 +51,33 @@ seul mode de compte. Microsoft n'est pas disponible.
 - **Connexion Microsoft** : il faut une inscription d'application Azure, un
   identifiant client et l'accord de Mojang. Votre choix du mode local reste
   appliqué. Les serveurs en ligne qui exigent Mojang refusent ce mode.
-- **Forge et NeoForge** : refusés avec un message clair. Leur installateur Java
-  modifie la version elle-même et demande un travail séparé.
 - **Modpacks, shaders et packs de ressources** : la page Mods ne gère que les
   mods seuls.
-- **Mises à jour automatiques** : la page Paramètres signale encore que la
-  vérification des mises à jour n'est pas disponible.
-- **Langue anglaise, limite de débit, télémétrie** : indisponibles ou
-  désactivées, comme indiqué dans l'interface.
+- **Mises à jour automatiques** : la page Paramètres indique que la vérification
+  des mises à jour n'est pas disponible.
+- **Langue anglaise** : indisponible ; l'interface est en français.
+- **Télémétrie** : désactivée.
 
 ## Vérifications effectuées
 
 | Vérification | Résultat |
 |---|---|
-| `cargo test --workspace` | 83 tests réussis, 0 échec, 1 test réseau ignoré par défaut |
+| `cargo test --workspace` | 88 tests réussis, 0 échec, 2 tests réseau ignorés par défaut |
+| Test réseau Forge et NeoForge (`-- --ignored`) | Réussi le 15 décembre 2026 avec Java 25 : Forge 67.0.5 et NeoForge 26.4.0.34-beta installés pour Minecraft 26.4 dans un dossier temporaire, version fusionnée et plan de lancement vérifiés |
 | Test réseau Modrinth (`-- --ignored`) | Réussi : installation réelle de Sodium dans un dossier temporaire, SHA-1 validé |
 | `cargo fmt --all -- --check` | Réussi |
 | `npm run build` (TypeScript strict + Vite) | Réussi |
-| Type-check du calque de commandes Tauri avec un stub | Réussi |
-| Aperçu navigateur | Accueil, profils, mods (21 résultats réels pour « sodium » sur 26.4 Fabric), optimisation, matériel, sauvegardes |
+| Type-check du calque de commandes Tauri avec un stub temporaire | Réussi ; le harnais est supprimé après la vérification |
+| Aperçu navigateur | Accueil, thème clair et sombre, profils, suppression, mods avec icônes réelles Modrinth, paramètres, versions, signature et effets sonores sans erreur console |
 | Compilation Tauri native sous Linux | Non exécutée : WebKit/GTK absent |
-| Compilation Windows et installeur NSIS | Réussie le 15 décembre 2026 (GitHub Actions) : installeur de 5,7 Mo produit et récupéré |
-| Lancement réel de Minecraft | Non observé : pas de Windows, GPU ni compte |
+| Compilation Windows et installeur NSIS | Produite par GitHub Actions (voir [docs/WINDOWS.md](docs/WINDOWS.md)) |
+| Lancement réel de Minecraft dans l'application | Non observé : pas de Windows, GPU ni compte |
 
 Les tests du moteur utilisent un serveur HTTP simulé pour les manifestes et les
-téléchargements. Ils ne remplacent pas un téléchargement réel depuis Mojang, ni
-un lancement réel du jeu.
+téléchargements. Le test réseau Forge et NeoForge exécute les vrais
+installateurs officiels sous Linux avec Java 25, mais il ne lance pas le jeu.
+Le lancement réel de Minecraft, en particulier avec Forge et NeoForge, reste à
+vérifier sur Windows.
 
 ## Lancer l'interface
 
@@ -95,9 +97,7 @@ l'application Windows.
 
 Le fichier `.github/workflows/windows.yml` compile l'application sur une machine
 Windows du dépôt <https://github.com/RudyOfficiel/eclat-launcher> et publie
-l'installeur. Une première compilation a réussi le 15 décembre 2026
-([exécution 49480550974](https://github.com/RudyOfficiel/eclat-launcher/actions/runs/49480550974)).
-Voir [docs/WINDOWS.md](docs/WINDOWS.md), voie A.
+l'installeur. Voir [docs/WINDOWS.md](docs/WINDOWS.md), voie A.
 
 ### Sur un PC Windows
 
@@ -109,7 +109,7 @@ npm run desktop:build
 ```
 
 Fichier attendu :
-`src-tauri/target/release/bundle/nsis/Eclat Launcher_0.1.0_x64-setup.exe`.
+`src-tauri/target/release/bundle/nsis/Eclat Launcher_0.2.0_x64-setup.exe`.
 
 ## Structure
 
@@ -121,20 +121,17 @@ crates/core-profiles/   profils isolés et validation
 crates/downloader/      téléchargements parallèles, reprise, SHA-1
 crates/core-java/       détection Java et runtime Mojang
 crates/core-minecraft/  manifestes, installation, arguments, lancement
-crates/core-loaders/    métadonnées Fabric et Quilt, fusion, installation
+crates/core-loaders/    Fabric, Quilt, Forge et NeoForge : métadonnées, installation, fusion
 crates/core-mods/       recherche Modrinth, dépendances, installation
 crates/core-backup/     archives zip, restauration, sécurité des chemins
 crates/core-system/     matériel réel et recommandations
-docs/                   architecture, phases, guide Windows
+docs/                   architecture, guide Windows
 scripts/                icône et vérification Windows
 ```
 
 ## Documents
 
 - [Architecture technique](docs/ARCHITECTURE.md)
-- [Phases 3 à 7 : loaders, mods, optimisation, matériel, sauvegardes](docs/PHASES-3-7.md)
-- [Phases 1 et 2 : livraison et vérifications](docs/PHASE-1-2.md)
-- [Phase 0 : fondations](docs/PHASE-0.md)
 - [Test sur Windows](docs/WINDOWS.md)
 
 ## Limites connues
@@ -142,11 +139,12 @@ scripts/                icône et vérification Windows
 - **Le shell Tauri n'est pas compilé ici.** Linux n'a pas WebKit/GTK. Le code
   des commandes est vérifié avec un stub, mais la fenêtre, les événements et
   l'installeur doivent être testés sur Windows.
-- **Installeur non signé.** Le workflow GitHub l'a produit le 15 décembre 2026,
-  mais l'application n'a encore été ni installée ni testée en vrai sur un PC
-  Windows. L'installation et le lancement du jeu restent à vérifier.
-- **Aucun lancement réel observé**, ni pour Vanilla, ni pour Fabric ou Quilt.
-- **Forge et NeoForge ne sont pas pris en charge.**
+- **Installeur non signé.** Windows peut afficher SmartScreen.
+- **Aucun lancement réel observé**, ni pour Vanilla, ni pour Fabric, Quilt,
+  Forge ou NeoForge.
+- **Thème clair** : le basculement applique immédiatement le thème dans
+  l'interface et garde ce choix même si l'enregistrement échoue. Le
+  comportement dans la fenêtre Tauri sous Windows reste à confirmer.
 - **Connexion Microsoft absente.** Le mode local est explicite : aucun
   contournement de l'authentification, aucun jeton Microsoft stocké.
 - **Téléchargements Mojang non observés en réel.** Les tests utilisent un

@@ -74,7 +74,7 @@ pub async fn install_loader_profile_from_urls(
 ) -> Result<LoaderInstall, EclatError> {
     if !is_supported(profile.loader) {
         return Err(EclatError::Validation(format!(
-            "Le loader {} n'est pas encore pris en charge. Seuls Fabric et Quilt sont disponibles.",
+            "Le loader {} n'est pas pris en charge. Choisis Fabric, Quilt, Forge ou NeoForge.",
             loader_label(profile.loader)
         )));
     }
@@ -97,7 +97,7 @@ pub async fn install_loader_profile_from_urls(
         0,
     );
     let base_progress = progress_without_done(Arc::clone(&on_progress));
-    install_vanilla_from_urls(
+    let base_install = install_vanilla_from_urls(
         paths,
         db,
         mc_version,
@@ -139,6 +139,22 @@ pub async fn install_loader_profile_from_urls(
         }
     };
 
+    let base = read_version_json(paths, mc_version)?;
+    if matches!(profile.loader, LoaderKind::Forge | LoaderKind::NeoForge) {
+        return crate::installer::install_modern_loader(
+            paths,
+            db,
+            profile,
+            &base,
+            &base_install.java,
+            &loader_version,
+            concurrency,
+            cancel,
+            on_progress,
+        )
+        .await;
+    }
+
     emit(
         &on_progress,
         InstallStage::Preparing,
@@ -160,7 +176,6 @@ pub async fn install_loader_profile_from_urls(
     )
     .await?;
     let version_id = loader_version_id(profile, &loader_version);
-    let base = read_version_json(paths, mc_version)?;
     let merged = build_merged_version(&base, &loader_profile, &version_id)?;
 
     let tasks = library_tasks(paths, &merged.added_libraries)?;
@@ -281,7 +296,10 @@ pub async fn install_loader_profile_from_urls(
     })
 }
 
-fn library_tasks(paths: &AppPaths, libraries: &[Library]) -> Result<Vec<DownloadTask>, EclatError> {
+pub(crate) fn library_tasks(
+    paths: &AppPaths,
+    libraries: &[Library],
+) -> Result<Vec<DownloadTask>, EclatError> {
     let mut tasks = Vec::new();
     let mut seen = std::collections::HashSet::new();
     for library in libraries {
@@ -292,6 +310,11 @@ fn library_tasks(paths: &AppPaths, libraries: &[Library]) -> Result<Vec<Download
         else {
             continue;
         };
+        // Forge publie l'entrée du client patché sans URL : le fichier est
+        // produit localement par l'installateur officiel.
+        if artifact.url.trim().is_empty() {
+            continue;
+        }
         let relative = match &artifact.path {
             Some(path) => {
                 validate_relative_path(path)?;
@@ -363,7 +386,7 @@ fn emit(
     });
 }
 
-async fn write_atomic(path: &Path, bytes: &[u8]) -> Result<(), EclatError> {
+pub(crate) async fn write_atomic(path: &Path, bytes: &[u8]) -> Result<(), EclatError> {
     let temporary = path.with_extension("json.tmp");
     tokio::fs::write(&temporary, bytes).await?;
     if path.exists() {
@@ -373,7 +396,7 @@ async fn write_atomic(path: &Path, bytes: &[u8]) -> Result<(), EclatError> {
     Ok(())
 }
 
-fn copy_dir(source: &Path, destination: &Path) -> Result<(), EclatError> {
+pub(crate) fn copy_dir(source: &Path, destination: &Path) -> Result<(), EclatError> {
     std::fs::create_dir_all(destination)?;
     for entry in std::fs::read_dir(source)? {
         let entry = entry?;

@@ -9,6 +9,7 @@ import {
   Layers3,
   Puzzle,
   Settings,
+  Sparkles,
   Users,
 } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
@@ -65,9 +66,9 @@ export function Sidebar() {
       <div className="p-3">
         <Link
           to="/profiles"
-          className="group flex items-center gap-3 rounded-xl border border-line bg-panel/60 p-2.5 transition-colors hover:border-line-strong hover:bg-panel"
+          className="group flex items-center gap-3 rounded-xl border border-line bg-panel/60 p-2.5 transition-all duration-200 hover:border-line-strong hover:bg-panel"
         >
-          <div className="grid h-9 w-9 shrink-0 place-items-center rounded-xl bg-gradient-to-br from-accent to-[#e5761a] font-display text-sm font-bold text-accent-contrast shadow-lg">
+          <div className="grid h-9 w-9 shrink-0 place-items-center rounded-xl bg-gradient-to-br from-accent to-[#e5761a] font-display text-sm font-bold text-accent-contrast shadow-lg transition-transform duration-300 group-hover:scale-105 group-hover:rotate-3">
             {initial}
           </div>
           <div className="min-w-0 flex-1">
@@ -98,7 +99,7 @@ export function Sidebar() {
                   end={item.end}
                   className={({ isActive }) =>
                     cn(
-                      "group relative flex items-center gap-3 rounded-xl px-3 py-2.5 text-[13px] font-medium transition-colors",
+                      "group relative flex items-center gap-3 rounded-xl px-3 py-2.5 text-[13px] font-medium transition-all duration-200 hover:translate-x-0.5",
                       isActive
                         ? "bg-accent-soft text-accent"
                         : "text-muted hover:bg-white/[0.04] hover:text-text",
@@ -108,11 +109,11 @@ export function Sidebar() {
                   {({ isActive }) => (
                     <>
                       {isActive && (
-                        <span className="absolute left-0 top-1/2 h-5 w-0.5 -translate-y-1/2 rounded-full bg-accent" />
+                        <span className="animate-eclat-bar absolute left-0 top-1/2 h-5 w-0.5 -translate-y-1/2 rounded-full bg-accent" />
                       )}
                       <item.icon
                         className={cn(
-                          "h-[18px] w-[18px] shrink-0 transition-colors",
+                          "h-[18px] w-[18px] shrink-0 transition-transform duration-200 group-hover:scale-110",
                           isActive ? "text-accent" : "text-subtle group-hover:text-muted",
                         )}
                       />
@@ -131,7 +132,7 @@ export function Sidebar() {
           to="/settings"
           className={({ isActive }) =>
             cn(
-              "group relative flex items-center gap-3 rounded-xl px-3 py-2.5 text-[13px] font-medium transition-colors",
+              "group relative flex items-center gap-3 rounded-xl px-3 py-2.5 text-[13px] font-medium transition-all duration-200 hover:translate-x-0.5",
               isActive
                 ? "bg-accent-soft text-accent"
                 : "text-muted hover:bg-white/[0.04] hover:text-text",
@@ -141,11 +142,11 @@ export function Sidebar() {
           {({ isActive }) => (
             <>
               {isActive && (
-                <span className="absolute left-0 top-1/2 h-5 w-0.5 -translate-y-1/2 rounded-full bg-accent" />
+                <span className="animate-eclat-bar absolute left-0 top-1/2 h-5 w-0.5 -translate-y-1/2 rounded-full bg-accent" />
               )}
               <Settings
                 className={cn(
-                  "h-[18px] w-[18px] shrink-0",
+                  "h-[18px] w-[18px] shrink-0 transition-transform duration-200 group-hover:rotate-45",
                   isActive ? "text-accent" : "text-subtle group-hover:text-muted",
                 )}
               />
@@ -159,9 +160,14 @@ export function Sidebar() {
             Projet indépendant. Non affilié à Mojang ou Microsoft.
           </p>
         </div>
-        <p className="mt-3 px-1 text-[10px] tracking-wide text-subtle">
-          v0.1.0 · Phases 0 à 7
-        </p>
+        <div className="mt-3 flex items-center justify-between gap-2 px-1">
+          <span className="flex items-center gap-1.5 text-[10.5px] tracking-wide text-subtle">
+            <Sparkles className="h-3 w-3 text-accent" />
+            Créé par{" "}
+            <span className="font-semibold text-muted">Rudy</span>
+          </span>
+          <span className="text-[10px] text-subtle">v0.2.0</span>
+        </div>
       </div>
     </aside>
   );

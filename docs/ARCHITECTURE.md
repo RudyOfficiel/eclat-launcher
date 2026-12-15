@@ -3,9 +3,9 @@
 ## 1. Objectif
 
 Éclat Launcher installe et lance Minecraft Java Edition sur Windows, avec des
-profils isolés. Les phases 0 à 7 sont livrées, sauf la connexion Microsoft :
-fondations, interface, moteur Vanilla, loaders Fabric et Quilt, mods Modrinth,
-optimisation, matériel et sauvegardes. Forge et NeoForge restent à faire.
+profils isolés : fondations, interface, moteur Vanilla, loaders Fabric, Quilt,
+Forge et NeoForge, mods Modrinth, optimisation, matériel et sauvegardes. La
+connexion Microsoft n'est pas encore disponible.
 
 La règle principale : **l'interface ne contient aucune logique de jeu**. React
 affiche et demande. Rust valide, télécharge, vérifie et lance.
@@ -41,11 +41,11 @@ eclat-launcher/
 │  ├─ downloader/            téléchargements parallèles et vérifiés
 │  ├─ core-java/             détection Java et runtime Mojang
 │  ├─ core-minecraft/        manifestes, installation, lancement
-│  ├─ core-loaders/          Fabric et Quilt, fusion et installation
+│  ├─ core-loaders/          Fabric, Quilt, Forge et NeoForge, fusion et installation
 │  ├─ core-mods/             Modrinth, dépendances, fichiers de mods
 │  ├─ core-backup/           archives zip, restauration, sécurité
 │  └─ core-system/           matériel réel, recommandations, usage
-├─ docs/                     architecture, phases, guide Windows
+├─ docs/                     architecture, guide Windows
 ├─ scripts/                  icône, vérification Windows
 └─ Cargo.toml                workspace des crates métier
 ```
@@ -66,7 +66,7 @@ code réel et testé.
 | `downloader` | File parallèle, reprise, SHA-1, annulation | Livré |
 | `core-java` | Détection Java, runtime Mojang, résolution | Livré |
 | `core-minecraft` | Manifestes, installation, classpath, arguments | Livré |
-| `core-loaders` | Fabric et Quilt : métadonnées, fusion, installation | Livré |
+| `core-loaders` | Fabric, Quilt, Forge et NeoForge : métadonnées, fusion, installation | Livré |
 | `core-mods` | Recherche Modrinth, dépendances, installation | Livré |
 | `core-backup` | Sauvegardes zip, restauration, refus des chemins `..` | Livré |
 | `core-system` | Matériel réel, RAM recommandée, presets, usage | Livré |
@@ -78,7 +78,7 @@ code réel et testé.
 Commandes réelles :
 
 ```text
-app_info() -> { version, platform, phase }
+app_info() -> { version, platform }
 
 get_settings() -> Settings
 save_settings(settings) -> Settings
@@ -86,7 +86,7 @@ save_settings(settings) -> Settings
 list_profiles() -> Profile[]
 create_profile(profile) -> Profile
 update_profile(id, profile) -> Profile
-delete_profile(id) -> ()
+delete_profile(id) -> { removedInstance, removedVersions, removedBackups }
 duplicate_profile(id) -> Profile
 set_active_profile(id) -> Settings
 
@@ -213,6 +213,18 @@ antislash ou un lecteur Windows.
 Le téléchargeur utilise 1 à 16 connexions, reprend les fichiers `.part`, fait
 trois tentatives et vérifie le SHA-1 avant le renommage final.
 
+## 8.1 Loaders
+
+- **Fabric et Quilt** : le profil JSON officiel est récupéré, fusionné avec la
+  version Vanilla et enregistré comme version installée.
+- **Forge et NeoForge** : les versions sont découvertes dans le
+  `maven-metadata.xml` officiel. Éclat télécharge l'installateur officiel,
+  vérifie son SHA-1, puis l'exécute avec Java en mode sans interface :
+  `java -Djava.awt.headless=true -jar <installateur> --installClient <shared>`.
+  Le `version.json` produit est fusionné avec la version Vanilla et enregistré
+  sous l'identifiant `<loader>-loader-<version>-<mc>`. Un marqueur
+  `.eclat-loader-<profil>.json` relie le profil à sa version fusionnée.
+
 ## 9. Lancement
 
 1. Lecture du JSON de version installé.
@@ -251,24 +263,22 @@ L'annulation arrête le téléchargement ou tue le processus Java. Sous Windows,
 
 | Vérification | Résultat |
 |---|---|
-| `cargo test --workspace` | 42 tests réussis, 0 échec |
-| `eclat-core` | 11 tests |
-| `core-profiles` | 7 tests |
-| `downloader` | 4 tests |
-| `core-java` | 4 tests |
-| `core-minecraft` | 15 tests |
+| `cargo test --workspace` | 88 tests réussis, 0 échec, 2 tests réseau ignorés par défaut |
 | Installation complète simulée | 1 test |
+| Test réseau Forge et NeoForge (`-- --ignored`) | Réussi le 15 décembre 2026 avec Java 25 : Forge 67.0.5 et NeoForge 26.4.0.34-beta installés pour 26.4, version fusionnée et plan de lancement vérifiés |
+| Test réseau Modrinth (`-- --ignored`) | Réussi |
 | `cargo fmt --all -- --check` | Réussi |
 | `npm run build` | Réussi |
-| Type-check du calque Tauri avec un stub | Réussi |
-| Aperçu navigateur | Accueil, profils, manifeste, réglages, thème, journaux |
-| Compilation Tauri native | Non exécutée sous Linux |
+| Type-check du calque Tauri avec un stub temporaire | Réussi, harnais supprimé ensuite |
+| Aperçu navigateur | Accueil, thème clair et sombre, profils, suppression, mods avec icônes, paramètres, versions |
+| Compilation Tauri native sous Linux | Non exécutée : WebKit/GTK absent |
+| Compilation Windows et installeur NSIS | Produite par GitHub Actions |
 | Lancement réel de Minecraft | Non observé |
-| Installeur NSIS | Non produit |
 
 Le test d'installation complet utilise un serveur HTTP simulé. Il vérifie le
-téléchargement, les hashs, les natives, l'index des assets, Java et la base. Il
-ne prouve pas un téléchargement réel depuis Mojang.
+téléchargement, les hashs, les natives, l'index des assets, Java et la base. Le
+test réseau Forge et NeoForge exécute les vrais installateurs officiels sous
+Linux, mais ne lance pas le jeu.
 
 ## 12. Dépendances externes vérifiées
 
@@ -277,14 +287,14 @@ ne prouve pas un téléchargement réel depuis Mojang.
 | Mojang `piston-meta` | Version release 26.4 ; Java 25 (`java-runtime-epsilon`) | Table Java dynamique, pas codée en dur |
 | Runtimes Mojang | Clé Windows `windows-x64`, Java 8/16/17/21/25 | Runtime officiel par défaut |
 | Assets Mojang | `resources.download.minecraft.net`, index 36 | Téléchargement par hash |
-| Modrinth | 300 requêtes/min par IP, `User-Agent` obligatoire | Phase 5 |
-| `.mrpack` | `modrinth.index.json`, overrides, SHA-1 + SHA-512 | Phase 5 |
-| Fabric | Profil JSON par version de jeu et loader | Phase 4 |
-| Quilt | Profil JSON v3 | Phase 4 |
-| Forge | `promotions_slim.json`, installeur `--installClient` | Phase 4 |
-| NeoForge | `maven-metadata.xml`, installeur | Phase 4 |
+| Modrinth | 300 requêtes/min par IP, `User-Agent` obligatoire | Recherche et mods |
+| `.mrpack` | `modrinth.index.json`, overrides, SHA-1 + SHA-512 | Non implémenté |
+| Fabric | Profil JSON par version de jeu et loader | Installation des loaders |
+| Quilt | Profil JSON v3 | Installation des loaders |
+| Forge | `maven-metadata.xml`, installateur officiel `--installClient` | Installation des loaders |
+| NeoForge | `maven-metadata.xml`, installateur officiel | Installation des loaders |
 | Adoptium | API v3, JRE Windows x64, SHA-256 | Non implémenté |
-| Microsoft | Tenant `consumers`, device code ou PKCE | Phase 3 |
+| Microsoft | Tenant `consumers`, device code ou PKCE | Non implémenté |
 | Mojang App ID | Revue manuelle obligatoire après mai 2023 | Dépendance externe |
 
 ## 13. Décisions structurantes
@@ -300,14 +310,21 @@ ne prouve pas un téléchargement réel depuis Mojang.
 6. **Pas de promesse de FPS** : aucune mesure inventée.
 7. **Mode local honnête** : aucun faux compte Microsoft, aucune connexion aux
    serveurs en ligne qui exigent Mojang.
+8. **Suppression complète d'un profil** : base, instance, sauvegardes, marqueur
+   et versions propres au profil sont effacés ; une version encore référencée
+   par un autre profil est conservée.
 
 ## 14. Limites actuelles
 
 - Le shell Tauri n'est pas compilé sous Linux (WebKit/GTK absent). Le calque de
   commandes a été type-checké avec un stub temporaire, supprimé ensuite.
 - La fenêtre, les événements IPC et l'installeur doivent être testés sur Windows.
-- Aucun lancement réel de Minecraft n'a été observé.
+- Aucun lancement réel de Minecraft n'a été observé, que ce soit Vanilla,
+  Fabric, Quilt, Forge ou NeoForge.
+- Le basculement de thème est appliqué immédiatement dans le DOM et conservé
+  même si l'enregistrement échoue ; il reste à confirmer dans la fenêtre Tauri
+  sous Windows.
 - Les téléchargements réels depuis Mojang n'ont pas été observés.
 - Les versions anciennes à assets virtuels ne sont pas garanties.
-- La connexion Microsoft est reportée en Phase 3 et dépend de la revue Mojang.
-- L'installeur Windows sera produit en Phase 8, sur Windows ou par CI.
+- La connexion Microsoft n'est pas implémentée et dépend de la revue Mojang.
+- L'installeur Windows est produit par GitHub Actions.

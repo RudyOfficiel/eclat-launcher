@@ -226,12 +226,10 @@ fn loader_key(loader: LoaderKind) -> Result<&'static str, EclatError> {
     match loader {
         LoaderKind::Fabric => Ok("fabric"),
         LoaderKind::Quilt => Ok("quilt"),
+        LoaderKind::Forge => Ok("forge"),
+        LoaderKind::NeoForge => Ok("neoforge"),
         LoaderKind::Vanilla => Err(EclatError::Validation(
-            "Un profil Vanilla n'accepte pas de mods. Choisis un profil Fabric ou Quilt."
-                .to_string(),
-        )),
-        LoaderKind::Forge | LoaderKind::NeoForge => Err(EclatError::Validation(
-            "Les mods Forge et NeoForge ne sont pas encore pris en charge. Utilise Fabric ou Quilt."
+            "Un profil Vanilla n'accepte pas de mods. Choisis un profil Fabric, Quilt, Forge ou NeoForge."
                 .to_string(),
         )),
     }
@@ -791,8 +789,9 @@ mod tests {
     fn maps_loader_to_modrinth_name() {
         assert_eq!(loader_key(LoaderKind::Fabric).unwrap(), "fabric");
         assert_eq!(loader_key(LoaderKind::Quilt).unwrap(), "quilt");
+        assert_eq!(loader_key(LoaderKind::Forge).unwrap(), "forge");
+        assert_eq!(loader_key(LoaderKind::NeoForge).unwrap(), "neoforge");
         assert!(loader_key(LoaderKind::Vanilla).is_err());
-        assert!(loader_key(LoaderKind::Forge).is_err());
     }
 
     #[test]

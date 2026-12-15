@@ -98,9 +98,7 @@ export function VersionsPage() {
   const activeInstall = Object.values(jobs).find(
     (job) => job.kind === "install",
   );
-  const canInstall = activeProfile
-    ? activeProfile.loader !== "forge" && activeProfile.loader !== "neoforge"
-    : false;
+  const canInstall = activeProfile !== null;
 
   async function install(version: VersionSummary) {
     if (!activeProfile) {
@@ -108,18 +106,6 @@ export function VersionsPage() {
         tone: "error",
         title: "Aucun profil actif",
         message: "Crée un profil avant d'installer une version.",
-      });
-      return;
-    }
-    if (
-      activeProfile.loader === "forge" ||
-      activeProfile.loader === "neoforge"
-    ) {
-      push({
-        tone: "error",
-        title: "Loader non pris en charge",
-        message:
-          "Forge et NeoForge ne sont pas encore disponibles. Choisis Fabric, Quilt ou Vanilla dans Profils.",
       });
       return;
     }
@@ -188,7 +174,6 @@ export function VersionsPage() {
             <h1 className="font-display text-2xl font-semibold tracking-tight">
               Versions
             </h1>
-            <Badge variant="accent">Phase 2</Badge>
           </div>
           <p className="mt-2 max-w-2xl text-sm leading-relaxed text-muted">
             Manifeste officiel Mojang. Le client, les bibliothèques, les assets
@@ -229,18 +214,6 @@ export function VersionsPage() {
           </p>
         </Card>
       )}
-
-      {activeProfile &&
-        (activeProfile.loader === "forge" ||
-          activeProfile.loader === "neoforge") && (
-          <Card className="border-warning/25 bg-warning/5 p-4">
-            <p className="text-[12.5px] leading-relaxed text-warning">
-              Le profil actif utilise {loaderLabels[activeProfile.loader]}.
-              Forge et NeoForge ne sont pas encore pris en charge. Choisis
-              Fabric, Quilt ou Vanilla dans l'onglet Profils.
-            </p>
-          </Card>
-        )}
 
       {activeInstall && (
         <Card className="p-5">
@@ -290,10 +263,12 @@ export function VersionsPage() {
           </div>
         ) : (
           <div className="mt-4 grid gap-2 sm:grid-cols-2 xl:grid-cols-3">
-            {installedVersions.map((version) => (
+            {installedVersions.map((version) => {
+              const isLoaderVersion = version.id.includes("-loader-");
+              return (
               <div
                 key={version.id}
-                className="rounded-xl border border-line bg-bg/35 p-3.5"
+                className="card-hover rounded-xl border border-line bg-bg/35 p-3.5"
               >
                 <div className="flex items-center justify-between gap-2">
                   <p className="font-display text-sm font-semibold">
@@ -308,41 +283,44 @@ export function VersionsPage() {
                   Java {version.javaMajor ?? "?"} ·{" "}
                   {formatDate(version.installedAt)}
                 </p>
-                <div className="mt-3 flex gap-1.5">
-                  <Button
-                    size="sm"
-                    variant="secondary"
-                    onClick={() =>
-                      void useVersion({
-                        id: version.id,
-                        type: version.versionType,
-                        url: "",
-                        time: version.installedAt,
-                        releaseTime: version.installedAt,
-                      })
-                    }
-                  >
-                    Utiliser
-                  </Button>
-                  <Button
-                    size="sm"
-                    variant="ghost"
-                    disabled={!canInstall || busyVersion === version.id}
-                    onClick={() =>
-                      void install({
-                        id: version.id,
-                        type: version.versionType,
-                        url: "",
-                        time: version.installedAt,
-                        releaseTime: version.installedAt,
-                      })
-                    }
-                  >
-                    Réinstaller
-                  </Button>
-                </div>
+                {!isLoaderVersion && (
+                  <div className="mt-3 flex gap-1.5">
+                    <Button
+                      size="sm"
+                      variant="secondary"
+                      onClick={() =>
+                        void useVersion({
+                          id: version.id,
+                          type: version.versionType,
+                          url: "",
+                          time: version.installedAt,
+                          releaseTime: version.installedAt,
+                        })
+                      }
+                    >
+                      Utiliser
+                    </Button>
+                    <Button
+                      size="sm"
+                      variant="ghost"
+                      disabled={!canInstall || busyVersion === version.id}
+                      onClick={() =>
+                        void install({
+                          id: version.id,
+                          type: version.versionType,
+                          url: "",
+                          time: version.installedAt,
+                          releaseTime: version.installedAt,
+                        })
+                      }
+                    >
+                      Réinstaller
+                    </Button>
+                  </div>
+                )}
               </div>
-            ))}
+              );
+            })}
           </div>
         )}
       </Card>

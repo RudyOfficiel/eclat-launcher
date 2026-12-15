@@ -29,7 +29,7 @@ export function ToastViewport() {
             key={toast.id}
             role={toast.tone === "error" ? "alert" : "status"}
             className={cn(
-              "pointer-events-auto flex items-start gap-3 rounded-xl border bg-panel/95 p-3.5 shadow-2xl backdrop-blur-xl",
+              "animate-eclat-toast pointer-events-auto flex items-start gap-3 rounded-xl border bg-panel/95 p-3.5 shadow-2xl backdrop-blur-xl",
               toneClasses[toast.tone],
             )}
           >

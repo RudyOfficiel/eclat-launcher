@@ -18,6 +18,7 @@ pub struct Settings {
     pub accent: String,
     pub language: String,
     pub animations: bool,
+    pub sounds: bool,
     pub minecraft_dir: Option<String>,
     pub profiles_dir: Option<String>,
     pub default_ram_mb: u32,
@@ -42,6 +43,7 @@ impl Default for Settings {
             accent: "#f5a524".to_string(),
             language: "fr".to_string(),
             animations: true,
+            sounds: true,
             minecraft_dir: None,
             profiles_dir: None,
             default_ram_mb: 4096,
@@ -191,6 +193,7 @@ mod tests {
         changed.theme = Theme::Light;
         changed.accent = "#22d3ee".to_string();
         changed.animations = false;
+        changed.sounds = false;
         store.save(&changed).expect("save");
 
         let reloaded = store.load().expect("reload");
@@ -204,6 +207,7 @@ mod tests {
         assert_eq!(settings.theme, Theme::Light);
         assert_eq!(settings.language, "fr");
         assert_eq!(settings.default_ram_mb, 4096);
+        assert!(settings.sounds);
     }
 
     #[test]

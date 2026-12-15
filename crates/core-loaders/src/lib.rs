@@ -1,10 +1,12 @@
-//! Loaders Fabric et Quilt : métadonnées officielles, installation et
-//! préparation du lancement.
+//! Loaders Fabric, Quilt, Forge et NeoForge : métadonnées officielles,
+//! installation et préparation du lancement.
 //!
-//! Forge et NeoForge ne sont pas pris en charge : leur installateur Java
-//! modifie la version elle-même et demande un travail séparé.
+//! Fabric et Quilt utilisent leurs métadonnées JSON. Forge et NeoForge passent
+//! par leur installateur officiel Java, puis leur profil est fusionné avec la
+//! version Vanilla pour produire un JSON directement lançable.
 
 pub mod install;
+mod installer;
 pub mod merge;
 pub mod meta;
 
@@ -20,8 +22,8 @@ use serde::{Deserialize, Serialize};
 pub use install::{install_loader_profile, LoaderInstall};
 pub use meta::{fetch_loader_versions, is_supported, LoaderVersion};
 
-/// Identifiant déterministe de la version installée, au format officiel des
-/// loaders : `fabric-loader-0.17.2-26.4`.
+/// Identifiant déterministe de la version installée pour un loader :
+/// `fabric-loader-0.17.2-26.4`, `forge-loader-67.0.5-26.4`.
 pub fn loader_version_id(profile: &Profile, loader_version: &str) -> String {
     format!(
         "{}-loader-{}-{}",
@@ -29,6 +31,36 @@ pub fn loader_version_id(profile: &Profile, loader_version: &str) -> String {
         loader_version.trim(),
         profile.mc_version.trim()
     )
+}
+
+/// Versions de Minecraft et de loader rattachées à un profil : la version
+/// Vanilla de base, la version fusionnée du loader et celle inscrite dans le
+/// marqueur du profil. Sert au nettoyage lors de la suppression d'un profil.
+pub fn profile_version_ids(paths: &AppPaths, profile: &Profile) -> Vec<String> {
+    let mut versions = Vec::new();
+    let base = profile.mc_version.trim();
+    if !base.is_empty() {
+        versions.push(base.to_string());
+    }
+    if profile.loader != core_profiles::model::LoaderKind::Vanilla {
+        if let Some(loader_version) = profile
+            .loader_version
+            .as_deref()
+            .map(str::trim)
+            .filter(|value| !value.is_empty())
+        {
+            versions.push(loader_version_id(profile, loader_version));
+        }
+        if let Ok(Some(marker)) = read_loader_marker(paths, &profile.id) {
+            let version_id = marker.version_id.trim();
+            if !version_id.is_empty() {
+                versions.push(version_id.to_string());
+            }
+        }
+    }
+    versions.sort();
+    versions.dedup();
+    versions
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -223,13 +255,59 @@ mod tests {
     }
 
     #[test]
-    fn refuses_forge_and_neoforge() {
+    fn accepts_forge_and_neoforge_but_requires_installation() {
         let directory = tempfile::tempdir().expect("temp dir");
         let paths = AppPaths::with_root(directory.path());
         for loader in [LoaderKind::Forge, LoaderKind::NeoForge] {
             let error = loader_version_id_for_profile(&paths, &profile(loader, None))
-                .expect_err("unsupported");
-            assert!(error.to_string().contains("pas encore pris en charge"));
+                .expect_err("not installed");
+            assert!(error.to_string().contains("pas encore installé"));
         }
+        assert_eq!(
+            loader_version_id(&profile(LoaderKind::Forge, Some("67.0.5")), "67.0.5"),
+            "forge-loader-67.0.5-26.4"
+        );
+        assert_eq!(
+            loader_version_id(
+                &profile(LoaderKind::NeoForge, Some("26.4.0.34-beta")),
+                "26.4.0.34-beta"
+            ),
+            "neoforge-loader-26.4.0.34-beta-26.4"
+        );
+    }
+
+    #[test]
+    fn lists_base_marker_and_loader_versions_for_cleanup() {
+        let directory = tempfile::tempdir().expect("temp dir");
+        let paths = AppPaths::with_root(directory.path());
+        let vanilla = profile(LoaderKind::Vanilla, None);
+        assert_eq!(profile_version_ids(&paths, &vanilla), vec!["26.4"]);
+
+        let mut forge = profile(LoaderKind::Forge, Some("67.0.5"));
+        forge.id = "profil-forge".to_string();
+        write_loader_marker(&paths, &forge, "67.0.5", "forge-loader-67.0.5-26.4").expect("marker");
+        assert_eq!(
+            profile_version_ids(&paths, &forge),
+            vec!["26.4", "forge-loader-67.0.5-26.4"]
+        );
+
+        // Un marqueur d'une autre version de loader est aussi nettoyé.
+        write_loader_marker(&paths, &forge, "67.0.4", "forge-loader-67.0.4-26.4")
+            .expect("second marker");
+        assert_eq!(
+            profile_version_ids(&paths, &forge),
+            vec![
+                "26.4",
+                "forge-loader-67.0.4-26.4",
+                "forge-loader-67.0.5-26.4"
+            ]
+        );
+
+        let mut without_loader_version = forge.clone();
+        without_loader_version.loader_version = None;
+        assert_eq!(
+            profile_version_ids(&paths, &without_loader_version),
+            vec!["26.4", "forge-loader-67.0.4-26.4"]
+        );
     }
 }

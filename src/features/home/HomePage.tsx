@@ -111,7 +111,7 @@ function FoundationCard({
   text: string;
 }) {
   return (
-    <Card className="p-5">
+    <Card className="card-hover p-5">
       <div className="grid h-9 w-9 place-items-center rounded-xl border border-accent/20 bg-accent-soft text-accent">
         <Icon className="h-[18px] w-[18px]" />
       </div>
@@ -132,9 +132,7 @@ export function HomePage() {
   const finished = useJobsStore((state) => state.finished);
   const push = useToastStore((state) => state.push);
 
-  const [dialog, setDialog] = useState<"install" | "loader" | "browser" | null>(
-    null,
-  );
+  const [dialog, setDialog] = useState<"install" | "browser" | null>(null);
   const [busy, setBusy] = useState(false);
 
   const expectedVersionId = profile ? profileVersionId(profile) : null;
@@ -155,10 +153,6 @@ export function HomePage() {
         title: "Aucun profil",
         message: "Crée un profil dans l'onglet Profils.",
       });
-      return;
-    }
-    if (profile.loader === "forge" || profile.loader === "neoforge") {
-      setDialog("loader");
       return;
     }
     if (!isTauri) {
@@ -223,13 +217,13 @@ export function HomePage() {
         <div className="relative z-10 flex min-h-[420px] flex-col justify-between gap-10 p-7 md:p-9">
           <div className="flex flex-wrap items-start justify-between gap-5">
             <div className="max-w-xl">
-              <Badge variant="accent">Vanilla · Fabric · Quilt</Badge>
+              <Badge variant="accent">Vanilla · Fabric · Quilt · Forge · NeoForge</Badge>
               <h1 className="text-balance mt-4 font-display text-3xl font-semibold tracking-tight md:text-[40px] md:leading-[1.08]">
                 Votre prochain monde commence ici.
               </h1>
               <p className="mt-3 max-w-lg text-sm leading-relaxed text-muted">
                 {isTauri
-                  ? "Le moteur est branché : manifestes Mojang, téléchargements vérifiés, Java, loaders Fabric et Quilt, mods Modrinth et sauvegardes."
+                  ? "Le moteur est branché : manifestes Mojang, téléchargements vérifiés, Java, loaders Fabric, Quilt, Forge et NeoForge, mods Modrinth et sauvegardes."
                   : "Aperçu navigateur : l'interface est complète, mais l'installation et le lancement réels nécessitent l'application Windows."}
               </p>
             </div>
@@ -300,7 +294,8 @@ export function HomePage() {
                 <Button
                   variant="primary"
                   size="lg"
-                  className="min-w-[220px]"
+                  data-sound="launch"
+                  className="eclat-cta-glow min-w-[220px]"
                   onClick={() => void handlePlay()}
                   disabled={busy || !profile}
                 >
@@ -315,7 +310,7 @@ export function HomePage() {
               <p className="max-w-[260px] text-center text-[11px] leading-relaxed text-subtle sm:text-right">
                 {activeJob
                   ? activeJob.message
-                  : "Moteurs : Vanilla, Fabric, Quilt · Compte : local"}
+                  : "Moteurs : Vanilla, Fabric, Quilt, Forge, NeoForge · Compte : local"}
               </p>
             </div>
           </div>
@@ -471,7 +466,7 @@ export function HomePage() {
         <FoundationCard
           icon={WifiOff}
           title="Compte local"
-          text="Pseudo hors ligne stable. La connexion Microsoft arrive à la Phase 3 ; aucun jeton n'est stocké."
+          text="Pseudo hors ligne stable. La connexion Microsoft n'est pas encore disponible ; aucun jeton n'est stocké."
         />
       </div>
 
@@ -484,7 +479,7 @@ export function HomePage() {
         <DialogContent>
           {dialog === "install" && (
             <>
-              <Badge variant="accent">Phase 2</Badge>
+              <Badge variant="accent">Installation</Badge>
               <DialogTitle className="mt-3 font-display text-xl font-semibold">
                 {profile && profile.loader !== "vanilla"
                   ? `Installer ${loaderLabels[profile.loader]} pour Minecraft ${profile.mcVersion}`
@@ -517,28 +512,6 @@ export function HomePage() {
                   )}
                   Installer maintenant
                 </Button>
-              </DialogActions>
-            </>
-          )}
-
-          {dialog === "loader" && (
-            <>
-              <Badge variant="warning">Loader non pris en charge</Badge>
-              <DialogTitle className="mt-3 font-display text-xl font-semibold">
-                Forge et NeoForge arrivent plus tard
-              </DialogTitle>
-              <DialogDescription className="mt-2 text-sm leading-relaxed">
-                Ce profil utilise{" "}
-                {profile ? loaderLabels[profile.loader] : "un loader"}. Fabric
-                et Quilt fonctionnent déjà. Pour Forge ou NeoForge, choisis un
-                autre loader dans Profils ou attends leur prise en charge.
-              </DialogDescription>
-              <DialogActions>
-                <DialogClose asChild>
-                  <Button variant="secondary" size="sm">
-                    Compris
-                  </Button>
-                </DialogClose>
               </DialogActions>
             </>
           )}

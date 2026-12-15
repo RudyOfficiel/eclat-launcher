@@ -2,6 +2,7 @@ import { invoke } from "@tauri-apps/api/core";
 import type {
   AppInfo,
   AppPathsInfo,
+  DeleteProfileReport,
   InstalledVersion,
   JavaInstallation,
   NewProfile,
@@ -109,7 +110,7 @@ function mockUpdateProfile(id: string, input: NewProfile): Profile {
   return updated;
 }
 
-function mockDeleteProfile(id: string): void {
+function mockDeleteProfile(id: string): DeleteProfileReport {
   const profiles = mockListProfiles();
   if (profiles.length <= 1) {
     throw new Error("Tu dois garder au moins un profil.");
@@ -121,6 +122,7 @@ function mockDeleteProfile(id: string): void {
   if (settings.activeProfileId === id) {
     mockSaveSettings({ ...settings, activeProfileId: next[0]?.id ?? null });
   }
+  return { removedInstance: false, removedVersions: [], removedBackups: false };
 }
 
 function mockDuplicateProfile(id: string): Profile {
@@ -201,12 +203,9 @@ export const ipc = {
     return invoke<Profile>("update_profile", { id, profile });
   },
 
-  async deleteProfile(id: string): Promise<void> {
-    if (!isTauri) {
-      mockDeleteProfile(id);
-      return;
-    }
-    await invoke("delete_profile", { id });
+  async deleteProfile(id: string): Promise<DeleteProfileReport> {
+    if (!isTauri) return mockDeleteProfile(id);
+    return invoke<DeleteProfileReport>("delete_profile", { id });
   },
 
   async duplicateProfile(id: string): Promise<Profile> {
@@ -265,7 +264,7 @@ export const ipc = {
 
   async appInfo(): Promise<AppInfo> {
     if (!isTauri) {
-      return { version: "0.1.0", platform: "web-preview", phase: "Phases 0 à 7" };
+      return { version: "0.2.0", platform: "web-preview" };
     }
     return invoke<AppInfo>("app_info");
   },
