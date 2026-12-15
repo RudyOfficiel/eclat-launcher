@@ -36,10 +36,14 @@ l'onglet **Actions**.
 sans droits administrateur.
 
 La première compilation prend environ 10 à 20 minutes. Les suivantes sont plus
-rapides grâce au cache. Une version 0.1.0 a été compilée le 15 décembre 2026
+rapides grâce au cache. La version 0.2.0 a été compilée le 15 décembre 2026
+([exécution 49631005962](https://github.com/RudyOfficiel/eclat-launcher/actions/runs/49631005962)) :
+l'artefact `eclat-launcher-windows` contient
+`Eclat Launcher_0.2.0_x64-setup.exe` (6 044 450 octets, SHA-256
+`ce6d89b3d643a000393336fe510ec44e3f821193c139e977a49a792cc076e52e`).
+La version 0.1.0 avait été compilée le même jour
 ([exécution 49480550974](https://github.com/RudyOfficiel/eclat-launcher/actions/runs/49480550974)).
-La version 0.2.0 est produite de la même façon : ouvrir la dernière exécution
-de « Installeur Windows » et télécharger l'artefact `eclat-launcher-windows`.
+L'installeur 0.2.0 n'a pas encore été installé ni testé sur un PC Windows.
 
 Si la compilation échoue, l'onglet **Actions** affiche l'étape et le message
 d'erreur exacts. Envoyez-moi la capture de l'erreur : je corrige le code.
@@ -124,7 +128,8 @@ src-tauri\target\release\bundle\nsis\Eclat Launcher_0.2.0_x64-setup.exe
 ```
 
 L'installeur est en mode « utilisateur courant » : pas besoin des droits
-administrateur. Il n'est pas signé.
+administrateur. Il n'est pas signé. La version 0.2.0 produite par GitHub
+Actions n'a pas encore été installée ni testée sur un PC Windows.
 
 ## En cas de problème
 

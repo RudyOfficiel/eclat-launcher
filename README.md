@@ -70,7 +70,7 @@ compte.
 | Type-check du calque de commandes Tauri avec un stub temporaire | Réussi ; le harnais est supprimé après la vérification |
 | Aperçu navigateur | Accueil, thème clair et sombre, profils, suppression, mods avec icônes réelles Modrinth, paramètres, versions, signature et effets sonores sans erreur console |
 | Compilation Tauri native sous Linux | Non exécutée : WebKit/GTK absent |
-| Compilation Windows et installeur NSIS | Produite par GitHub Actions (voir [docs/WINDOWS.md](docs/WINDOWS.md)) |
+| Compilation Windows et installeur NSIS | Réussie le 15 décembre 2026 ([exécution 49631005962](https://github.com/RudyOfficiel/eclat-launcher/actions/runs/49631005962)) : `Eclat Launcher_0.2.0_x64-setup.exe`, 6 044 450 octets, SHA-256 `ce6d89b3d643a000393336fe510ec44e3f821193c139e977a49a792cc076e52e` |
 | Lancement réel de Minecraft dans l'application | Non observé : pas de Windows, GPU ni compte |
 
 Les tests du moteur utilisent un serveur HTTP simulé pour les manifestes et les
