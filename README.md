@@ -30,7 +30,7 @@ Interface React en français, moteur Rust, application Tauri 2.
 La dernière version publiée se trouve dans les
 [Releases GitHub](https://github.com/RudyOfficiel/eclat-launcher/releases/latest).
 Télécharge l'installeur publié (par exemple
-`Eclat.Launcher_0.8.0_x64-setup.exe` : GitHub remplace les espaces du nom par
+`Eclat.Launcher_0.8.1_x64-setup.exe` : GitHub remplace les espaces du nom par
 des points) et lance-le.
 
 - L'installeur s'installe pour l'utilisateur courant, sans droits
@@ -64,7 +64,10 @@ ces connexions. La connexion Microsoft n'est pas disponible dans cette version.
   lettres, chiffres ou tirets bas), puis l'enregistre et ouvre le launcher.
   Le pseudo s'affiche seul en haut à gauche et se change avec le bouton crayon.
 - **Accueil** : pseudo, version sélectionnée, état de la version, progression
-  par étapes, annulation et historique de session. Le bouton JOUER lance la
+  par étapes, annulation et historique de session. Les étapes s'adaptent au
+  lancement (Préparation, Java, Démarrage, En jeu) ou à l'installation
+  (Préparation, Téléchargement, Java, Vérification, Terminé), et l'accueil passe
+  à l'état « En jeu » quand Minecraft est lancé. Le bouton JOUER lance la
   version sélectionnée ; s'il manque la version ou le loader, il propose de
   l'installer d'abord.
 - **Lancement sans fenêtre de console** : Java et les installateurs de loaders

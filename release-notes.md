@@ -1,3 +1,14 @@
+## Éclat Launcher 0.8.1
+
+### Accueil et lancement
+- Nouvel accueil, sans la carte « État du launcher ».
+- Progression adaptée à la tâche : 4 étapes pour un lancement (Préparation, Java, Démarrage, En jeu) et 5 pour une installation (Préparation, Téléchargement, Java, Vérification, Terminé). Une barre animée remplace « 0 % » quand la progression n'est pas mesurable.
+- État **En jeu** : dès que les journaux de Minecraft indiquent que le jeu est prêt, l'accueil passe au vert avec un badge « En jeu » et un bouton « Arrêter le jeu ». La page Téléchargements affiche aussi « En jeu » et « Arrêter ».
+- Captures du README mises à jour, avec une capture de l'état « En jeu ».
+
+### Technique
+- Version 0.8.1.
+
 ## Éclat Launcher 0.8.0
 
 ### Modpacks Modrinth (.mrpack)
