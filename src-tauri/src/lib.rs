@@ -2,6 +2,7 @@ mod commands;
 mod commands_backup;
 mod commands_mods;
 mod commands_system;
+mod commands_update;
 mod state;
 
 use tauri::Manager;
@@ -17,6 +18,8 @@ pub fn run() {
 
     tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
+        .plugin(tauri_plugin_opener::init())
+        .plugin(tauri_plugin_updater::Builder::new().build())
         .setup(|app| {
             let app_state = state::AppState::bootstrap()
                 .map_err(|error| -> Box<dyn std::error::Error> { Box::new(error) })?;
@@ -52,7 +55,10 @@ pub fn run() {
             commands_mods::list_installed_mods,
             commands_mods::remove_mod,
             commands_system::get_hardware,
-            commands_system::get_usage
+            commands_system::get_usage,
+            commands_update::check_update,
+            commands_update::install_update,
+            commands_update::open_releases_page
         ])
         .run(tauri::generate_context!())
         .expect("Éclat Launcher n'a pas pu démarrer");

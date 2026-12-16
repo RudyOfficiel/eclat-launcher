@@ -4,9 +4,9 @@
 
 Éclat Launcher installe et lance Minecraft Java Edition sur Windows, avec des
 profils isolés : fondations, interface, moteur Vanilla, loaders Fabric, Quilt,
-Forge et NeoForge, mods Modrinth, optimisation, matériel, sauvegardes et
-transfert complet des données. La connexion Microsoft n'est pas encore
-disponible.
+Forge et NeoForge, mods Modrinth, optimisation, matériel, sauvegardes,
+transfert complet des données et mise à jour intégrée du launcher. La connexion
+Microsoft n'est pas encore disponible.
 
 La règle principale : **l'interface ne contient aucune logique de jeu**. React
 affiche et demande. Rust valide, télécharge, vérifie et lance.
@@ -62,7 +62,7 @@ code réel et testé.
 
 | Module | Responsabilité | État |
 |---|---|---|
-| `eclat-core` | Erreurs, chemins, SQLite, réglages, versions installées | Livré |
+| `eclat-core` | Erreurs, messages de mise à jour, chemins, SQLite, réglages, versions installées | Livré |
 | `core-profiles` | Profils, validation, CRUD, profil actif | Livré |
 | `downloader` | File parallèle, reprise, SHA-1, annulation | Livré |
 | `core-java` | Détection Java, runtime Mojang, résolution | Livré |
@@ -118,6 +118,10 @@ get_usage() -> UsageSnapshot
 export_all_data(destination) -> { path, profiles, backups, sizeBytes }
 import_all_data(archivePath) -> { profilesAdded, profilesRenamed, backupsRestored,
                                   backupsSkipped, settingsApplied }
+
+check_update() -> { currentVersion, version, notes } | null
+install_update() -> ()
+open_releases_page() -> ()
 ```
 
 Erreur :
@@ -144,6 +148,8 @@ job://progress   { jobId, kind, stage, message, current, total,
                    bytesDownloaded, bytesTotal, percent }
 job://finished   { jobId, kind, ok, message }
 launch://log     { jobId, line }
+update://progress   { downloaded, total, percent }
+update://installing {}
 ```
 
 Les progressions sont regroupées à environ 120 ms, ou à chaque changement
@@ -234,6 +240,37 @@ trois tentatives et vérifie le SHA-1 avant le renommage final.
   sous l'identifiant `<loader>-loader-<version>-<mc>`. Un marqueur
   `.eclat-loader-<profil>.json` relie le profil à sa version fusionnée.
 
+## 8.2 Mises à jour du launcher
+
+1. Chaque version publiée est une Release GitHub créée par le workflow à partir
+d'une étiquette `v*` (exemple `v0.4.0`). Elle contient l'installeur NSIS, sa
+signature `.sig` et `latest.json` (version, notes, date, URL et signature).
+2. Le plugin officiel `tauri-plugin-updater` interroge
+`https://github.com/RudyOfficiel/eclat-launcher/releases/latest/download/latest.json`
+et compare la version avec celle de l'application.
+3. Au démarrage, la vérification est silencieuse, attendue une fois par 24 h au
+plus et désactivable dans Paramètres (`checkUpdates`). La date du dernier
+contrôle est gardée dans le stockage local. Le bouton « Vérifier les mises à
+jour » des Paramètres lance un contrôle immédiat.
+4. Si une version plus récente existe, un bandeau doré s'affiche. La fenêtre de
+mise à jour montre les notes, demande confirmation, puis appelle
+`install_update`.
+5. Le plugin télécharge l'installeur dans un dossier temporaire, vérifie la
+signature minisign avec la clé publique intégrée à `tauri.conf.json`, puis lance
+l'installateur avec `/passive /UPDATE`. La progression est émise sur
+`update://progress`, puis `update://installing` quand le téléchargement est fini.
+Sous Windows, le plugin ferme le launcher ; l'installateur passif installe la
+nouvelle version et redémarre Éclat Launcher tout seul (`restart_after_install`
+activé par défaut).
+6. Aucune mise à jour n'est lancée si une partie ou une installation est en
+cours. En cas d'échec, `friendly_update_error` produit une phrase claire et un
+lien ouvre la page GitHub des versions.
+
+La construction locale reste sans signature (`createUpdaterArtifacts` désactivé
+dans `tauri.conf.json`). Le workflow active `src-tauri/tauri.updater.conf.json`
+avec la clé privée rangée dans les secrets GitHub
+`TAURI_SIGNING_PRIVATE_KEY` et `TAURI_SIGNING_PRIVATE_KEY_PASSWORD`.
+
 ## 9. Lancement
 
 1. Lecture du JSON de version installé.
@@ -276,7 +313,8 @@ L'annulation arrête le téléchargement ou tue le processus Java. Sous Windows,
 
 | Vérification | Résultat |
 |---|---|
-| `cargo test --workspace` | 95 tests réussis, 0 échec, 2 tests réseau ignorés par défaut |
+| `cargo test --workspace` | 99 tests réussis, 0 échec, 2 tests réseau ignorés par défaut |
+| Messages de mise à jour | Tests unitaires réussis : réseau, version absente, signature invalide, droits Windows, échec d'installation |
 | Export et import complets | Tests unitaires réussis : profils, réglages, sauvegardes, doublons renommés, archive étrangère refusée |
 | Mods les plus téléchargés sans requête | Test unitaire réussi ; aperçu navigateur vérifié : 4 751 mods Fabric 26.4, Fabric API en tête, icônes réelles |
 | Messages d'erreur clairs | Tests unitaires réussis : mémoire, disque, réseau, droits, fichier manquant, arrêt de Minecraft |
@@ -286,9 +324,9 @@ L'annulation arrête le téléchargement ou tue le processus Java. Sous Windows,
 | `cargo fmt --all -- --check` | Réussi |
 | `npm run build` | Réussi |
 | Type-check du calque Tauri avec un stub temporaire | Réussi, harnais supprimé ensuite |
-| Aperçu navigateur | Accueil, thème clair et sombre, profils, suppression, mods les plus téléchargés sans recherche avec icônes, Paramètres avec Sauvegarde complète, versions |
+| Aperçu navigateur | Accueil, thème clair et sombre, profils, suppression, mods les plus téléchargés sans recherche avec icônes, bandeau et fenêtre de mise à jour avec téléchargement animé simulé, Paramètres avec Mises à jour et Sauvegarde complète, versions |
 | Compilation Tauri native sous Linux | Non exécutée : WebKit/GTK absent |
-| Compilation Windows et installeur NSIS | Version 0.3.0 réussie le 15 décembre 2026 (exécution 49638820757) : `Eclat Launcher_0.3.0_x64-setup.exe`, 6 181 529 octets, SHA-256 `101b9430a9a20a1573764b15f692995341546c56e6f776029afd3b332f7626e2` |
+| Compilation Windows et installeur NSIS | Version 0.3.0 réussie le 15 décembre 2026 (exécution 49638820757) : `Eclat Launcher_0.3.0_x64-setup.exe`, 6 181 529 octets ; version 0.4.0 signée et publiée par le workflow |
 | Lancement réel de Minecraft | Non observé |
 
 Le test d'installation complet utilise un serveur HTTP simulé. Il vérifie le
@@ -309,6 +347,7 @@ Linux, mais ne lance pas le jeu.
 | Quilt | Profil JSON v3 | Installation des loaders |
 | Forge | `maven-metadata.xml`, installateur officiel `--installClient` | Installation des loaders |
 | NeoForge | `maven-metadata.xml`, installateur officiel | Installation des loaders |
+| GitHub Releases + `tauri-plugin-updater` | `latest.json`, signature minisign, installateur NSIS passif `/UPDATE` | Mise à jour intégrée du launcher |
 | Adoptium | API v3, JRE Windows x64, SHA-256 | Non implémenté |
 | Microsoft | Tenant `consumers`, device code ou PKCE | Non implémenté |
 | Mojang App ID | Revue manuelle obligatoire après mai 2023 | Dépendance externe |
@@ -329,6 +368,9 @@ Linux, mais ne lance pas le jeu.
 8. **Suppression complète d'un profil** : base, instance, sauvegardes, marqueur
    et versions propres au profil sont effacés ; une version encore référencée
    par un autre profil est conservée.
+9. **Mise à jour consentie** : jamais d'installation sans clic ni pendant une
+   partie ; la signature minisign de l'installateur est vérifiée avant de
+   l'exécuter. La clé privée ne quitte jamais les secrets GitHub.
 
 ## 14. Limites actuelles
 
@@ -347,5 +389,11 @@ Linux, mais ne lance pas le jeu.
   d'archive est couverte par des tests unitaires.
 - Les messages d'erreur clairs sont couverts par des tests unitaires ; les cas
   réels sous Windows restent à observer.
+- La mise à jour intégrée réelle (téléchargement, vérification de signature,
+  installateur passif et redémarrage) n'a pas été exécutée sous Windows ; seule
+  la compilation signée par GitHub Actions et la logique simulée dans l'aperçu
+  sont vérifiées ici.
+- Les Releases GitHub d'un dépôt privé ne sont pas téléchargeables sans compte :
+  le dépôt doit être public pour que les joueurs reçoivent les mises à jour.
 - La connexion Microsoft n'est pas implémentée et dépend de la revue Mojang.
 - L'installeur Windows est produit par GitHub Actions.

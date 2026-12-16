@@ -12,6 +12,7 @@ import {
   Languages,
   Loader2,
   Palette,
+  RefreshCw,
   Save,
   ShieldCheck,
   SlidersHorizontal,
@@ -35,8 +36,10 @@ import { Field, Input, Select, Textarea } from "../../components/ui/Input";
 import { Toggle } from "../../components/ui/Toggle";
 import { pickExportDestination, pickImportArchive } from "../../lib/dialogs";
 import { errorMessage, ipc, isTauri } from "../../lib/ipc";
+import { formatCheckDate } from "../../lib/updates";
 import { useAppStore } from "../../stores/app";
 import { useToastStore } from "../../stores/toasts";
+import { useUpdatesStore } from "../../stores/updates";
 import type { AppPathsInfo, JavaInstallation, Settings } from "../../types";
 
 const accentPresets = [
@@ -115,6 +118,13 @@ export function SettingsPage() {
   const clearSaveError = useAppStore((state) => state.clearSaveError);
   const reloadAfterImport = useAppStore((state) => state.reloadAfterImport);
   const push = useToastStore((state) => state.push);
+  const updateInfo = useUpdatesStore((state) => state.info);
+  const updateChecking = useUpdatesStore((state) => state.checking);
+  const updateLastCheckedAt = useUpdatesStore((state) => state.lastCheckedAt);
+  const updateLastError = useUpdatesStore((state) => state.lastError);
+  const updateInstallPhase = useUpdatesStore((state) => state.installPhase);
+  const checkUpdatesNow = useUpdatesStore((state) => state.check);
+  const openUpdateDialog = useUpdatesStore((state) => state.openDialog);
 
   const [form, setForm] = useState<Settings>(settings);
   const [error, setError] = useState<string | null>(null);
@@ -128,10 +138,26 @@ export function SettingsPage() {
   );
   const [importCandidate, setImportCandidate] = useState<string | null>(null);
   const [lastExport, setLastExport] = useState<string | null>(null);
+  const [appVersion, setAppVersion] = useState<string | null>(null);
 
   useEffect(() => {
     setForm(settings);
   }, [settings]);
+
+  useEffect(() => {
+    let cancelled = false;
+    ipc
+      .appInfo()
+      .then((info) => {
+        if (!cancelled) setAppVersion(info.version);
+      })
+      .catch(() => {
+        if (!cancelled) setAppVersion(null);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
 
   useEffect(() => {
     let cancelled = false;
@@ -322,6 +348,17 @@ export function SettingsPage() {
   const importFileName = importCandidate
     ? importCandidate.split(/[\\/]/).pop()
     : null;
+  const updateBusy =
+    updateInstallPhase === "downloading" ||
+    updateInstallPhase === "installing";
+  const checkedLabel = formatCheckDate(updateLastCheckedAt);
+  const updateStatus = updateChecking
+    ? "Vérification auprès de GitHub…"
+    : updateInfo
+      ? `Version ${updateInfo.version} disponible : télécharge et installe-la en un clic.`
+      : checkedLabel && !updateLastError
+        ? `À jour · dernière vérification : ${checkedLabel}`
+        : "Vérification automatique au démarrage, une fois toutes les 24 h.";
 
   return (
     <motion.div
@@ -633,6 +670,95 @@ export function SettingsPage() {
         </Section>
 
         <Section
+          icon={RefreshCw}
+          title="Mises à jour"
+          description="Garde Éclat Launcher à jour sans chercher de fichier sur GitHub."
+        >
+          <div className="rounded-xl border border-line bg-bg/35 p-3.5">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div className="flex min-w-0 items-center gap-3">
+                <div className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-gradient-to-br from-[#ffca63] to-[#e5761a] text-accent-contrast shadow-[0_10px_28px_-14px_var(--accent)]">
+                  <Sparkles className="h-4 w-4" />
+                </div>
+                <div className="min-w-0">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <p className="text-[12.5px] font-medium">
+                      Éclat Launcher{" "}
+                      {appVersion && (
+                        <span className="font-mono text-[11px] text-subtle">
+                          v{appVersion}
+                        </span>
+                      )}
+                    </p>
+                    {updateInfo ? (
+                      <Badge variant="accent">
+                        Mise à jour {updateInfo.version}
+                      </Badge>
+                    ) : checkedLabel && !updateChecking && !updateLastError ? (
+                      <Badge variant="success">
+                        <Check className="h-3 w-3" />
+                        À jour
+                      </Badge>
+                    ) : null}
+                  </div>
+                  <p className="mt-0.5 text-[11.5px] leading-relaxed text-subtle">
+                    {updateStatus}
+                  </p>
+                </div>
+              </div>
+              <div className="flex flex-wrap items-center gap-2">
+                {updateInfo && (
+                  <Button
+                    variant="primary"
+                    size="sm"
+                    onClick={openUpdateDialog}
+                    disabled={updateBusy}
+                  >
+                    {updateBusy ? (
+                      <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                    ) : (
+                      <Download className="h-3.5 w-3.5" />
+                    )}
+                    {updateBusy ? "Mise à jour en cours…" : "Installer la mise à jour"}
+                  </Button>
+                )}
+                <Button
+                  variant="secondary"
+                  size="sm"
+                  onClick={() => void checkUpdatesNow(true)}
+                  disabled={updateChecking || updateBusy}
+                >
+                  {updateChecking ? (
+                    <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                  ) : (
+                    <RefreshCw className="h-3.5 w-3.5" />
+                  )}
+                  {updateChecking ? "Vérification…" : "Vérifier les mises à jour"}
+                </Button>
+              </div>
+            </div>
+            {updateLastError && (
+              <p className="mt-2.5 rounded-lg border border-danger/20 bg-danger/5 px-2.5 py-2 text-[11px] leading-relaxed text-danger">
+                {updateLastError}
+              </p>
+            )}
+            {!isTauri && (
+              <p className="mt-2.5 text-[11px] leading-relaxed text-subtle">
+                Aperçu navigateur : la version 0.5.0 et son téléchargement sont
+                simulés pour montrer l'interface. La vraie mise à jour demande
+                l'application Windows.
+              </p>
+            )}
+          </div>
+          <ToggleRow
+            title="Vérifier au démarrage"
+            description="Une vérification silencieuse est faite au lancement, au plus une fois toutes les 24 h. Seul GitHub est contacté ; aucune donnée n'est envoyée."
+            checked={form.checkUpdates}
+            onChange={(value) => patch({ checkUpdates: value })}
+          />
+        </Section>
+
+        <Section
           icon={ShieldCheck}
           title="Confidentialité et avancé"
           description="Aucune télémétrie. Les options non implémentées restent désactivées."
@@ -644,20 +770,6 @@ export function SettingsPage() {
             onChange={() => undefined}
             disabled
           />
-
-          <div className="flex items-start justify-between gap-4 rounded-xl border border-line bg-bg/35 p-3.5">
-            <div>
-              <p className="text-[12.5px] font-medium">
-                Vérification des mises à jour
-              </p>
-              <p className="mt-0.5 text-[11.5px] leading-relaxed text-subtle">
-                Les mises à jour automatiques ne sont pas encore disponibles.
-                Le launcher ne contacte pas de serveur de mise à jour pour
-                l'instant.
-              </p>
-            </div>
-            <Badge variant="outline">Non disponible</Badge>
-          </div>
 
           <ToggleRow
             title="Mode avancé"

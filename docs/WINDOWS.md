@@ -31,7 +31,8 @@ l'onglet **Actions**.
 2. Ouvrir la dernière exécution de « Installeur Windows ».
 3. Télécharger l'artefact **eclat-launcher-windows** en bas de la page.
 4. Décompresser le fichier `.zip` : il contient
-   `Eclat Launcher_0.3.0_x64-setup.exe`.
+   `Eclat Launcher_0.4.0_x64-setup.exe`. Pour une version étiquetée `v*`, la
+   Release GitHub contient aussi `latest.json` et la signature `.sig`.
 5. Double-cliquer sur l'installeur. Il s'installe pour l'utilisateur courant,
 sans droits administrateur.
 
@@ -41,12 +42,49 @@ rapides grâce au cache. La version 0.3.0 a été compilée le 15 décembre 2026
 l'artefact `eclat-launcher-windows` contient
 `Eclat Launcher_0.3.0_x64-setup.exe` (6 181 529 octets, SHA-256
 `101b9430a9a20a1573764b15f692995341546c56e6f776029afd3b332f7626e2`).
-La version 0.2.0 avait été compilée le même jour
-([exécution 49631005962](https://github.com/RudyOfficiel/eclat-launcher/actions/runs/49631005962)).
-Aucun installeur 0.3.0 n'a encore été installé ni testé sur un PC Windows.
+La version 0.4.0 est compilée et publiée par le même workflow ; ses nombres
+sont ajoutés dans ce guide après la compilation.
+Aucun installeur n'a encore été installé ni testé sur un PC Windows.
 
 Si la compilation échoue, l'onglet **Actions** affiche l'étape et le message
 d'erreur exacts. Envoyez-moi la capture de l'erreur : je corrige le code.
+
+### Publier une version (mise à jour automatique)
+
+Le workflow compile toujours avec deux secrets du dépôt GitHub :
+`TAURI_SIGNING_PRIVATE_KEY` (clé privée de signature) et
+`TAURI_SIGNING_PRIVATE_KEY_PASSWORD` (son mot de passe). Ils sont déjà rangés
+dans **Settings → Secrets and variables → Actions**. Ne les partagez jamais et
+ne les mettez pas dans un fichier du projet. Gardez une copie de sauvegarde :
+sans cette clé, les launchers déjà installés ne peuvent plus recevoir de mise à
+jour automatique.
+
+Pour publier une version (exemple `0.4.0`) :
+
+1. Mettre le numéro de version dans `package.json`, `package-lock.json`,
+   `src-tauri/Cargo.toml`, `src-tauri/Cargo.lock`, `src-tauri/tauri.conf.json`,
+   `src/components/layout/Sidebar.tsx` et `src/lib/ipc.ts` (aperçu).
+2. Remplir `release-notes.md` avec les nouveautés en français.
+3. Envoyer le code sur `main` et attendre la compilation réussie.
+4. Créer l'étiquette et l'envoyer :
+   ```powershell
+   git tag v0.4.0
+   git push origin v0.4.0
+   ```
+   Le workflow produit l'installeur signé (`.exe` + `.sig`), crée `latest.json`
+   et publie une Release GitHub avec ces trois fichiers.
+5. Vérifier que la Release contient `Eclat Launcher_0.4.0_x64-setup.exe`,
+   sa signature `.sig` et `latest.json`.
+
+**Important :** le dépôt GitHub est actuellement privé. Un joueur sans compte
+GitHub ne peut pas télécharger une Release d'un dépôt privé ; la vérification
+lui répond alors « Aucune mise à jour n'est publiée pour le moment ». Pour que
+les mises à jour fonctionnent chez les joueurs, le dépôt doit être public
+(**Settings → General → Change repository visibility**).
+
+Les personnes qui ont la 0.3.0 n'ont pas encore de module de mise à jour : elles
+doivent installer la 0.4.0 une fois à la main. Les mises à jour automatiques
+fonctionnent ensuite à partir de la 0.4.0.
 
 **Voie B — vous acceptez une installation unique de Node.js et Rust.**
 C'est la voie recommandée pour modifier le projet et le compiler soi-même.
@@ -67,7 +105,10 @@ l'accord de Mojang. Le thème clair, les animations, les effets sonores et la
 signature « Créé par Rudy » font partie de l'interface. Dans l'onglet Mods, les
 mods les plus téléchargés s'affichent sans recherche. Dans Paramètres, la
 section « Sauvegarde complète » exporte et importe tous les profils, les
-réglages et les sauvegardes de mondes dans une seule archive `.zip`.
+réglages et les sauvegardes de mondes dans une seule archive `.zip`. La section
+« Mises à jour » vérifie si une version plus récente est publiée sur GitHub et
+propose un téléchargement animé, puis une installation qui redémarre le
+launcher toute seule.
 
 ## Prérequis (voie B)
 
@@ -127,12 +168,24 @@ npm run desktop:build
 Fichier attendu :
 
 ```text
-src-tauri\target\release\bundle\nsis\Eclat Launcher_0.3.0_x64-setup.exe
+src-tauri\target\release\bundle\nsis\Eclat Launcher_0.4.0_x64-setup.exe
 ```
 
 L'installeur est en mode « utilisateur courant » : pas besoin des droits
-administrateur. Il n'est pas signé. La version 0.3.0 produite par GitHub
-Actions n'a pas encore été installée ni testée sur un PC Windows.
+administrateur. Il n'est pas signé par un certificat Windows. La version 0.4.0
+produite par GitHub Actions n'a pas encore été installée ni testée sur un PC
+Windows.
+
+Pour produire localement une version signée destinée à la mise à jour :
+
+```powershell
+$env:TAURI_SIGNING_PRIVATE_KEY = "..."
+$env:TAURI_SIGNING_PRIVATE_KEY_PASSWORD = "..."
+npm run desktop:build -- --config src-tauri/tauri.updater.conf.json
+```
+
+Sans ces variables, la compilation locale normale reste possible et ne produit
+pas de signature de mise à jour.
 
 ## En cas de problème
 
@@ -205,6 +258,23 @@ Fermez l'autre programme, ou modifiez `server.port` dans `vite.config.ts` et
     les sauvegardes de mondes doivent revenir, et un doublon doit s'appeler
     « … (importé) ». Un fichier `.zip` quelconque doit être refusé avec un
     message clair.
+19. Ouvrir Paramètres → Mises à jour : la version installée (0.4.0) doit
+    s'afficher. Cliquer sur « Vérifier les mises à jour » : le message
+    « Éclat Launcher est à jour » apparaît, avec la date de vérification.
+20. Couper Internet puis cliquer sur « Vérifier les mises à jour » : un message
+    clair doit demander de vérifier la connexion, sans code technique.
+21. Sur un PC avec la 0.4.0 installée, publier une version suivante (par exemple
+    0.4.1) : au lancement, le bandeau doré « Mise à jour disponible » doit
+    apparaître (ou attendre 24 h après une vérification précédente, ou cliquer
+    sur Vérifier dans Paramètres). Cliquer sur « Mettre à jour » : la fenêtre
+    affiche les nouveautés, le bouton « Télécharger la mise à jour » lance
+    l'animation (anneau, pourcentage, barre lumineuse), puis le launcher se ferme
+    quelques secondes, l'installateur passif termine l'installation et Éclat
+    Launcher redémarre en 0.4.1. Vérifier que les profils et sauvegardes sont
+    intacts.
+22. Lancer Minecraft puis, pendant que le jeu tourne, ouvrir la fenêtre de mise
+    à jour : le bouton « Télécharger la mise à jour » doit être désactivé avec le
+    message « Attends la fin de la partie ou de l'installation en cours ».
 
 Le mode local n'est pas un compte Microsoft. Les serveurs en ligne qui exigent
 une authentification Mojang refusent la connexion. C'est normal et annoncé dans
@@ -219,8 +289,13 @@ l'interface.
   26.4.0.34-beta ont été exécutés avec succès sous Linux avec Java 25 et leur
   version fusionnée a été vérifiée, mais le jeu n'a pas été lancé.
 - Les modpacks, shaders et packs de ressources : non gérés.
-- Les mises à jour automatiques : non implémentées.
-- L'installeur signé : non signé.
+- La mise à jour intégrée réelle : le bandeau, la fenêtre et l'animation sont
+  vérifiés dans l'aperçu navigateur (téléchargement simulé). Le téléchargement
+  réel, la vérification de signature et l'installation passive restent à tester
+  sur un PC Windows (par exemple 0.4.0 → 0.4.1).
+- La signature Windows de l'installeur : l'application n'a pas de certificat
+  Windows, donc SmartScreen peut prévenir. La signature Tauri de mise à jour
+  protège l'archive, pas cet avertissement.
 
 Tout le reste (Vanilla, Fabric, Quilt, Forge, NeoForge, mods, optimisation,
 matériel, sauvegardes) est couvert par les tests unitaires sous Linux.

@@ -147,3 +147,15 @@ export interface AppPathsInfo {
   logs: string;
   backups: string;
 }
+
+export interface UpdateInfo {
+  currentVersion: string;
+  version: string;
+  notes: string;
+}
+
+export interface UpdateProgress {
+  downloaded: number;
+  total: number;
+  percent: number;
+}

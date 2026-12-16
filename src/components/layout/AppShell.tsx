@@ -7,6 +7,8 @@ import { useJobsStore } from "../../stores/jobs";
 import { ToastViewport } from "../ui/ToastViewport";
 import { Sidebar } from "./Sidebar";
 import { TitleBar } from "./TitleBar";
+import { UpdateBanner } from "./UpdateBanner";
+import { UpdateDialog } from "./UpdateDialog";
 
 export function AppShell({ children }: { children: ReactNode }) {
   const saveError = useAppStore((state) => state.saveError);
@@ -32,6 +34,7 @@ export function AppShell({ children }: { children: ReactNode }) {
       <div className="flex min-h-0 flex-1">
         <Sidebar />
         <main className="min-w-0 flex-1 overflow-y-auto">
+          <UpdateBanner />
           <div className="mx-auto w-full max-w-[1440px] px-7 pb-14 pt-8">
             {children}
           </div>
@@ -39,6 +42,7 @@ export function AppShell({ children }: { children: ReactNode }) {
       </div>
 
       <ToastViewport />
+      <UpdateDialog />
 
       {saveError && (
         <div

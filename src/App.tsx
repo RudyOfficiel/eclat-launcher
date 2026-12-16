@@ -26,6 +26,7 @@ import { VersionsPage } from "./features/versions/VersionsPage";
 import { useTheme } from "./hooks/useTheme";
 import { setSoundsEnabled, sounds } from "./lib/sound";
 import { useAppStore } from "./stores/app";
+import { useUpdatesStore } from "./stores/updates";
 
 function Splash() {
   return (
@@ -101,6 +102,7 @@ export default function App() {
   const bootError = useAppStore((state) => state.bootError);
   const settings = useAppStore((state) => state.settings);
   const bootstrap = useAppStore((state) => state.bootstrap);
+  const checkUpdates = useAppStore((state) => state.settings.checkUpdates);
 
   useTheme(settings);
 
@@ -111,6 +113,12 @@ export default function App() {
   useEffect(() => {
     void bootstrap();
   }, [bootstrap]);
+
+  useEffect(() => {
+    if (!ready || bootError) return;
+    void useUpdatesStore.getState().ensureListeners();
+    void useUpdatesStore.getState().autoCheck();
+  }, [ready, bootError, checkUpdates]);
 
   if (!ready) return <Splash />;
   if (bootError) {

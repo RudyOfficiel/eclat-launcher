@@ -7,7 +7,11 @@ Interface React, moteur Rust, application Tauri 2.
 
 ![Onglet Mods : les mods les plus téléchargés sans recherche](docs/captures/02-mods.png)
 
-## Version 0.3.0
+![Bandeau de mise à jour disponible](docs/captures/03-bandeau-mise-a-jour.png)
+
+![Téléchargement animé de la mise à jour](docs/captures/04-telechargement-anime.gif)
+
+## Version 0.4.0
 
 Éclat Launcher crée des profils isolés et installe puis lance Minecraft Java
 Edition en mode local : Vanilla, Fabric, Quilt, Forge et NeoForge. La connexion
@@ -36,6 +40,15 @@ compte.
   du fichier principal vérifié par SHA-1, dépendances requises, manifeste local,
   détection d'un fichier manquant, suppression. Les icônes des mods sont
   chargées depuis Modrinth ; un mod sans icône affiche un pictogramme neutre.
+- **Mises à jour** : Éclat Launcher vérifie au démarrage (au plus une fois par
+  24 h, si l'option est cochée) et depuis Paramètres s'il existe une version
+  plus récente publiée sur GitHub. Un bandeau doré prévient le joueur. La
+  fenêtre de mise à jour détaille les nouveautés, télécharge avec une animation
+  (anneau, pourcentage, barre lumineuse), puis lance l'installateur en mode
+  passif et redémarre le launcher. Le joueur confirme avant de télécharger ;
+  aucune mise à jour n'est proposée pendant une partie ou une installation. En
+  cas d'échec, un message clair explique la cause et un lien ouvre la page
+  GitHub. La signature de l'archive est vérifiée avant l'installation.
 - **Sauvegarde complète** : dans Paramètres, « Exporter tout » crée une seule
   archive `.zip` avec tous les profils, les réglages et les sauvegardes de
   mondes, à déposer dans OneDrive ou Google Drive. « Importer une sauvegarde »
@@ -68,8 +81,6 @@ compte.
   appliqué. Les serveurs en ligne qui exigent Mojang refusent ce mode.
 - **Modpacks, shaders et packs de ressources** : la page Mods ne gère que les
   mods seuls.
-- **Mises à jour automatiques** : la page Paramètres indique que la vérification
-  des mises à jour n'est pas disponible.
 - **Langue anglaise** : indisponible ; l'interface est en français.
 - **Télémétrie** : désactivée.
 
@@ -77,7 +88,8 @@ compte.
 
 | Vérification | Résultat |
 |---|---|
-| `cargo test --workspace` | 95 tests réussis, 0 échec, 2 tests réseau ignorés par défaut |
+| `cargo test --workspace` | 99 tests réussis, 0 échec, 2 tests réseau ignorés par défaut |
+| Messages de mise à jour (tests unitaires) | Réussis : réseau, version absente, signature invalide, droits Windows et échec d'installation transformés en phrases claires |
 | Export et import complets (tests unitaires) | Réussis : profils, réglages et sauvegardes exportés puis importés ; doublons renommés ; archive étrangère et fichier absent refusés |
 | Mods les plus téléchargés sans recherche | Réussi : classement `downloads` renvoyé par Modrinth (4 751 mods Fabric pour Minecraft 26.4), icônes réelles vérifiées dans l'aperçu navigateur |
 | Messages d'erreur clairs (tests unitaires) | Réussis : mémoire, espace disque, réseau, droits refusés, fichier manquant et arrêt de Minecraft sans code brut |
@@ -85,8 +97,8 @@ compte.
 | Test réseau Modrinth (`-- --ignored`) | Réussi : installation réelle de Sodium dans un dossier temporaire, SHA-1 validé |
 | `cargo fmt --all -- --check` | Réussi |
 | `npm run build` (TypeScript strict + Vite) | Réussi |
-| Type-check du calque de commandes Tauri avec un stub temporaire | Réussi ; le harnais est supprimé après la vérification |
-| Aperçu navigateur | Accueil, thème clair et sombre, profils, suppression, mods les plus téléchargés sans recherche avec icônes réelles Modrinth, Paramètres avec la section Sauvegarde complète, versions, signature et effets sonores sans erreur console |
+| Type-check du calque de commandes Tauri avec un stub temporaire | Réussi, y compris le module de mise à jour ; le harnais est supprimé après la vérification |
+| Aperçu navigateur | Accueil, thème clair et sombre, profils, suppression, mods les plus téléchargés sans recherche avec icônes réelles Modrinth, bandeau et fenêtre de mise à jour avec téléchargement animé simulé, Paramètres avec les sections Mises à jour et Sauvegarde complète, versions, signature et effets sonores sans erreur console |
 | Compilation Tauri native sous Linux | Non exécutée : WebKit/GTK absent |
 | Compilation Windows et installeur NSIS | Réussie le 15 décembre 2026 ([exécution 49638820757](https://github.com/RudyOfficiel/eclat-launcher/actions/runs/49638820757)) : `Eclat Launcher_0.3.0_x64-setup.exe`, 6 181 529 octets, SHA-256 `101b9430a9a20a1573764b15f692995341546c56e6f776029afd3b332f7626e2` |
 | Lancement réel de Minecraft dans l'application | Non observé : pas de Windows, GPU ni compte |
@@ -107,7 +119,8 @@ npm run dev
 Ouvrir `http://localhost:3000`. Le navigateur affiche l'interface avec des
 données simulées pour le stockage local. La recherche Modrinth, elle, est
 réelle. L'installation, la sauvegarde et le lancement réels demandent
-l'application Windows.
+l'application Windows. Dans l'aperçu, la mise à jour (version 0.5.0) et son
+téléchargement animé sont simulés pour montrer l'interface.
 
 ## Créer l'installeur Windows
 
@@ -127,7 +140,10 @@ npm run desktop:build
 ```
 
 Fichier attendu :
-`src-tauri/target/release/bundle/nsis/Eclat Launcher_0.3.0_x64-setup.exe`.
+`src-tauri/target/release/bundle/nsis/Eclat Launcher_0.4.0_x64-setup.exe`.
+Pour une version publiée avec mise à jour automatique, utiliser
+`npm run desktop:build -- --config src-tauri/tauri.updater.conf.json` et les
+variables de signature (voir [docs/WINDOWS.md](docs/WINDOWS.md)).
 
 ## Structure
 
@@ -157,7 +173,10 @@ scripts/                icône et vérification Windows
 - **Le shell Tauri n'est pas compilé ici.** Linux n'a pas WebKit/GTK. Le code
   des commandes est vérifié avec un stub, mais la fenêtre, les événements et
   l'installeur doivent être testés sur Windows.
-- **Installeur non signé.** Windows peut afficher SmartScreen.
+- **Installeur non signé par un certificat Windows.** Windows peut afficher
+  SmartScreen, y compris au premier lancement qui suit une mise à jour. La
+  signature Tauri protège l'archive contre une modification, pas l'avertissement
+  Windows.
 - **Aucun lancement réel observé**, ni pour Vanilla, ni pour Fabric, Quilt,
   Forge ou NeoForge.
 - **Thème clair** : le basculement applique immédiatement le thème dans
@@ -176,6 +195,17 @@ scripts/                icône et vérification Windows
 - **Erreurs claires** : les messages sont vérifiés par les tests unitaires ;
   les cas réels sous Windows (mémoire insuffisante, pilote graphique) restent
   à observer.
+- **Mise à jour intégrée** : le téléchargement réel, la vérification de
+  signature et l'installation passive demandent l'application Windows. Le
+  passage réel d'une version à la suivante (par exemple 0.4.0 → 0.4.1) reste à
+  confirmer sur un PC Windows. Les personnes qui ont la 0.3.0 doivent installer
+  la 0.4.0 une fois à la main.
+- **Dépôt GitHub privé** : les mises à jour se téléchargent depuis les Releases
+  GitHub. Pour que les joueurs les reçoivent sans compte GitHub, le dépôt doit
+  être public.
+- **Clé de signature** : la clé privée et son mot de passe sont rangés dans les
+  secrets GitHub Actions. Si la clé est perdue, les launchers déjà installés ne
+  reçoivent plus de mises à jour automatiques.
 
 ## Avertissement
 

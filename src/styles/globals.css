@@ -343,11 +343,11 @@ textarea {
 @keyframes eclat-dialog-in {
   from {
     opacity: 0;
-    transform: translate(-50%, -50%) scale(0.95) translateY(8px);
+    transform: scale(0.95) translateY(8px);
   }
   to {
     opacity: 1;
-    transform: translate(-50%, -50%) scale(1) translateY(0);
+    transform: scale(1) translateY(0);
   }
 }
 
@@ -373,6 +373,180 @@ textarea {
 
 [data-theme="light"] .card-hover:hover {
   box-shadow: 0 26px 50px -34px rgba(25, 22, 18, 0.35);
+}
+
+/* --- Mises à jour du launcher --- */
+
+.update-banner {
+  border-color: color-mix(in srgb, var(--accent) 34%, var(--line));
+  background: linear-gradient(
+    112deg,
+    color-mix(in srgb, var(--accent) 16%, var(--panel)) 0%,
+    var(--panel) 46%,
+    color-mix(in srgb, var(--accent) 8%, var(--panel)) 100%
+  );
+  box-shadow:
+    0 22px 55px -34px color-mix(in srgb, var(--accent) 60%, transparent),
+    inset 0 1px 0 rgba(255, 255, 255, 0.07);
+}
+
+[data-theme="light"] .update-banner {
+  box-shadow:
+    0 18px 40px -30px color-mix(in srgb, var(--accent) 70%, transparent),
+    inset 0 1px 0 rgba(255, 255, 255, 0.8);
+}
+
+.update-banner::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+  background: linear-gradient(
+    100deg,
+    transparent 32%,
+    color-mix(in srgb, var(--accent) 20%, transparent) 50%,
+    transparent 68%
+  );
+  transform: translateX(-120%);
+  animation: update-sheen 5.8s ease-in-out infinite;
+}
+
+@keyframes update-sheen {
+  0%,
+  58% {
+    transform: translateX(-120%);
+  }
+  88%,
+  100% {
+    transform: translateX(160%);
+  }
+}
+
+@keyframes update-orbit-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+.update-orbit {
+  animation: update-orbit-spin 12s linear infinite;
+}
+
+@keyframes update-bob {
+  0%,
+  100% {
+    transform: translateY(-1.5px);
+  }
+  50% {
+    transform: translateY(2px);
+  }
+}
+
+.update-icon-bob {
+  animation: update-bob 1.5s ease-in-out infinite;
+}
+
+@keyframes update-pulse-ring {
+  0% {
+    transform: scale(0.88);
+    opacity: 0.65;
+  }
+  70%,
+  100% {
+    transform: scale(1.12);
+    opacity: 0;
+  }
+}
+
+.update-pulse-ring {
+  animation: update-pulse-ring 2.6s ease-out infinite;
+}
+
+@keyframes update-particle {
+  0% {
+    transform: translate3d(0, 12px, 0) scale(0.4);
+    opacity: 0;
+  }
+  25% {
+    opacity: 1;
+  }
+  100% {
+    transform: translate3d(var(--dx, 0px), -38px, 0) scale(1);
+    opacity: 0;
+  }
+}
+
+.update-particle {
+  animation: update-particle 2.3s ease-out infinite;
+}
+
+.update-progress-fill {
+  background: linear-gradient(
+    90deg,
+    color-mix(in srgb, var(--accent) 70%, #fff) 0%,
+    var(--accent) 48%,
+    #ffd98a 100%
+  );
+  box-shadow: 0 0 18px -2px color-mix(in srgb, var(--accent) 75%, transparent);
+  transition: width 0.32s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.update-progress-fill::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(
+    100deg,
+    transparent 15%,
+    rgba(255, 255, 255, 0.6) 50%,
+    transparent 85%
+  );
+  animation: eclat-shimmer 1.35s ease-in-out infinite;
+}
+
+.update-cta::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background: linear-gradient(
+    105deg,
+    transparent 30%,
+    rgba(255, 255, 255, 0.45) 50%,
+    transparent 70%
+  );
+  transform: translateX(-130%);
+  animation: update-cta-shine 3s ease-in-out infinite;
+}
+
+@keyframes update-cta-shine {
+  0%,
+  42% {
+    transform: translateX(-130%);
+  }
+  78%,
+  100% {
+    transform: translateX(130%);
+  }
+}
+
+.update-stage {
+  position: relative;
+  overflow: hidden;
+}
+
+.update-stage::before {
+  content: "";
+  position: absolute;
+  inset: auto -20% -60% -20%;
+  height: 140px;
+  pointer-events: none;
+  background: radial-gradient(
+    ellipse at center,
+    color-mix(in srgb, var(--accent) 16%, transparent),
+    transparent 70%
+  );
 }
 
 @media (prefers-reduced-motion: reduce) {
