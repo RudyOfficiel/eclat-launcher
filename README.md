@@ -11,12 +11,13 @@ Interface React, moteur Rust, application Tauri 2.
 
 ![Téléchargement animé de la mise à jour](docs/captures/04-telechargement-anime.gif)
 
-## Version 0.4.0
+## Version 0.4.1
 
 Éclat Launcher crée des profils isolés et installe puis lance Minecraft Java
 Edition en mode local : Vanilla, Fabric, Quilt, Forge et NeoForge. La connexion
 Microsoft n'est pas encore disponible ; le mode local reste le seul mode de
-compte.
+compte. L'installeur Windows et toutes les pages de l'application sont en
+français.
 
 ## Fonctionnalités
 
@@ -49,6 +50,10 @@ compte.
   aucune mise à jour n'est proposée pendant une partie ou une installation. En
   cas d'échec, un message clair explique la cause et un lien ouvre la page
   GitHub. La signature de l'archive est vérifiée avant l'installation.
+- **Installeur en français** : accueil, choix du dossier, installation, fin et
+  désinstallation sont en français. Les messages propres à Tauri (application
+  ouverte, version déjà installée, WebView2) sont traduits dans
+  `src-tauri/nsis/French.nsh`.
 - **Sauvegarde complète** : dans Paramètres, « Exporter tout » crée une seule
   archive `.zip` avec tous les profils, les réglages et les sauvegardes de
   mondes, à déposer dans OneDrive ou Google Drive. « Importer une sauvegarde »
@@ -100,8 +105,9 @@ compte.
 | Type-check du calque de commandes Tauri avec un stub temporaire | Réussi, y compris le module de mise à jour ; le harnais est supprimé après la vérification |
 | Aperçu navigateur | Accueil, thème clair et sombre, profils, suppression, mods les plus téléchargés sans recherche avec icônes réelles Modrinth, bandeau et fenêtre de mise à jour avec téléchargement animé simulé, Paramètres avec les sections Mises à jour et Sauvegarde complète, versions, signature et effets sonores sans erreur console |
 | Compilation Tauri native sous Linux | Non exécutée : WebKit/GTK absent |
-| Compilation Windows et installeur NSIS | Réussie le 16 décembre 2026 ([exécution 49734648557](https://github.com/RudyOfficiel/eclat-launcher/actions/runs/49734648557)) : `Eclat Launcher_0.4.0_x64-setup.exe`, 6 591 487 octets, SHA-256 `7c0c70448b7bd6778ea00f7c5095afb802d9cf7ea90832b6609cf6078b004b23` |
-| Release GitHub v0.4.0 | [Release publiée](https://github.com/RudyOfficiel/eclat-launcher/releases/tag/v0.4.0) avec l'installeur, sa signature `.sig` et `latest.json` ; l'URL de `latest.json` correspond au nom réel de l'asset (`Eclat.Launcher_0.4.0_x64-setup.exe`) et la signature est identique à celle du fichier `.sig` |
+| Compilation Windows et installeur NSIS | Réussie le 16 décembre 2026 ([exécution 49736782807](https://github.com/RudyOfficiel/eclat-launcher/actions/runs/49736782807)) : `Eclat Launcher_0.4.1_x64-setup.exe`, 6 592 556 octets, SHA-256 `07c8cfa759ab0af982c9b7d6ad50314f76ed6ede20fc39bff4b03fd4ac72e7c6`. L'installeur est configuré en français (`bundle.windows.nsis.languages`) avec la traduction française corrigée `src-tauri/nsis/French.nsh` |
+| Release GitHub v0.4.1 | [Release publiée](https://github.com/RudyOfficiel/eclat-launcher/releases/tag/v0.4.1) avec l'installeur, sa signature `.sig` et `latest.json` ; l'URL de `latest.json` correspond au nom réel de l'asset (`Eclat.Launcher_0.4.1_x64-setup.exe`) et la signature est identique à celle du fichier `.sig` |
+| Version 0.4.0 | Conservée dans la [Release v0.4.0](https://github.com/RudyOfficiel/eclat-launcher/releases/tag/v0.4.0) (exécution 49734648557) ; son installeur était en anglais |
 | Lancement réel de Minecraft dans l'application | Non observé : pas de Windows, GPU ni compte |
 
 Les tests du moteur utilisent un serveur HTTP simulé pour les manifestes et les
@@ -143,7 +149,7 @@ npm run desktop:build
 ```
 
 Fichier attendu :
-`src-tauri/target/release/bundle/nsis/Eclat Launcher_0.4.0_x64-setup.exe`.
+`src-tauri/target/release/bundle/nsis/Eclat Launcher_0.4.1_x64-setup.exe`.
 Pour une version publiée avec mise à jour automatique, utiliser
 `npm run desktop:build -- --config src-tauri/tauri.updater.conf.json` et les
 variables de signature (voir [docs/WINDOWS.md](docs/WINDOWS.md)).
@@ -198,11 +204,14 @@ scripts/                icône et vérification Windows
 - **Erreurs claires** : les messages sont vérifiés par les tests unitaires ;
   les cas réels sous Windows (mémoire insuffisante, pilote graphique) restent
   à observer.
-- **Mise à jour intégrée** : le téléchargement réel, la vérification de
-  signature et l'installation passive demandent l'application Windows. Le
-  passage réel d'une version à la suivante (par exemple 0.4.0 → 0.4.1) reste à
-  confirmer sur un PC Windows. Les personnes qui ont la 0.3.0 doivent installer
-  la 0.4.0 une fois à la main.
+- **Installeur et mise à jour** : l'installeur 0.4.1 est configuré en français
+  et sa compilation NSIS a réussi, mais il n'a pas encore été lancé sur un PC
+  Windows. Les écrans de Windows lui-même (avertissement SmartScreen, fenêtres
+  système) restent dans la langue de Windows. Le téléchargement réel, la
+  vérification de signature et l'installation passive demandent l'application
+  Windows : le passage réel d'une version à la suivante (par exemple 0.4.1 →
+  0.5.0) reste à confirmer sur un PC Windows. Les personnes qui ont la 0.3.0
+  doivent installer une version 0.4.x une fois à la main.
 - **Dépôt GitHub privé** : les mises à jour se téléchargent depuis les Releases
   GitHub. Pour que les joueurs les reçoivent sans compte GitHub, le dépôt doit
   être public.

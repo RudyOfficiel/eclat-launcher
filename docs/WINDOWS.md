@@ -31,10 +31,10 @@ l'onglet **Actions**.
 2. Ouvrir la dernière exécution de « Installeur Windows ».
 3. Télécharger l'artefact **eclat-launcher-windows** en bas de la page.
 4. Décompresser le fichier `.zip` : il contient
-   `Eclat Launcher_0.4.0_x64-setup.exe`. Pour une version étiquetée `v*`, la
+   `Eclat Launcher_0.4.1_x64-setup.exe`. Pour une version étiquetée `v*`, la
    Release GitHub contient aussi `latest.json` et la signature `.sig`.
 5. Double-cliquer sur l'installeur. Il s'installe pour l'utilisateur courant,
-sans droits administrateur.
+sans droits administrateur, et toutes ses pages sont en français.
 
 La première compilation prend environ 10 à 20 minutes. Les suivantes sont plus
 rapides grâce au cache. La version 0.3.0 a été compilée le 15 décembre 2026
@@ -48,8 +48,14 @@ La version 0.4.0 a été compilée et publiée le 16 décembre 2026
 `Eclat Launcher_0.4.0_x64-setup.exe`, 6 591 487 octets, SHA-256
 `7c0c70448b7bd6778ea00f7c5095afb802d9cf7ea90832b6609cf6078b004b23`. La
 Release contient aussi `Eclat.Launcher_0.4.0_x64-setup.exe.sig` et
-`latest.json`. Aucun installeur n'a encore été installé ni testé sur un PC
-Windows.
+`latest.json`.
+La version 0.4.1 a été compilée et publiée le 16 décembre 2026
+([exécution 49736782807](https://github.com/RudyOfficiel/eclat-launcher/actions/runs/49736782807),
+[Release v0.4.1](https://github.com/RudyOfficiel/eclat-launcher/releases/tag/v0.4.1)) :
+`Eclat Launcher_0.4.1_x64-setup.exe`, 6 592 556 octets, SHA-256
+`07c8cfa759ab0af982c9b7d6ad50314f76ed6ede20fc39bff4b03fd4ac72e7c6`. C'est la
+première version dont l'installeur est en français. Aucun installeur n'a encore
+été installé ni testé sur un PC Windows.
 
 Si la compilation échoue, l'onglet **Actions** affiche l'étape et le message
 d'erreur exacts. Envoyez-moi la capture de l'erreur : je corrige le code.
@@ -64,7 +70,7 @@ ne les mettez pas dans un fichier du projet. Gardez une copie de sauvegarde :
 sans cette clé, les launchers déjà installés ne peuvent plus recevoir de mise à
 jour automatique.
 
-Pour publier une version (exemple `0.4.0`) :
+Pour publier une version (exemple `0.4.1`) :
 
 1. Mettre le numéro de version dans `package.json`, `package-lock.json`,
    `src-tauri/Cargo.toml`, `src-tauri/Cargo.lock`, `src-tauri/tauri.conf.json`,
@@ -73,15 +79,23 @@ Pour publier une version (exemple `0.4.0`) :
 3. Envoyer le code sur `main` et attendre la compilation réussie.
 4. Créer l'étiquette et l'envoyer :
    ```powershell
-   git tag v0.4.0
-   git push origin v0.4.0
+   git tag v0.4.1
+   git push origin v0.4.1
    ```
    Le workflow produit l'installeur signé (`.exe` + `.sig`), crée `latest.json`
    et publie une Release GitHub avec ces trois fichiers.
 5. Vérifier que la Release contient l'installeur, sa signature `.sig` et
    `latest.json`. GitHub remplace les espaces du nom de l'installeur par des
-   points : l'asset s'appelle `Eclat.Launcher_0.4.0_x64-setup.exe` et
+   points : l'asset s'appelle `Eclat.Launcher_0.4.1_x64-setup.exe` et
    `latest.json` pointe vers ce nom exact.
+
+**Langue de l'installeur :** `src-tauri/tauri.conf.json` force la langue
+`French` dans `bundle.windows.nsis.languages`, sans sélecteur de langue. Les
+messages propres à Tauri viennent de `src-tauri/nsis/French.nsh` (traduction
+corrigée du fichier officiel de Tauri CLI 2.13.1). Les pages standards (accueil,
+dossier, installation, fin, désinstallation) sont traduites par NSIS lui-même.
+Pour ajouter une autre langue plus tard, il faut l'ajouter à `languages` et
+fournir son fichier `.nsh` si nécessaire.
 
 **Important :** le dépôt GitHub est actuellement privé. Un joueur sans compte
 GitHub ne peut pas télécharger une Release d'un dépôt privé ; la vérification
@@ -90,8 +104,8 @@ les mises à jour fonctionnent chez les joueurs, le dépôt doit être public
 (**Settings → General → Change repository visibility**).
 
 Les personnes qui ont la 0.3.0 n'ont pas encore de module de mise à jour : elles
-doivent installer la 0.4.0 une fois à la main. Les mises à jour automatiques
-fonctionnent ensuite à partir de la 0.4.0.
+doivent installer une version 0.4.x une fois à la main. Les mises à jour
+automatiques fonctionnent ensuite à partir de la 0.4.0.
 
 **Voie B — vous acceptez une installation unique de Node.js et Rust.**
 C'est la voie recommandée pour modifier le projet et le compiler soi-même.
@@ -175,13 +189,14 @@ npm run desktop:build
 Fichier attendu :
 
 ```text
-src-tauri\target\release\bundle\nsis\Eclat Launcher_0.4.0_x64-setup.exe
+src-tauri\target\release\bundle\nsis\Eclat Launcher_0.4.1_x64-setup.exe
 ```
 
 L'installeur est en mode « utilisateur courant » : pas besoin des droits
-administrateur. Il n'est pas signé par un certificat Windows. La version 0.4.0
-produite par GitHub Actions n'a pas encore été installée ni testée sur un PC
-Windows.
+administrateur, et ses pages sont en français. Il n'est pas signé par un
+certificat Windows : l'avertissement SmartScreen ou les fenêtres de Windows
+restent dans la langue de Windows. La version 0.4.1 produite par GitHub Actions
+n'a pas encore été installée ni testée sur un PC Windows.
 
 Pour produire localement une version signée destinée à la mise à jour :
 
@@ -265,13 +280,13 @@ Fermez l'autre programme, ou modifiez `server.port` dans `vite.config.ts` et
     les sauvegardes de mondes doivent revenir, et un doublon doit s'appeler
     « … (importé) ». Un fichier `.zip` quelconque doit être refusé avec un
     message clair.
-19. Ouvrir Paramètres → Mises à jour : la version installée (0.4.0) doit
+19. Ouvrir Paramètres → Mises à jour : la version installée (0.4.1) doit
     s'afficher. Cliquer sur « Vérifier les mises à jour » : le message
     « Éclat Launcher est à jour » apparaît, avec la date de vérification.
 20. Couper Internet puis cliquer sur « Vérifier les mises à jour » : un message
     clair doit demander de vérifier la connexion, sans code technique.
-21. Sur un PC avec la 0.4.0 installée, publier une version suivante (par exemple
-    0.4.1) : au lancement, le bandeau doré « Mise à jour disponible » doit
+21. Sur un PC avec la 0.4.1 installée, publier une version suivante (par exemple
+    0.5.0) : au lancement, le bandeau doré « Mise à jour disponible » doit
     apparaître (ou attendre 24 h après une vérification précédente, ou cliquer
     sur Vérifier dans Paramètres). Cliquer sur « Mettre à jour » : la fenêtre
     affiche les nouveautés, le bouton « Télécharger la mise à jour » lance
@@ -299,7 +314,11 @@ l'interface.
 - La mise à jour intégrée réelle : le bandeau, la fenêtre et l'animation sont
   vérifiés dans l'aperçu navigateur (téléchargement simulé). Le téléchargement
   réel, la vérification de signature et l'installation passive restent à tester
-  sur un PC Windows (par exemple 0.4.0 → 0.4.1).
+  sur un PC Windows (par exemple 0.4.1 → 0.5.0).
+- L'affichage réel de l'installeur en français : la langue `French` est forcée
+  dans la configuration NSIS et la compilation 0.4.1 a réussi, mais
+  l'installeur n'a pas encore été ouvert sur un PC Windows. Les écrans de
+  Windows lui-même (SmartScreen) suivent la langue de Windows.
 - La signature Windows de l'installeur : l'application n'a pas de certificat
   Windows, donc SmartScreen peut prévenir. La signature Tauri de mise à jour
   protège l'archive, pas cet avertissement.
@@ -308,8 +327,8 @@ Tout le reste (Vanilla, Fabric, Quilt, Forge, NeoForge, mods, optimisation,
 matériel, sauvegardes) est couvert par les tests unitaires sous Linux.
 L'application se compile aussi sur Windows depuis le 15 décembre 2026, mais
 aucune installation ni aucun lancement réel n'a encore été fait sur un PC
-Windows. La version 0.4.0 a été compilée avec succès, signée et publiée dans la
-Release GitHub `v0.4.0` ; le téléchargement réel de la mise à jour par le
+Windows. La version 0.4.1 a été compilée avec succès, signée et publiée dans la
+Release GitHub `v0.4.1` ; le téléchargement réel de la mise à jour par le
 launcher reste à essayer sur Windows.
 
 Ne considérez pas ces fonctions comme acquises avant leurs tests réels.

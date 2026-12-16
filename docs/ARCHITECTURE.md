@@ -243,8 +243,12 @@ trois tentatives et vérifie le SHA-1 avant le renommage final.
 ## 8.2 Mises à jour du launcher
 
 1. Chaque version publiée est une Release GitHub créée par le workflow à partir
-d'une étiquette `v*` (exemple `v0.4.0`). Elle contient l'installeur NSIS, sa
+d'une étiquette `v*` (exemple `v0.4.1`). Elle contient l'installeur NSIS, sa
 signature `.sig` et `latest.json` (version, notes, date, URL et signature).
+L'installeur NSIS est configuré en français uniquement (`languages:
+["French"]`, sans sélecteur) ; ses messages propres à Tauri viennent de
+`src-tauri/nsis/French.nsh`, une traduction corrigée du fichier officiel de
+Tauri CLI 2.13.1.
 2. Le plugin officiel `tauri-plugin-updater` interroge
 `https://github.com/RudyOfficiel/eclat-launcher/releases/latest/download/latest.json`
 et compare la version avec celle de l'application.
@@ -326,7 +330,7 @@ L'annulation arrête le téléchargement ou tue le processus Java. Sous Windows,
 | Type-check du calque Tauri avec un stub temporaire | Réussi, harnais supprimé ensuite |
 | Aperçu navigateur | Accueil, thème clair et sombre, profils, suppression, mods les plus téléchargés sans recherche avec icônes, bandeau et fenêtre de mise à jour avec téléchargement animé simulé, Paramètres avec Mises à jour et Sauvegarde complète, versions |
 | Compilation Tauri native sous Linux | Non exécutée : WebKit/GTK absent |
-| Compilation Windows et installeur NSIS | Version 0.4.0 réussie le 16 décembre 2026 (exécution 49734648557) : `Eclat Launcher_0.4.0_x64-setup.exe`, 6 591 487 octets, SHA-256 `7c0c70448b7bd6778ea00f7c5095afb802d9cf7ea90832b6609cf6078b004b23` ; Release GitHub `v0.4.0` publiée avec l'installeur, `.sig` et `latest.json` |
+| Compilation Windows et installeur NSIS | Version 0.4.1 réussie le 16 décembre 2026 (exécution 49736782807) : `Eclat Launcher_0.4.1_x64-setup.exe`, 6 592 556 octets, SHA-256 `07c8cfa759ab0af982c9b7d6ad50314f76ed6ede20fc39bff4b03fd4ac72e7c6` ; installeur français (`languages: ["French"]`, `src-tauri/nsis/French.nsh`) ; Release GitHub `v0.4.1` publiée avec l'installeur, `.sig` et `latest.json` (URL et signature vérifiées). Release `v0.4.0` conservée (installeur en anglais) |
 | Lancement réel de Minecraft | Non observé |
 
 Le test d'installation complet utilise un serveur HTTP simulé. Il vérifie le
