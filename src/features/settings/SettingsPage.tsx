@@ -125,6 +125,7 @@ export function SettingsPage() {
   const saveError = useAppStore((state) => state.saveError);
   const clearSaveError = useAppStore((state) => state.clearSaveError);
   const reloadAfterImport = useAppStore((state) => state.reloadAfterImport);
+  const syncActiveProfile = useAppStore((state) => state.syncActiveProfile);
   const push = useToastStore((state) => state.push);
   const updateInfo = useUpdatesStore((state) => state.info);
   const updateChecking = useUpdatesStore((state) => state.checking);
@@ -226,7 +227,7 @@ export function SettingsPage() {
     clearSaveError();
     if (!/^[A-Za-z0-9_]{3,16}$/.test(form.localUsername.trim())) {
       setError(
-        "Le pseudo par défaut doit contenir 3 à 16 lettres, chiffres ou tirets bas.",
+        "Le pseudo du joueur doit contenir 3 à 16 lettres, chiffres ou tirets bas.",
       );
       return;
     }
@@ -269,6 +270,16 @@ export function SettingsPage() {
     if (currentError) {
       // Le brouillon est conservé : l'utilisateur peut corriger et réessayer.
       setError(currentError);
+      return;
+    }
+    try {
+      // Le pseudo et la RAM sont aussi appliqués à la version sélectionnée.
+      await syncActiveProfile({
+        playerName: form.localUsername.trim(),
+        ramMb: form.defaultRamMb,
+      });
+    } catch (err) {
+      setError(errorMessage(err));
       return;
     }
     // En cas de succès, on repart des valeurs réellement enregistrées.
@@ -333,7 +344,7 @@ export function SettingsPage() {
       push({
         tone: "success",
         title: "Sauvegarde complète exportée",
-        message: `${plural(report.profiles, "profil", "profils")}, ${plural(report.backups, "sauvegarde de monde", "sauvegardes de mondes")} et les réglages. Fichier : ${report.path}`,
+        message: `${plural(report.backups, "sauvegarde de monde", "sauvegardes de mondes")} et les réglages. Fichier : ${report.path}`,
       });
     } catch (err) {
       push({
@@ -413,9 +424,10 @@ export function SettingsPage() {
         });
         return;
       }
-      const parts = [
-        plural(report.profilesAdded, "profil ajouté", "profils ajoutés"),
-      ];
+      const parts: string[] = [];
+      if (report.profilesAdded > 0) {
+        parts.push("données du joueur importées");
+      }
       if (report.profilesRenamed > 0) {
         parts.push(
           plural(report.profilesRenamed, "doublon renommé", "doublons renommés"),
@@ -439,7 +451,7 @@ export function SettingsPage() {
       push({
         tone: report.backupsSkipped > 0 ? "info" : "success",
         title: "Sauvegarde importée",
-        message: `${parts.join(", ")}.`,
+        message: parts.length > 0 ? `${parts.join(", ")}.` : "Import terminé.",
       });
       setImportCandidate(null);
     } finally {
@@ -593,7 +605,7 @@ export function SettingsPage() {
         <Section
           icon={Languages}
           title="Général et identité"
-          description="Langue de l'interface et pseudo utilisé en mode local."
+          description="Langue de l'interface et pseudo utilisé dans Minecraft."
         >
           <Field label="Langue">
             <Select
@@ -608,8 +620,8 @@ export function SettingsPage() {
           </Field>
 
           <Field
-            label="Pseudo par défaut"
-            hint="3 à 16 lettres, chiffres ou tirets bas. Sert aux profils sans pseudo (anciens profils). Chaque profil a son propre pseudo, modifiable dans Profils ou depuis la barre latérale."
+            label="Pseudo du joueur"
+            hint="3 à 16 lettres, chiffres ou tirets bas. Ce pseudo est utilisé dans Minecraft et affiché en haut à gauche. Modifiable aussi depuis la barre latérale."
           >
             <Input
               value={form.localUsername}
@@ -708,11 +720,11 @@ export function SettingsPage() {
         <Section
           icon={Gauge}
           title="Performances"
-          description="RAM par défaut des nouveaux profils et résolution de la fenêtre de jeu."
+          description="RAM allouée à Minecraft et résolution de la fenêtre de jeu."
         >
           <Field
-            label={`RAM par défaut · ${(form.defaultRamMb / 1024).toLocaleString("fr-FR", { maximumFractionDigits: 1 })} Go (${form.defaultRamMb} Mo)`}
-            hint="Entre 1 Go et 64 Go. Chaque profil peut ensuite ajuster sa propre RAM."
+            label={`RAM allouée · ${(form.defaultRamMb / 1024).toLocaleString("fr-FR", { maximumFractionDigits: 1 })} Go (${form.defaultRamMb} Mo)`}
+            hint="Entre 1 Go et 64 Go. Cette valeur est appliquée à la version sélectionnée."
           >
             <input
               type="range"
@@ -723,7 +735,7 @@ export function SettingsPage() {
               onChange={(event) =>
                 patch({ defaultRamMb: Number(event.target.value) })
               }
-              aria-label={`RAM par défaut : ${form.defaultRamMb} Mo`}
+              aria-label={`RAM allouée : ${form.defaultRamMb} Mo`}
               className="h-2 w-full cursor-pointer accent-accent"
             />
           </Field>
@@ -872,7 +884,7 @@ export function SettingsPage() {
             )}
             {!isTauri && (
               <p className="mt-2.5 text-[11px] leading-relaxed text-subtle">
-                Aperçu navigateur : la version 0.6.0 et son téléchargement sont
+                Aperçu navigateur : la version 0.7.0 et son téléchargement sont
                 simulés pour montrer l'interface. La vraie mise à jour demande
                 l'application Windows.
               </p>
@@ -923,17 +935,17 @@ export function SettingsPage() {
         <Section
           icon={Archive}
           title="Sauvegarde complète"
-          description="Emporte tes profils, tes réglages et tes sauvegardes de mondes sur un autre PC."
+          description="Emporte tes réglages et tes sauvegardes de mondes sur un autre PC."
         >
           <p className="rounded-xl border border-line bg-bg/35 px-3 py-2.5 text-[11.5px] leading-relaxed text-muted">
             « Exporter tout » crée une seule archive <span className="font-mono">.zip</span>{" "}
-            avec tous les profils, les réglages et les sauvegardes de mondes.
-            Dépose-la dans OneDrive ou Google Drive pour la retrouver sur un
-            autre PC. « Importer » ajoute les profils de l'archive, recopie ses
-            sauvegardes de mondes et applique ses réglages (thème, pseudo par
-            défaut, résolution…), sans supprimer les profils déjà présents. Par
-            sécurité, le chemin Java et les arguments JVM de l'archive sont
-            ignorés : tes réglages Java restent inchangés.
+            avec tes réglages et tes sauvegardes de mondes. Dépose-la dans
+            OneDrive ou Google Drive pour la retrouver sur un autre PC.
+            « Importer » ajoute les sauvegardes de l'archive et applique ses
+            réglages (thème, pseudo, résolution…), sans supprimer tes
+            sauvegardes déjà présentes. Par sécurité, le chemin Java et les
+            arguments JVM de l'archive sont ignorés : tes réglages Java restent
+            inchangés.
           </p>
           <div className="flex flex-wrap gap-2">
             <Button
@@ -1056,13 +1068,11 @@ export function SettingsPage() {
           </DialogTitle>
           <DialogDescription className="mt-2 text-sm leading-relaxed">
             {importFileName ? `Le fichier « ${importFileName} » va être importé. ` : ""}
-            Les profils de l'archive seront ajoutés à ceux déjà présents. En cas
-            de doublon, le profil importé reçoit un nouvel identifiant et le
-            suffixe « (importé) ». Les réglages de l'archive (thème, pseudo par
-            défaut, résolution…) remplacent tes réglages actuels. Par sécurité,
-            le chemin Java et les arguments JVM de l'archive sont ignorés : tes
-            réglages Java restent inchangés. Les sauvegardes de mondes sont
-            recopiées. Aucun profil existant n'est supprimé.
+            Les réglages de l'archive (thème, pseudo, résolution…) remplacent
+            tes réglages actuels. Par sécurité, le chemin Java et les arguments
+            JVM de l'archive sont ignorés : tes réglages Java restent inchangés.
+            Les sauvegardes de mondes sont recopiées. Aucune sauvegarde
+            existante n'est supprimée.
           </DialogDescription>
           <DialogActions>
             <DialogClose asChild>

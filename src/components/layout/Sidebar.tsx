@@ -3,10 +3,8 @@ import type { FormEvent } from "react";
 import {
   Archive,
   BarChart3,
-  Cpu,
   Download,
   FileText,
-  Gauge,
   Home,
   Layers3,
   Pencil,
@@ -14,16 +12,13 @@ import {
   Settings,
   Sparkles,
   Trophy,
-  UserRound,
-  Users,
 } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
-import { Link, NavLink } from "react-router-dom";
+import { NavLink } from "react-router-dom";
 import { cn } from "../../lib/cn";
 import { errorMessage } from "../../lib/ipc";
 import { useAppStore } from "../../stores/app";
 import { useToastStore } from "../../stores/toasts";
-import type { NewProfile } from "../../types";
 import { Button } from "../ui/Button";
 import {
   Dialog,
@@ -54,16 +49,8 @@ const baseGroups: NavGroup[] = [
     label: "Jouer",
     items: [
       { to: "/", label: "Accueil", icon: Home, end: true },
-      { to: "/profiles", label: "Profils", icon: Users },
       { to: "/versions", label: "Versions", icon: Layers3 },
       { to: "/mods", label: "Mods", icon: Puzzle },
-    ],
-  },
-  {
-    label: "Optimiser",
-    items: [
-      { to: "/optimize", label: "Optimisation", icon: Gauge },
-      { to: "/hardware", label: "Matériel", icon: Cpu },
     ],
   },
   {
@@ -79,7 +66,8 @@ const baseGroups: NavGroup[] = [
 export function Sidebar() {
   const profile = useAppStore((state) => state.activeProfile);
   const settings = useAppStore((state) => state.settings);
-  const updateProfile = useAppStore((state) => state.updateProfile);
+  const updateSettings = useAppStore((state) => state.updateSettings);
+  const syncActiveProfile = useAppStore((state) => state.syncActiveProfile);
   const push = useToastStore((state) => state.push);
 
   const [renaming, setRenaming] = useState(false);
@@ -87,8 +75,8 @@ export function Sidebar() {
   const [renameError, setRenameError] = useState<string | null>(null);
   const [renameBusy, setRenameBusy] = useState(false);
 
-  const initial = (Array.from((profile?.name ?? "É").trim())[0] ?? "É").toUpperCase();
   const playerName = profile?.playerName ?? settings.localUsername;
+  const initial = (Array.from(playerName.trim())[0] ?? "J").toUpperCase();
   const groups: NavGroup[] = [
     baseGroups[0],
     {
@@ -100,43 +88,38 @@ export function Sidebar() {
           : []),
       ],
     },
-    ...baseGroups.slice(1),
+    baseGroups[1],
   ];
 
   function openRename() {
-    if (!profile) return;
-    setPseudo(profile.playerName ?? settings.localUsername);
+    setPseudo(playerName);
     setRenameError(null);
     setRenaming(true);
   }
 
   async function submitRename(event: FormEvent) {
     event.preventDefault();
-    if (!profile) return;
     const trimmed = pseudo.trim();
     if (!PLAYER_NAME_PATTERN.test(trimmed)) {
       setRenameError(
-        "Le pseudo en jeu doit contenir 3 à 16 lettres, chiffres ou tirets bas.",
+        "Le pseudo doit contenir 3 à 16 lettres, chiffres ou tirets bas.",
       );
       return;
     }
-    const input: NewProfile = {
-      name: profile.name,
-      playerName: trimmed,
-      description: profile.description,
-      mcVersion: profile.mcVersion,
-      loader: profile.loader,
-      loaderVersion: profile.loaderVersion,
-      ramMb: profile.ramMb,
-    };
     setRenameBusy(true);
     setRenameError(null);
     try {
-      await updateProfile(profile.id, input);
+      await syncActiveProfile({ playerName: trimmed });
+      await updateSettings({ localUsername: trimmed });
+      const saveError = useAppStore.getState().saveError;
+      if (saveError) {
+        setRenameError(saveError);
+        return;
+      }
       push({
         tone: "success",
-        title: "Pseudo en jeu modifié",
-        message: `Tu t'appelleras ${trimmed} dans Minecraft avec ce profil.`,
+        title: "Pseudo modifié",
+        message: `Tu t'appelleras ${trimmed} dans Minecraft.`,
       });
       setRenaming(false);
     } catch (error) {
@@ -151,43 +134,28 @@ export function Sidebar() {
       <aside className="sidebar flex w-[244px] shrink-0 flex-col overflow-hidden border-r border-line bg-bg-elevated/45">
         <div className="sidebar-profile shrink-0 p-3">
           <div className="sidebar-profile-card group flex items-center rounded-xl border border-line bg-panel/60 transition-all duration-200 hover:border-line-strong hover:bg-panel">
-            <Link
-              to="/profiles"
-              className="sidebar-profile-link flex min-w-0 flex-1 items-center gap-3 rounded-xl p-2.5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/60"
-            >
+            <div className="sidebar-profile-link flex min-w-0 flex-1 items-center gap-3 p-2.5">
               <div className="sidebar-avatar grid h-9 w-9 shrink-0 place-items-center rounded-xl bg-gradient-to-br from-accent to-[#e5761a] font-display text-sm font-bold text-accent-contrast shadow-lg transition-transform duration-300 group-hover:scale-105 group-hover:rotate-3">
                 {initial}
               </div>
               <div className="min-w-0 flex-1">
-                <p className="truncate text-[13px] font-medium text-text">
-                  {profile?.name ?? "Aucun profil"}
-                </p>
                 <p
-                  className="mt-0.5 flex items-center gap-1 truncate text-[11px] text-subtle"
-                  title="Pseudo en jeu"
+                  className="truncate font-display text-[13px] font-semibold text-text"
+                  title={playerName}
                 >
-                  {profile ? (
-                    <>
-                      <UserRound className="h-3 w-3 shrink-0" />
-                      <span className="truncate">{playerName}</span>
-                    </>
-                  ) : (
-                    "Crée un profil pour jouer"
-                  )}
+                  {playerName}
                 </p>
               </div>
-            </Link>
-            {profile && (
-              <button
-                type="button"
-                onClick={openRename}
-                aria-label="Changer de pseudo en jeu"
-                title="Changer de pseudo en jeu"
-                className="mr-2 grid h-7 w-7 shrink-0 place-items-center rounded-lg text-subtle transition-colors hover:bg-white/[0.06] hover:text-text focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/60"
-              >
-                <Pencil className="h-3.5 w-3.5" />
-              </button>
-            )}
+            </div>
+            <button
+              type="button"
+              onClick={openRename}
+              aria-label="Changer de pseudo"
+              title="Changer de pseudo"
+              className="mr-2 grid h-7 w-7 shrink-0 place-items-center rounded-lg text-subtle transition-colors hover:bg-white/[0.06] hover:text-text focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/60"
+            >
+              <Pencil className="h-3.5 w-3.5" />
+            </button>
           </div>
         </div>
 
@@ -277,7 +245,7 @@ export function Sidebar() {
               Créé par{" "}
               <span className="font-semibold text-muted">Rudy</span>
             </span>
-            <span className="text-[10px] text-subtle">v0.5.0</span>
+            <span className="text-[10px] text-subtle">v0.6.0</span>
           </div>
         </div>
       </aside>
@@ -294,13 +262,13 @@ export function Sidebar() {
               Changer de pseudo
             </DialogTitle>
             <DialogDescription className="mt-1.5 text-sm leading-relaxed">
-              C'est le nom affiché dans Minecraft pour le profil «{" "}
-              {profile?.name} ». Tu peux le changer à tout moment.
+              C'est le nom affiché dans Minecraft et en haut à gauche du
+              launcher. Tu peux le changer à tout moment.
             </DialogDescription>
 
             <div className="mt-5 space-y-4">
               <Field
-                label="Pseudo en jeu"
+                label="Pseudo"
                 hint="3 à 16 lettres, chiffres ou tirets bas."
               >
                 <Input

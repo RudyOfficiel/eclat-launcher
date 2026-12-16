@@ -12,11 +12,25 @@ import { Badge } from "../../components/ui/Badge";
 import { Button } from "../../components/ui/Button";
 import { Card } from "../../components/ui/Card";
 import { Input } from "../../components/ui/Input";
+import { cn } from "../../lib/cn";
 import { errorMessage, ipc } from "../../lib/ipc";
+import { profileVersionId } from "../../lib/versionId";
 import { useAppStore } from "../../stores/app";
 import { useJobsStore } from "../../stores/jobs";
 import { useToastStore } from "../../stores/toasts";
-import { loaderLabels, type VersionSummary } from "../../types";
+import {
+  loaderLabels,
+  type LoaderKind,
+  type VersionSummary,
+} from "../../types";
+
+const LOADER_OPTIONS: LoaderKind[] = [
+  "vanilla",
+  "fabric",
+  "quilt",
+  "forge",
+  "neoforge",
+];
 
 const typeLabels: Record<string, string> = {
   release: "Release",
@@ -47,6 +61,31 @@ function formatDate(value: string): string {
   }
 }
 
+/**
+ * Retrouve la version du loader installée pour une version Minecraft donnée.
+ * L'identifiant officiel est `<loader>-loader-<version>-<mc>` ; on connaît
+ * déjà le loader et la version Minecraft, donc aucune ambiguïté.
+ */
+function installedLoaderVersion(
+  installed: { id: string }[],
+  loader: LoaderKind,
+  mcVersion: string,
+): string | null {
+  if (loader === "vanilla") return null;
+  const prefix = `${loader}-loader-`;
+  const suffix = `-${mcVersion}`;
+  for (const item of installed) {
+    if (
+      item.id.startsWith(prefix) &&
+      item.id.endsWith(suffix) &&
+      item.id.length > prefix.length + suffix.length
+    ) {
+      return item.id.slice(prefix.length, item.id.length - suffix.length);
+    }
+  }
+  return null;
+}
+
 export function VersionsPage() {
   const installedVersions = useAppStore((state) => state.installedVersions);
   const activeProfile = useAppStore((state) => state.activeProfile);
@@ -65,7 +104,10 @@ export function VersionsPage() {
   const [visibleCount, setVisibleCount] = useState(60);
   const [reloadKey, setReloadKey] = useState(0);
   const [busyVersion, setBusyVersion] = useState<string | null>(null);
+  const [loaderBusy, setLoaderBusy] = useState(false);
   const [pendingJobs, setPendingJobs] = useState<Record<string, string>>({});
+
+  const selectedLoader: LoaderKind = activeProfile?.loader ?? "vanilla";
 
   useEffect(() => {
     setPendingJobs((previous) => {
@@ -119,18 +161,86 @@ export function VersionsPage() {
   const hasActiveJob = Object.keys(jobs).length > 0;
   const hasActiveInstall = activeInstall !== undefined;
   const canInstall = activeProfile !== null;
+  const expectedVersionId = activeProfile
+    ? profileVersionId(activeProfile)
+    : null;
+  const currentInstalled = expectedVersionId
+    ? installedVersions.some((version) => version.id === expectedVersionId)
+    : false;
+
+  function loaderVersionFor(versionId: string): string | null {
+    return installedLoaderVersion(installedVersions, selectedLoader, versionId);
+  }
+
+  function isInstalled(versionId: string): boolean {
+    if (selectedLoader === "vanilla") return installedIds.has(versionId);
+    return loaderVersionFor(versionId) !== null;
+  }
+
+  function isCurrent(versionId: string): boolean {
+    if (!activeProfile) return false;
+    if (
+      activeProfile.mcVersion.trim() !== versionId ||
+      activeProfile.loader !== selectedLoader
+    ) {
+      return false;
+    }
+    if (selectedLoader === "vanilla") return true;
+    const loaderVersion = loaderVersionFor(versionId);
+    return (
+      loaderVersion !== null && activeProfile.loaderVersion === loaderVersion
+    );
+  }
 
   function isVersionJobActive(versionId: string): boolean {
     const jobId = pendingJobs[versionId];
     return jobId !== undefined && jobs[jobId] !== undefined;
   }
 
+  async function chooseLoader(loader: LoaderKind) {
+    if (!activeProfile || loader === activeProfile.loader || loaderBusy) return;
+    if (hasActiveJob) {
+      push({
+        tone: "info",
+        title: "Changement impossible pour le moment",
+        message:
+          "Attends la fin de l'installation ou de la partie en cours avant de changer le type de version.",
+      });
+      return;
+    }
+    setLoaderBusy(true);
+    try {
+      await updateProfile(activeProfile.id, {
+        name: activeProfile.name,
+        playerName: activeProfile.playerName,
+        description: activeProfile.description,
+        mcVersion: activeProfile.mcVersion,
+        loader,
+        loaderVersion: null,
+        ramMb: activeProfile.ramMb,
+      });
+      push({
+        tone: "info",
+        title: "Type de version changé",
+        message: `${loaderLabels[loader]} sélectionné. Choisis une version à installer ou à sélectionner.`,
+      });
+    } catch (err) {
+      push({
+        tone: "error",
+        title: "Impossible de changer de type de version",
+        message: errorMessage(err),
+      });
+    } finally {
+      setLoaderBusy(false);
+    }
+  }
+
   async function install(version: VersionSummary) {
     if (!activeProfile) {
       push({
         tone: "error",
-        title: "Aucun profil actif",
-        message: "Crée un profil avant d'installer une version.",
+        title: "Aucune version sélectionnée",
+        message: "Choisis une version à installer.",
       });
       return;
     }
@@ -138,23 +248,24 @@ export function VersionsPage() {
       push({
         tone: "info",
         title: "Installation déjà en cours",
-        message: "Attends la fin de l'installation en cours avant d'en lancer une autre.",
+        message:
+          "Attends la fin de l'installation en cours avant d'en lancer une autre.",
       });
       return;
     }
     setBusyVersion(version.id);
     try {
       // `installerVersion` demande au backend d'installer le loader pour la
-      // version cliquée (et non pour l'ancienne version du profil).
+      // version cliquée (et non pour l'ancienne version sélectionnée).
       const jobId = await startInstall(activeProfile.id, version.id, true);
       setPendingJobs((previous) => ({ ...previous, [version.id]: jobId }));
       push({
         tone: "info",
         title: "Installation lancée",
         message:
-          activeProfile.loader === "vanilla"
-            ? `${version.id} est en cours de téléchargement.`
-            : `Installation de ${version.id}, puis de ${loaderLabels[activeProfile.loader]}.`,
+          selectedLoader === "vanilla"
+            ? `${version.id} est en cours de téléchargement. Elle sera sélectionnée automatiquement.`
+            : `Installation de ${version.id}, puis de ${loaderLabels[selectedLoader]}. Elle sera sélectionnée automatiquement.`,
       });
       navigate("/downloads");
     } catch {
@@ -164,12 +275,12 @@ export function VersionsPage() {
     }
   }
 
-  async function useVersion(version: VersionSummary) {
+  async function selectVersion(version: VersionSummary) {
     if (!activeProfile) {
       push({
         tone: "error",
-        title: "Aucun profil actif",
-        message: "Crée un profil avant de choisir une version.",
+        title: "Aucune version sélectionnée",
+        message: "Choisis une version à sélectionner.",
       });
       return;
     }
@@ -178,28 +289,34 @@ export function VersionsPage() {
         tone: "info",
         title: "Changement impossible pour le moment",
         message:
-          "Attends la fin de l'installation ou de la partie en cours avant de changer la version du profil.",
+          "Attends la fin de l'installation ou de la partie en cours avant de changer de version.",
       });
       return;
     }
-    const versionChanged =
-      version.id.trim() !== activeProfile.mcVersion.trim();
+    const loaderVersion =
+      selectedLoader === "vanilla" ? null : loaderVersionFor(version.id);
+    if (selectedLoader !== "vanilla" && !loaderVersion) {
+      push({
+        tone: "error",
+        title: "Version indisponible",
+        message: `Installe ${version.id} avec ${loaderLabels[selectedLoader]} avant de la sélectionner.`,
+      });
+      return;
+    }
     try {
       await updateProfile(activeProfile.id, {
         name: activeProfile.name,
         playerName: activeProfile.playerName,
         description: activeProfile.description,
         mcVersion: version.id,
-        loader: activeProfile.loader,
-        // Changer de version Minecraft rend l'ancienne version de loader
-        // inutilisable : on l'efface pour éviter un profil incohérent.
-        loaderVersion: versionChanged ? null : activeProfile.loaderVersion,
+        loader: selectedLoader,
+        loaderVersion,
         ramMb: activeProfile.ramMb,
       });
       push({
         tone: "success",
         title: "Version sélectionnée",
-        message: `${activeProfile.name} utilisera ${version.id}.`,
+        message: `${version.id} · ${loaderLabels[selectedLoader]} sera lancée quand tu cliques sur JOUER.`,
       });
       navigate("/");
     } catch (err) {
@@ -226,8 +343,9 @@ export function VersionsPage() {
             </h1>
           </div>
           <p className="mt-2 max-w-2xl text-sm leading-relaxed text-muted">
-            Manifeste officiel Mojang. Le client, les bibliothèques, les assets
-            et Java sont téléchargés puis vérifiés par SHA-1.
+            Choisis la version à lancer : installe-la ou sélectionne-la, puis
+            clique sur JOUER. Le client, les bibliothèques, les assets et Java
+            sont téléchargés depuis Mojang et vérifiés par SHA-1.
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
@@ -259,8 +377,8 @@ export function VersionsPage() {
       {!activeProfile && (
         <Card className="border-warning/25 bg-warning/5 p-4">
           <p className="text-[12.5px] leading-relaxed text-warning">
-            Aucun profil actif. Crée un profil dans l'onglet Profils pour
-            installer une version.
+            Aucune version sélectionnée. Choisis une version ci-dessous pour
+            pouvoir l'installer et la lancer.
           </p>
         </Card>
       )}
@@ -305,94 +423,75 @@ export function VersionsPage() {
       )}
 
       <Card className="p-5">
-        <div className="flex flex-wrap items-center justify-between gap-3">
+        <div className="grid gap-5 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.1fr)] lg:items-center">
           <div>
-            <h2 className="font-display text-base font-semibold">
-              Versions installées
-            </h2>
-            <p className="mt-1 text-xs text-muted">
-              Les fichiers déjà valides sont conservés et vérifiés.
+            <p className="text-[10px] font-semibold uppercase tracking-[0.18em] text-subtle">
+              Version sélectionnée
             </p>
-          </div>
-          <Badge variant="outline">{installedVersions.length}</Badge>
-        </div>
-
-        {installedVersions.length === 0 ? (
-          <div className="mt-4 rounded-xl border border-dashed border-line px-4 py-6 text-center">
-            <Download className="mx-auto h-5 w-5 text-subtle" />
-            <p className="mt-2 text-sm font-medium">Aucune version installée</p>
-            <p className="mt-1 text-xs text-subtle">
-              Choisis une release ci-dessous pour commencer.
-            </p>
-          </div>
-        ) : (
-          <div className="mt-4 grid gap-2 sm:grid-cols-2 xl:grid-cols-3">
-            {installedVersions.map((version) => {
-              const isLoaderVersion = version.id.includes("-loader-");
-              return (
-              <div
-                key={version.id}
-                className="card-hover rounded-xl border border-line bg-bg/35 p-3.5"
-              >
-                <div className="flex items-center justify-between gap-2">
-                  <p className="font-display text-sm font-semibold">
-                    {version.id}
-                  </p>
-                  <Badge variant="success">
-                    <CheckCircle2 className="h-3 w-3" />
-                    Installée
-                  </Badge>
-                </div>
-                <p className="mt-1 text-[11px] text-subtle">
-                  Java {version.javaMajor ?? "?"} ·{" "}
-                  {formatDate(version.installedAt)}
-                </p>
-                {!isLoaderVersion && (
-                  <div className="mt-3 flex gap-1.5">
-                    <Button
-                      size="sm"
-                      variant="secondary"
-                      disabled={hasActiveJob}
-                      onClick={() =>
-                        void useVersion({
-                          id: version.id,
-                          type: version.versionType,
-                          url: "",
-                          time: version.installedAt,
-                          releaseTime: version.installedAt,
-                        })
-                      }
-                    >
-                      Utiliser
-                    </Button>
-                    <Button
-                      size="sm"
-                      variant="ghost"
-                      disabled={
-                        !canInstall ||
-                        hasActiveInstall ||
-                        busyVersion !== null ||
-                        isVersionJobActive(version.id)
-                      }
-                      onClick={() =>
-                        void install({
-                          id: version.id,
-                          type: version.versionType,
-                          url: "",
-                          time: version.installedAt,
-                          releaseTime: version.installedAt,
-                        })
-                      }
-                    >
-                      Réinstaller
-                    </Button>
-                  </div>
+            <div className="mt-2 flex flex-wrap items-center gap-2">
+              <p className="font-display text-2xl font-semibold tracking-tight">
+                {activeProfile?.mcVersion ?? "—"}
+              </p>
+              <Badge>
+                {activeProfile ? loaderLabels[activeProfile.loader] : "—"}
+              </Badge>
+              {activeProfile &&
+                activeProfile.loader !== "vanilla" &&
+                activeProfile.loaderVersion && (
+                  <Badge variant="outline">{activeProfile.loaderVersion}</Badge>
                 )}
-              </div>
-              );
-            })}
+              <Badge variant={currentInstalled ? "success" : "warning"}>
+                {currentInstalled ? "Installée" : "Non installée"}
+              </Badge>
+            </div>
+            <p className="mt-2 max-w-lg text-xs leading-relaxed text-muted">
+              {activeProfile
+                ? currentInstalled
+                  ? "Cette version est prête : le bouton JOUER de l'accueil la lance."
+                  : "Cette version n'est pas encore installée. Choisis-la dans la liste ci-dessous puis clique sur Installer."
+                : "Aucune version sélectionnée. Choisis une version ci-dessous."}
+            </p>
           </div>
-        )}
+
+          <div>
+            <p className="text-[10px] font-semibold uppercase tracking-[0.18em] text-subtle">
+              Type de version
+            </p>
+            <div
+              role="group"
+              aria-label="Type de version"
+              className="mt-2 flex flex-wrap items-center gap-1.5"
+            >
+              {LOADER_OPTIONS.map((loader) => {
+                const active = selectedLoader === loader;
+                return (
+                  <button
+                    key={loader}
+                    type="button"
+                    aria-pressed={active}
+                    disabled={!activeProfile || loaderBusy || hasActiveJob}
+                    onClick={() => void chooseLoader(loader)}
+                    className={cn(
+                      "rounded-lg border px-3 py-1.5 text-[12px] font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/60 disabled:cursor-not-allowed disabled:opacity-50",
+                      active
+                        ? "border-accent/40 bg-accent-soft text-accent"
+                        : "border-line bg-bg/35 text-muted hover:border-line-strong hover:text-text",
+                    )}
+                  >
+                    {loaderLabels[loader]}
+                  </button>
+                );
+              })}
+              {loaderBusy && (
+                <Loader2 className="h-4 w-4 animate-spin text-accent" />
+              )}
+            </div>
+            <p className="mt-2 text-[11px] leading-relaxed text-subtle">
+              Choisis Vanilla ou un loader, puis installe ou sélectionne une
+              version. Les mods demandent Fabric, Quilt, Forge ou NeoForge.
+            </p>
+          </div>
+        </div>
       </Card>
 
       <Card className="overflow-hidden">
@@ -451,7 +550,8 @@ export function VersionsPage() {
         ) : (
           <div className="divide-y divide-line">
             {visible.map((version) => {
-              const installed = installedIds.has(version.id);
+              const installed = isInstalled(version.id);
+              const current = isCurrent(version.id);
               const busy =
                 busyVersion === version.id || isVersionJobActive(version.id);
               return (
@@ -478,6 +578,12 @@ export function VersionsPage() {
                   >
                     {typeLabels[version.type] ?? version.type}
                   </Badge>
+                  {current && (
+                    <Badge variant="accent">
+                      <CheckCircle2 className="h-3 w-3" />
+                      Sélectionnée
+                    </Badge>
+                  )}
                   {installed ? (
                     <Badge variant="success">
                       <CheckCircle2 className="h-3 w-3" />
@@ -487,14 +593,16 @@ export function VersionsPage() {
                     <Badge variant="outline">Non installée</Badge>
                   )}
                   <div className="ml-auto flex items-center gap-1.5">
-                    {installed && (
+                    {installed && !current && (
                       <Button
                         size="sm"
                         variant="secondary"
-                        disabled={hasActiveJob}
-                        onClick={() => void useVersion(version)}
+                        disabled={
+                          hasActiveJob || busyVersion !== null || loaderBusy
+                        }
+                        onClick={() => void selectVersion(version)}
                       >
-                        Utiliser
+                        Sélectionner
                       </Button>
                     )}
                     <Button
@@ -504,7 +612,8 @@ export function VersionsPage() {
                         busy ||
                         !canInstall ||
                         hasActiveInstall ||
-                        busyVersion !== null
+                        busyVersion !== null ||
+                        loaderBusy
                       }
                       onClick={() => void install(version)}
                     >
@@ -513,7 +622,7 @@ export function VersionsPage() {
                       ) : (
                         <Download className="h-3.5 w-3.5" />
                       )}
-                      {installed ? "Réinstaller" : "Installer"}
+                      {busy ? "Installation…" : installed ? "Réinstaller" : "Installer"}
                     </Button>
                   </div>
                 </div>

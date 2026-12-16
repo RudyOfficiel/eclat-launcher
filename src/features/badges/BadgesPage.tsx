@@ -278,7 +278,8 @@ export function BadgesPage() {
       ) : !profile ? (
         <Card className="p-8 text-center">
           <p className="text-sm text-muted">
-            Crée un profil dans l'onglet Profils pour débloquer des badges.
+            Aucune version sélectionnée. Choisis une version dans l'onglet
+            Versions pour débloquer des badges.
           </p>
         </Card>
       ) : loading && !summary ? (

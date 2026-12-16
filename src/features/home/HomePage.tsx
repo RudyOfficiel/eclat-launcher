@@ -189,14 +189,14 @@ export function HomePage() {
   const currentStage = activeJob
     ? stageIndex(activeJob.stage, activeJob.kind)
     : -1;
-  const initial = (Array.from((profile?.name ?? "É").trim())[0] ?? "É").toUpperCase();
+  const initial = (Array.from(playerName.trim())[0] ?? "J").toUpperCase();
 
   async function handlePlay() {
     if (!profile) {
       push({
         tone: "error",
-        title: "Aucun profil",
-        message: "Crée un profil dans l'onglet Profils.",
+        title: "Aucune version sélectionnée",
+        message: "Ouvre l'onglet Versions pour choisir une version à lancer.",
       });
       return;
     }
@@ -312,17 +312,16 @@ export function HomePage() {
               </div>
               <div>
                 <p className="text-[10px] font-medium uppercase tracking-[0.18em] text-subtle">
-                  Profil actif
+                  Joueur
                 </p>
                 <p className="mt-1 font-display text-lg font-semibold">
-                  {profile?.name ?? "Aucun profil"}
+                  {playerName}
                 </p>
                 <div className="mt-2 flex flex-wrap items-center gap-1.5">
                   <Badge>{profile?.mcVersion ?? "—"}</Badge>
                   <Badge>
                     {profile ? loaderLabels[profile.loader] : "—"}
                   </Badge>
-                  <Badge variant="outline">Pseudo : {playerName}</Badge>
                   <Badge variant={installed ? "success" : "warning"}>
                     {installed ? "Version installée" : "Non installé"}
                   </Badge>
@@ -535,7 +534,7 @@ export function HomePage() {
         <FoundationCard
           icon={WifiOff}
           title="Compte local"
-          text="Chaque profil a son propre pseudo hors ligne, modifiable à tout moment. La connexion Microsoft n'est pas encore disponible ; aucun jeton n'est stocké."
+          text="Ton pseudo hors ligne est modifiable à tout moment. La connexion Microsoft n'est pas encore disponible ; aucun jeton n'est stocké."
         />
       </div>
 

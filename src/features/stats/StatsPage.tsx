@@ -96,6 +96,8 @@ function StatsSkeleton() {
 
 export function StatsPage() {
   const profile = useAppStore((state) => state.activeProfile);
+  const settings = useAppStore((state) => state.settings);
+  const playerName = profile?.playerName ?? settings.localUsername;
   const finishedCount = useJobsStore((state) => state.finished.length);
   const navigate = useNavigate();
   const [stats, setStats] = useState<PlayerStats | null>(null);
@@ -151,10 +153,8 @@ export function StatsPage() {
           </h1>
           <p className="mt-1 text-sm text-muted">
             Les parties de{" "}
-            <span className="font-medium text-text">
-              {profile?.name ?? "ton profil"}
-            </span>
-            , enregistrées uniquement sur ce PC.
+            <span className="font-medium text-text">{playerName}</span>,
+            enregistrées uniquement sur ce PC.
           </p>
         </div>
         <Button
@@ -171,7 +171,8 @@ export function StatsPage() {
       {!profile ? (
         <Card className="p-8 text-center">
           <p className="text-sm text-muted">
-            Crée un profil dans l'onglet Profils pour suivre tes statistiques.
+            Aucune version sélectionnée. Choisis une version dans l'onglet
+            Versions pour suivre tes statistiques.
           </p>
         </Card>
       ) : loading && !stats ? (

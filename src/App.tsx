@@ -13,6 +13,7 @@ import { AppShell } from "./components/layout/AppShell";
 import { Button } from "./components/ui/Button";
 import { Card } from "./components/ui/Card";
 import { TooltipProvider } from "./components/ui/Tooltip";
+import { OnboardingScreen } from "./features/onboarding/OnboardingScreen";
 import { useTheme } from "./hooks/useTheme";
 import { setSoundsEnabled, sounds } from "./lib/sound";
 import { useAppStore } from "./stores/app";
@@ -23,20 +24,11 @@ import { useUpdatesStore } from "./stores/updates";
 const HomePage = lazy(() =>
   import("./features/home/HomePage").then((module) => ({ default: module.HomePage })),
 );
-const ProfilesPage = lazy(() =>
-  import("./features/profiles/ProfilesPage").then((module) => ({ default: module.ProfilesPage })),
-);
 const VersionsPage = lazy(() =>
   import("./features/versions/VersionsPage").then((module) => ({ default: module.VersionsPage })),
 );
 const ModsPage = lazy(() =>
   import("./features/mods/ModsPage").then((module) => ({ default: module.ModsPage })),
-);
-const OptimizePage = lazy(() =>
-  import("./features/optimize/OptimizePage").then((module) => ({ default: module.OptimizePage })),
-);
-const HardwarePage = lazy(() =>
-  import("./features/hardware/HardwarePage").then((module) => ({ default: module.HardwarePage })),
 );
 const DownloadsPage = lazy(() =>
   import("./features/downloads/DownloadsPage").then((module) => ({ default: module.DownloadsPage })),
@@ -159,10 +151,10 @@ export default function App() {
   }, [bootstrap]);
 
   useEffect(() => {
-    if (!ready || bootError) return;
+    if (!ready || bootError || !settings.onboardingCompleted) return;
     void useUpdatesStore.getState().ensureListeners();
     void useUpdatesStore.getState().autoCheck();
-  }, [ready, bootError, checkUpdates]);
+  }, [ready, bootError, checkUpdates, settings.onboardingCompleted]);
 
   if (!ready || retrying) return <Splash />;
   if (bootError) {
@@ -183,6 +175,10 @@ export default function App() {
     );
   }
 
+  if (!settings.onboardingCompleted) {
+    return <OnboardingScreen />;
+  }
+
   return (
     <TooltipProvider>
       <MotionConfig reducedMotion={settings.animations ? "user" : "always"}>
@@ -192,13 +188,10 @@ export default function App() {
             <Suspense fallback={<PageLoader />}>
               <Routes>
                 <Route path="/" element={<HomePage />} />
-                <Route path="/profiles" element={<ProfilesPage />} />
                 <Route path="/versions" element={<VersionsPage />} />
                 <Route path="/mods" element={<ModsPage />} />
                 <Route path="/stats" element={<StatsPage />} />
                 <Route path="/badges" element={<BadgesPage />} />
-                <Route path="/optimize" element={<OptimizePage />} />
-                <Route path="/hardware" element={<HardwarePage />} />
                 <Route path="/downloads" element={<DownloadsPage />} />
                 <Route path="/logs" element={<LogsPage />} />
                 <Route path="/backups" element={<BackupsPage />} />

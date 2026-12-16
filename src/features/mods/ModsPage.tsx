@@ -201,7 +201,7 @@ export function ModsPage() {
     [installed],
   );
 
-  // Changement de profil : on vide immédiatement l'ancienne liste et on ignore
+  // Changement de version : on vide immédiatement l'ancienne liste et on ignore
   // toute réponse d'une requête précédente grâce à un numéro de séquence.
   useEffect(() => {
     installedSeq.current += 1;
@@ -235,7 +235,7 @@ export function ModsPage() {
       : null;
 
   // Sans recherche, l'onglet met en avant les mods les plus téléchargés de
-  // Modrinth compatibles avec le profil actif.
+  // Modrinth compatibles avec la version sélectionnée.
   useEffect(() => {
     requestSeq.current += 1;
     const seq = requestSeq.current;
@@ -342,7 +342,7 @@ export function ModsPage() {
         message:
           extra > 0
             ? `${extra} dépendance${extra > 1 ? "s" : ""} requise${extra > 1 ? "s" : ""} installée${extra > 1 ? "s" : ""}.`
-            : "Le fichier est vérifié et placé dans le dossier mods du profil.",
+            : "Le fichier est vérifié et placé dans le dossier mods de la version.",
       });
       if (report.unresolved.length > 0) {
         push({
@@ -417,9 +417,9 @@ export function ModsPage() {
           </div>
           <p className="mt-2 max-w-2xl text-sm leading-relaxed text-muted">
             Mods réels sur Modrinth. Sans recherche, les plus téléchargés pour
-            ton profil s'affichent. Chaque fichier est vérifié par SHA-1, les
-            dépendances requises sont installées et le dossier mods du profil
-            reste suivi par Éclat.
+            ta version s'affichent. Chaque fichier est vérifié par SHA-1, les
+            dépendances requises sont installées et le dossier mods de ta
+            version reste suivi par Éclat.
           </p>
         </div>
       </header>
@@ -427,8 +427,8 @@ export function ModsPage() {
       {!activeProfile && (
         <Card className="border-warning/25 bg-warning/5 p-4">
           <p className="text-[12.5px] leading-relaxed text-warning">
-            Aucun profil actif. Crée un profil dans l'onglet Profils pour
-            installer des mods.
+            Aucune version sélectionnée. Choisis une version dans l'onglet
+            Versions pour installer des mods.
           </p>
         </Card>
       )}
@@ -436,10 +436,10 @@ export function ModsPage() {
       {activeProfile && !supported && (
         <Card className="border-warning/25 bg-warning/5 p-4">
           <p className="text-[12.5px] leading-relaxed text-warning">
-            Le profil « {activeProfile.name} » utilise{" "}
-            {loaderLabels[activeProfile.loader]}. Les mods demandent un profil
-            avec un loader : Fabric, Quilt, Forge ou NeoForge. Crée ou active un
-            autre profil pour installer des mods.
+            La version sélectionnée utilise{" "}
+            {loaderLabels[activeProfile.loader]}. Les mods demandent un loader :
+            Fabric, Quilt, Forge ou NeoForge. Choisis un type de version avec un
+            loader dans l'onglet Versions pour installer des mods.
           </p>
         </Card>
       )}
@@ -457,21 +457,20 @@ export function ModsPage() {
         <Card className="flex flex-wrap items-center gap-x-6 gap-y-2 p-4">
           <div>
             <p className="text-[10px] font-semibold uppercase tracking-[0.18em] text-subtle">
-              Profil actif
+              Version sélectionnée
             </p>
             <p className="mt-1 text-[13px] font-medium text-text">
-              {activeProfile.name}
+              {activeProfile.mcVersion}
             </p>
           </div>
           <div className="flex flex-wrap gap-1.5">
-            <Badge>{activeProfile.mcVersion}</Badge>
             <Badge>{loaderLabels[activeProfile.loader]}</Badge>
             <Badge variant={supported ? "success" : "warning"}>
               {supported ? "Mods possibles" : "Mods indisponibles"}
             </Badge>
           </div>
           <p className="ml-auto text-[11.5px] text-subtle">
-            Dossier : instances/{activeProfile.id}/mods
+            Dossier des mods : instances/{activeProfile.id}/mods
           </p>
         </Card>
       )}
@@ -598,8 +597,9 @@ export function ModsPage() {
             <PackageOpen className="h-6 w-6 text-subtle" />
             <p className="mt-3 text-sm font-medium">Aucun résultat affiché</p>
             <p className="mt-1 max-w-sm text-xs leading-relaxed text-subtle">
-              Active un profil avec un loader (Fabric, Quilt, Forge ou NeoForge)
-              pour voir les mods les plus téléchargés.
+              Choisis une version avec un loader (Fabric, Quilt, Forge ou
+              NeoForge) dans l'onglet Versions pour voir les mods les plus
+              téléchargés.
             </p>
           </div>
         )}
@@ -640,11 +640,11 @@ export function ModsPage() {
             </h2>
             <p className="mt-1 text-xs text-muted">
               {!activeProfile
-                ? "Aucun profil actif."
+                ? "Aucune version sélectionnée."
                 : installedLoading
                   ? "Lecture du dossier mods…"
                   : installed.length === 0
-                    ? "Aucun mod suivi par Éclat pour ce profil."
+                    ? "Aucun mod suivi par Éclat pour cette version."
                     : `${installed.length} mod${installed.length > 1 ? "s" : ""} suivi${installed.length > 1 ? "s" : ""}.`}
             </p>
           </div>
@@ -676,21 +676,21 @@ export function ModsPage() {
             <Puzzle className="h-6 w-6 text-subtle" />
             <p className="mt-3 text-sm font-medium">
               {!activeProfile
-                ? "Aucun profil actif"
+                ? "Aucune version sélectionnée"
                 : !supported
-                  ? "Ce profil n'accepte pas de mods"
+                  ? "Cette version n'accepte pas de mods"
                   : installedLoading
                     ? "Chargement des mods installés…"
                     : "Aucun mod installé"}
             </p>
             <p className="mt-1 max-w-sm text-xs leading-relaxed text-subtle">
               {!activeProfile
-                ? "Crée ou active un profil dans l'onglet Profils pour installer des mods."
+                ? "Choisis une version dans l'onglet Versions pour installer des mods."
                 : !supported
-                  ? "Choisis un profil Fabric, Quilt, Forge ou NeoForge pour installer des mods."
+                  ? "Choisis une version Fabric, Quilt, Forge ou NeoForge dans l'onglet Versions pour installer des mods."
                   : installedLoading
                     ? "La liste arrive dès que le dossier mods a été lu."
-                    : "Cherche un mod ci-dessus. Il sera placé dans le dossier mods de l'instance active."}
+                    : "Cherche un mod ci-dessus. Il sera placé dans le dossier mods de la version sélectionnée."}
             </p>
           </div>
         ) : (
@@ -756,8 +756,7 @@ export function ModsPage() {
           </DialogTitle>
           <DialogDescription className="mt-2 text-sm leading-relaxed">
             Le fichier {pendingRemoval?.filename} sera retiré du dossier mods
-            du profil « {activeProfile?.name} ». Cette action ne peut pas être
-            annulée.
+            de la version sélectionnée. Cette action ne peut pas être annulée.
           </DialogDescription>
           <DialogActions>
             <DialogClose asChild>

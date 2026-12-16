@@ -26,6 +26,7 @@ export const DEFAULT_SETTINGS: Settings = {
   animations: true,
   sounds: true,
   badgesEnabled: true,
+  onboardingCompleted: false,
   minecraftDir: null,
   profilesDir: null,
   defaultRamMb: 4096,

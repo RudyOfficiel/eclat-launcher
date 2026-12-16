@@ -17,6 +17,7 @@ export interface Settings {
   animations: boolean;
   sounds: boolean;
   badgesEnabled: boolean;
+  onboardingCompleted: boolean;
   minecraftDir: string | null;
   profilesDir: string | null;
   defaultRamMb: number;

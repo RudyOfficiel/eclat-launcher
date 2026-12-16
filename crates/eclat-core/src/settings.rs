@@ -20,6 +20,7 @@ pub struct Settings {
     pub animations: bool,
     pub sounds: bool,
     pub badges_enabled: bool,
+    pub onboarding_completed: bool,
     pub minecraft_dir: Option<String>,
     pub profiles_dir: Option<String>,
     pub default_ram_mb: u32,
@@ -46,6 +47,7 @@ impl Default for Settings {
             animations: true,
             sounds: true,
             badges_enabled: true,
+            onboarding_completed: false,
             minecraft_dir: None,
             profiles_dir: None,
             default_ram_mb: 4096,
@@ -166,8 +168,25 @@ impl<'a> SettingsStore<'a> {
 
         match raw {
             Some(json) => {
-                let settings: Settings = serde_json::from_str(&json)?;
+                // Les réglages enregistrés par une version antérieure n'ont pas
+                // le champ d'accueil : l'utilisateur a déjà choisi son pseudo,
+                // on ne lui redemande pas au premier démarrage après mise à jour.
+                let mut value: serde_json::Value = serde_json::from_str(&json)?;
+                let mut migrated = false;
+                if let Some(object) = value.as_object_mut() {
+                    if !object.contains_key("onboardingCompleted") {
+                        object.insert(
+                            "onboardingCompleted".to_string(),
+                            serde_json::Value::Bool(true),
+                        );
+                        migrated = true;
+                    }
+                }
+                let settings: Settings = serde_json::from_value(value)?;
                 settings.validate()?;
+                if migrated {
+                    self.save(&settings)?;
+                }
                 Ok(settings)
             }
             None => {
@@ -206,6 +225,7 @@ mod tests {
         assert_eq!(defaults.theme, Theme::Dark);
         assert_eq!(defaults.accent, "#f5a524");
         assert_eq!(defaults.local_username, "Joueur");
+        assert!(!defaults.onboarding_completed);
         assert!(!defaults.telemetry);
 
         let mut changed = defaults.clone();
@@ -228,6 +248,32 @@ mod tests {
         assert_eq!(settings.default_ram_mb, 4096);
         assert!(settings.sounds);
         assert!(settings.badges_enabled);
+        assert!(!settings.onboarding_completed);
+    }
+
+    #[test]
+    fn existing_settings_without_onboarding_are_migrated() {
+        let directory = tempfile::tempdir().expect("temp dir");
+        let db = Database::open(directory.path().join("eclat.db")).expect("open db");
+        db.connect()
+            .expect("connect")
+            .execute(
+                "INSERT INTO settings (id, data) VALUES (1, ?1)",
+                params![r##"{"theme":"light","accent":"#ffffff","localUsername":"Rudy"}"##],
+            )
+            .expect("insert old settings");
+        let store = SettingsStore::new(&db);
+
+        let loaded = store.load().expect("load migrated settings");
+        assert!(loaded.onboarding_completed);
+        assert_eq!(loaded.local_username, "Rudy");
+
+        let raw: String = db
+            .connect()
+            .expect("connect")
+            .query_row("SELECT data FROM settings WHERE id = 1", [], |row| row.get(0))
+            .expect("read saved settings");
+        assert!(raw.contains("onboardingCompleted"));
     }
 
     #[test]

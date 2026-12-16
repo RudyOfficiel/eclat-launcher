@@ -7,9 +7,9 @@ L'application n'utilise ni outil d'analyse, ni cookie, ni publicité.
 
 L'application range ses données dans `%APPDATA%\EclatLauncher` :
 
-- `eclat.db` : profils, réglages, versions installées, sessions de jeu
-  (statistiques locales) et badges débloqués ;
-- `instances\<profil>` : mondes, mods, options et captures ;
+- `eclat.db` : réglages, version sélectionnée, versions installées, sessions
+  de jeu (statistiques locales) et badges débloqués ;
+- `instances\<identifiant>` : mondes, mods, options et captures ;
 - `backups` : sauvegardes de mondes ;
 - `shared` : fichiers Minecraft, bibliothèques et Java téléchargés ;
 - `cache` : fichiers temporaires et installateurs ;
@@ -29,8 +29,8 @@ onglet et coupe leurs animations et leurs sons, sans supprimer les
 statistiques locales.
 
 L'export complet (« Exporter tout ») crée un fichier `.zip` en clair qui contient
-les profils, les réglages et les sauvegardes de mondes. Garde ce fichier en
-sécurité et ne le partage pas.
+les réglages et les sauvegardes de mondes. Garde ce fichier en sécurité et ne le
+partage pas.
 
 ## Requêtes réseau
 

@@ -10,6 +10,9 @@ import type {
   Settings,
 } from "../types";
 
+const DEFAULT_PLAYER_NAME = "Joueur";
+const PLAYER_NAME_PATTERN = /^[A-Za-z0-9_]{3,16}$/;
+
 interface AppStore {
   ready: boolean;
   bootError: string | null;
@@ -26,6 +29,7 @@ interface AppStore {
   setActiveProfile: (id: string) => Promise<void>;
   createProfile: (input: NewProfile) => Promise<Profile>;
   updateProfile: (id: string, input: NewProfile) => Promise<Profile>;
+  syncActiveProfile: (patch: { playerName?: string; ramMb?: number }) => Promise<void>;
   deleteProfile: (id: string) => Promise<DeleteProfileReport>;
   duplicateProfile: (id: string) => Promise<Profile>;
   reloadAfterImport: () => Promise<void>;
@@ -57,20 +61,67 @@ export const useAppStore = create<AppStore>((set, get) => ({
         profiles[0] ??
         null;
       let nextSettings = settings;
+      let nextProfiles = profiles;
+      let settingsChanged = false;
+
+      // Un seul pseudo pour tout le launcher : on réconcilie les réglages et
+      // la version active (les anciennes versions pouvaient les désynchroniser).
+      const settingsName = settings.localUsername.trim();
+      const profileName = active?.playerName?.trim() ?? "";
+      const chosenName =
+        settingsName !== DEFAULT_PLAYER_NAME &&
+        PLAYER_NAME_PATTERN.test(settingsName)
+          ? settingsName
+          : profileName !== DEFAULT_PLAYER_NAME &&
+              PLAYER_NAME_PATTERN.test(profileName)
+            ? profileName
+            : PLAYER_NAME_PATTERN.test(settingsName)
+              ? settingsName
+              : DEFAULT_PLAYER_NAME;
+      if (nextSettings.localUsername !== chosenName) {
+        nextSettings = { ...nextSettings, localUsername: chosenName };
+        settingsChanged = true;
+      }
       if (active && settings.activeProfileId !== active.id) {
-        nextSettings = { ...settings, activeProfileId: active.id };
+        nextSettings = { ...nextSettings, activeProfileId: active.id };
+        settingsChanged = true;
+      }
+      if (active && active.playerName !== chosenName) {
         try {
-          nextSettings = await ipc.saveSettings(nextSettings);
+          const updated = await ipc.updateProfile(active.id, {
+            name: active.name,
+            playerName: chosenName,
+            description: active.description,
+            mcVersion: active.mcVersion,
+            loader: active.loader,
+            ramMb: active.ramMb,
+          });
+          nextProfiles = profiles.map((profile) =>
+            profile.id === updated.id ? updated : profile,
+          );
         } catch (error) {
-          // Le profil choisi reste utilisable même si l'écriture a échoué.
           set({ saveError: errorMessage(error) });
         }
       }
+      if (settingsChanged) {
+        try {
+          nextSettings = await ipc.saveSettings(nextSettings);
+        } catch (error) {
+          // Le pseudo choisi reste utilisable même si l'écriture a échoué.
+          set({ saveError: errorMessage(error) });
+        }
+      }
+      const nextActive =
+        nextProfiles.find(
+          (profile) => profile.id === nextSettings.activeProfileId,
+        ) ??
+        nextProfiles[0] ??
+        null;
       set({
         ready: true,
         settings: nextSettings,
-        profiles,
-        activeProfile: active,
+        profiles: nextProfiles,
+        activeProfile: nextActive,
         installedVersions,
         bootError: null,
       });
@@ -186,6 +237,30 @@ export const useAppStore = create<AppStore>((set, get) => ({
     const profile = await ipc.updateProfile(id, input);
     await get().refreshProfiles();
     return profile;
+  },
+
+  syncActiveProfile: async (patch) => {
+    const profile = get().activeProfile;
+    if (!profile) return;
+    const nextPlayerName =
+      patch.playerName !== undefined
+        ? patch.playerName.trim()
+        : profile.playerName;
+    const nextRamMb = patch.ramMb ?? profile.ramMb;
+    if (nextPlayerName === profile.playerName && nextRamMb === profile.ramMb) {
+      return;
+    }
+    await ipc.updateProfile(profile.id, {
+      name: profile.name,
+      playerName: nextPlayerName,
+      description: profile.description,
+      mcVersion: profile.mcVersion,
+      loader: profile.loader,
+      // Omis volontairement : le backend conserve la version du loader
+      // existante tant que le loader et la version Minecraft ne changent pas.
+      ramMb: nextRamMb,
+    });
+    await get().refreshProfiles();
   },
 
   deleteProfile: async (id) => {

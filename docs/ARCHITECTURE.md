@@ -2,11 +2,13 @@
 
 ## 1. Objectif
 
-Éclat Launcher (version 0.5.0, licence MIT) installe et lance Minecraft Java
-Edition sur Windows, avec des profils isolés : fondations, interface, moteur
-Vanilla, loaders Fabric, Quilt, Forge et NeoForge, mods Modrinth, optimisation,
-matériel, sauvegardes, transfert complet des données et mise à jour intégrée du
-launcher. La connexion Microsoft n'est pas encore disponible.
+Éclat Launcher (version 0.6.0, licence MIT) installe et lance Minecraft Java
+Edition sur Windows, avec une instance de jeu unique et un choix simple de la
+version : fondations, interface, moteur Vanilla, loaders Fabric, Quilt, Forge et
+NeoForge, mods Modrinth, sauvegardes, transfert complet des données et mise à
+jour intégrée du launcher. Le profil technique interne reste utilisé par le
+moteur (mods, sauvegardes, statistiques) mais n'est plus exposé comme système de
+profils dans l'interface. La connexion Microsoft n'est pas encore disponible.
 
 La règle principale : **l'interface ne contient aucune logique de jeu**. React
 affiche et demande. Rust valide, télécharge, vérifie et lance.
@@ -467,7 +469,7 @@ L'annulation arrête le téléchargement ou tue le processus Java. Sous Windows,
 
 | Vérification | Résultat |
 |---|---|
-| `cargo test --workspace` | 119 tests réussis et 2 tests réseau ignorés sous Linux lors de la vérification de la 0.5.0, dont les 6 tests `core-stats` (sessions, totaux, séries, favoris, déblocage unique des badges, cascade de suppression) et les tests ciblés de la 0.4.3 (sécurité des chemins, archives, restauration, arguments JVM, charge utile, import, manifeste de mods) ; sous Windows, la CI exécute les tests unitaires et les tests multiplateformes |
+| `cargo test --workspace` | 120 tests réussis et 2 tests réseau ignorés sous Linux lors de la vérification de la 0.6.0, dont le test de migration des réglages sans `onboardingCompleted`, les 6 tests `core-stats` (sessions, totaux, séries, favoris, déblocage unique des badges, cascade de suppression) et les tests ciblés de la 0.4.3 (sécurité des chemins, archives, restauration, arguments JVM, charge utile, import, manifeste de mods) ; sous Windows, la CI exécute les tests unitaires et les tests multiplateformes |
 | Messages de mise à jour | Tests unitaires réussis : réseau, version absente, signature invalide, droits Windows, échec d'installation |
 | Export et import complets | Tests unitaires réussis : profils, réglages, sauvegardes, doublons renommés, archive étrangère refusée |
 | Mods les plus téléchargés sans requête | Test unitaire réussi ; aperçu navigateur vérifié : 4 751 mods Fabric 26.4, Fabric API en tête, icônes réelles |
@@ -475,8 +477,8 @@ L'annulation arrête le téléchargement ou tue le processus Java. Sous Windows,
 | Installation complète simulée | 1 test |
 | Test réseau Forge et NeoForge (`-- --ignored`) | Réussi le 15 décembre 2026 avec Java 25 : Forge 67.0.5 et NeoForge 26.4.0.34-beta installés pour 26.4, version fusionnée et plan de lancement vérifiés |
 | Test réseau Modrinth (`-- --ignored`) | Réussi |
-| `npm run build` | Réussi pour la 0.5.0 le 16 décembre 2026 (TypeScript strict + build Vite, pages découpées en chunks séparés) |
-| Aperçu navigateur | Accueil, thème clair et sombre, profils, suppression, création d'un profil avec pseudo (refus d'un pseudo invalide), changement de pseudo depuis la barre latérale avec persistance après rechargement, mods les plus téléchargés sans recherche avec icônes, bandeau et fenêtre de mise à jour avec téléchargement animé simulé, Paramètres avec Mises à jour et Sauvegarde complète, versions. Vérifié pour la 0.5.0 le 16 décembre 2026 : onglet Statistiques (état vide, 8 cartes, graphique des 14 jours), onglet Badges (20 cartes, filtres, thème sombre et clair), désactivation des badges dans Paramètres (onglet masqué, écran « badges désactivés »), groupe Progression dans la barre latérale |
+| `npm run build` | Réussi pour la 0.6.0 le 16 décembre 2026 (TypeScript strict + build Vite, pages découpées en chunks séparés) |
+| Aperçu navigateur | Vérifié pour la 0.6.0 le 16 décembre 2026 : écran de premier démarrage (pseudo vide refusé, pseudo invalide refusé, pseudo valide enregistré dans les réglages et la version active), barre latérale sans Profils, Optimisation, Matériel ni catégorie Optimiser, pseudo seul en haut à gauche, changement de pseudo synchronisé, barre d'onglet actif centrée verticalement, page Versions avec choix du type de version, installation et sélection d'une version installée, accueil affichant le pseudo et la version sélectionnée, Paramètres sans mention de profil |
 | Compilation Tauri native sous Linux | Non exécutée : WebKit/GTK absent. La compilation Windows est faite par GitHub Actions |
 | Compilation Windows et installeur NSIS | Version 0.4.2 réussie le 16 décembre 2026 (exécution 49781347742, exécution `main` 49781345797 réussie aussi) : `Eclat Launcher_0.4.2_x64-setup.exe`, 6 592 506 octets, SHA-256 `778f99ee84a23c02bc6feaf99ec4acc80c32a21dc03b9a2d206eda0eefda2430` ; installeur français (`languages: ["French"]`, `src-tauri/nsis/French.nsh`) ; Release GitHub `v0.4.2` publiée avec l'installeur, `.sig` et `latest.json`. Releases `v0.4.1` et `v0.4.0` conservées. Le contrôle de version de la 0.4.3 a échoué sous PowerShell 7 (`ConvertFrom-Json` refuse la clé vide `packages[""]`) ; corrigé dans la 0.5.0, dont la compilation est lancée par la CI |
 | Lancement réel de Minecraft | Non observé |

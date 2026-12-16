@@ -262,11 +262,11 @@ textarea {
 @keyframes eclat-bar {
   0% {
     opacity: 0;
-    transform: translateY(-50%) scaleY(0.25);
+    transform: scaleY(0.25);
   }
   100% {
     opacity: 1;
-    transform: translateY(-50%) scaleY(1);
+    transform: scaleY(1);
   }
 }
 

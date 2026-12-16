@@ -351,7 +351,7 @@ export function UpdateDialog() {
             <div className="mt-4 flex flex-wrap items-center justify-between gap-3">
               <p className="flex items-center gap-1.5 text-[10.5px] text-subtle">
                 <ShieldCheck className="h-3.5 w-3.5 text-success" />
-                Profils, réglages et sauvegardes conservés.
+                Réglages et sauvegardes conservés.
               </p>
               <div className="flex items-center gap-2">
                 {!busy && installPhase !== "ready" && (

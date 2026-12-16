@@ -35,7 +35,7 @@ export class ErrorBoundary extends Component<
             </h1>
             <p className="mt-2 text-sm leading-relaxed text-muted">
               Une erreur inattendue a interrompu l'affichage. Recharge
-              l'interface pour continuer. Tes profils et tes fichiers ne sont
+              l'interface pour continuer. Tes réglages et tes fichiers ne sont
               pas modifiés.
             </p>
             <details className="mt-4 rounded-lg border border-line bg-bg/50 p-3">

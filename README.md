@@ -22,7 +22,7 @@ Interface React en français, moteur Rust, application Tauri 2.
 La dernière version publiée se trouve dans les
 [Releases GitHub](https://github.com/RudyOfficiel/eclat-launcher/releases/latest).
 Télécharge l'installeur publié (par exemple
-`Eclat.Launcher_0.5.0_x64-setup.exe` : GitHub remplace les espaces du nom par
+`Eclat.Launcher_0.6.0_x64-setup.exe` : GitHub remplace les espaces du nom par
 des points) et lance-le.
 
 - L'installeur s'installe pour l'utilisateur courant, sans droits
@@ -40,9 +40,11 @@ des points) et lance-le.
 
 ## Présentation
 
-Éclat Launcher crée des profils isolés et installe puis lance Minecraft Java
-Edition en **mode local** : Vanilla, Fabric, Quilt, Forge et NeoForge. Chaque
-profil a son dossier, ses mods, ses options et son pseudo en jeu.
+Éclat Launcher installe puis lance Minecraft Java Edition en **mode local** :
+Vanilla, Fabric, Quilt, Forge et NeoForge. Au premier démarrage, le joueur
+choisit son pseudo. Ensuite, il choisit sa version dans l'onglet Versions :
+il l'installe ou la sélectionne par défaut, et le bouton JOUER lance cette
+version.
 
 Le mode local ne demande aucun compte Microsoft. Il utilise une identité hors
 ligne : les serveurs en ligne qui exigent une authentification Mojang refusent
@@ -50,26 +52,27 @@ ces connexions. La connexion Microsoft n'est pas disponible dans cette version.
 
 ## Fonctionnalités
 
-- **Accueil** : profil actif, état de la version, progression par étapes,
-  annulation et historique de session. Le bouton JOUER lance le jeu ; s'il
-  manque la version ou le loader, il propose de l'installer d'abord.
+- **Premier démarrage** : un écran demande le pseudo du joueur (3 à 16
+  lettres, chiffres ou tirets bas), puis l'enregistre et ouvre le launcher.
+  Le pseudo s'affiche seul en haut à gauche et se change avec le bouton crayon.
+- **Accueil** : pseudo, version sélectionnée, état de la version, progression
+  par étapes, annulation et historique de session. Le bouton JOUER lance la
+  version sélectionnée ; s'il manque la version ou le loader, il propose de
+  l'installer d'abord.
 - **Lancement sans fenêtre de console** : Java et les installateurs de loaders
   démarrent sans terminal visible sous Windows ; seule la fenêtre de Minecraft
   s'ouvre.
-- **Profils** : création, modification, duplication, suppression et activation.
-  Nom, description, pseudo en jeu, version, loader et RAM. Le pseudo se change
-  aussi avec le bouton crayon de la barre latérale. Supprimer un profil efface
-  son dossier de jeu, ses sauvegardes et les versions installées pour lui seul ;
-  les versions encore utilisées par un autre profil sont conservées.
 - **Versions** : liste réelle des versions Mojang (avec ou sans instantanés).
-  Installation de Vanilla, Fabric, Quilt, Forge ou NeoForge. La largeur, la
-  hauteur et le plein écran choisis dans Paramètres sont transmis au jeu.
+  Le joueur choisit le type de version (Vanilla, Fabric, Quilt, Forge ou
+  NeoForge), installe une version ou la sélectionne par défaut ; JOUER lance
+  ensuite cette version. La largeur, la hauteur et le plein écran choisis dans
+  Paramètres sont transmis au jeu.
 - **Forge et NeoForge** : l'installateur officiel est téléchargé depuis le
   dépôt Maven officiel, son empreinte SHA-1 est vérifiée et exigée, puis il est
-  exécuté avec Java sans interface. Le profil obtenu est fusionné avec la
+  exécuté avec Java sans interface. La version obtenue est fusionnée avec la
   version Vanilla.
 - **Mods** : l'onglet affiche d'abord les mods les plus téléchargés sur Modrinth
-  pour la version et le loader du profil, et la recherche classe par
+  pour la version et le loader sélectionnés, et la recherche classe par
   pertinence. Le fichier principal est vérifié par SHA-1 (empreinte obligatoire)
   avant installation ; les dépendances requises sont résolues et un manifeste
   local suit les fichiers installés. Les icônes viennent de Modrinth.
@@ -79,20 +82,16 @@ ces connexions. La connexion Microsoft n'est pas disponible dans cette version.
   pas supprimés). Les archives étrangères, les chemins interdits et les archives
   excessives sont refusés.
 - **Sauvegarde complète** : dans Paramètres, « Exporter tout » crée une archive
-  `.zip` avec les profils, les réglages et les sauvegardes de mondes. « Importer
-  une sauvegarde » ajoute les profils sans supprimer les existants (un doublon
-  est renommé avec « (importé) »), applique les réglages et recopie les
-  sauvegardes. Par sécurité, le chemin Java et les arguments JVM de l'archive
-  ne sont **pas** importés.
+  `.zip` avec les réglages et les sauvegardes de mondes. « Importer une
+  sauvegarde » applique les réglages et recopie les sauvegardes sans supprimer
+  les existantes. Par sécurité, le chemin Java et les arguments JVM de
+  l'archive ne sont **pas** importés.
 - **Mises à jour** : vérification au démarrage (au plus une fois par 24 h, si
   l'option est cochée) et depuis Paramètres. Le joueur confirme avant de
   télécharger ; aucune mise à jour n'est proposée pendant une partie ou une
   installation. La signature et la version du paquet sont vérifiées avant
   l'installation, puis le launcher redémarre. Un lien ouvre la page GitHub en
   cas d'échec.
-- **Matériel et optimisation** : CPU, RAM et disque réels, usage en direct,
-  RAM de jeu recommandée et arguments G1. Aucun gain de FPS n'est promis ; le
-  GPU est annoncé indisponible.
 - **Statistiques locales** : onglet dédié avec temps de jeu total, parties
   terminées, plus longue session, moyenne, jours joués, série actuelle et
   record, meilleur jour, version et chargeur favoris, mods installés, mondes
@@ -167,7 +166,7 @@ technique.
 src/                    interface React
 src-tauri/              coquille Tauri et commandes IPC
 crates/eclat-core/      erreurs, chemins, SQLite, réglages, versions
-crates/core-profiles/   profils isolés et validation
+crates/core-profiles/   instance de jeu unique et validation
 crates/downloader/      téléchargements parallèles, reprise, SHA-1
 crates/core-java/       détection Java et runtime Mojang
 crates/core-minecraft/  manifestes, installation, arguments, lancement

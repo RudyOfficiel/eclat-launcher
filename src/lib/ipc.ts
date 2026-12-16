@@ -57,8 +57,21 @@ function newId(): string {
 const PLAYER_NAME_PATTERN = /^[A-Za-z0-9_]{3,16}$/;
 
 function mockGetSettings(): Settings {
-  const stored = readStorage<Partial<Settings>>(SETTINGS_KEY, {});
-  return { ...DEFAULT_SETTINGS, ...stored };
+  try {
+    const raw = localStorage.getItem(SETTINGS_KEY);
+    if (!raw) return clone(DEFAULT_SETTINGS);
+    const stored = JSON.parse(raw) as Partial<Settings>;
+    const merged = { ...DEFAULT_SETTINGS, ...stored };
+    // Comme le backend Rust : des réglages déjà enregistrés par une ancienne
+    // version n'ont pas le champ d'accueil et ne redemandent pas le pseudo.
+    if (!Object.prototype.hasOwnProperty.call(stored, "onboardingCompleted")) {
+      merged.onboardingCompleted = true;
+      writeStorage(SETTINGS_KEY, merged);
+    }
+    return merged;
+  } catch {
+    return clone(DEFAULT_SETTINGS);
+  }
 }
 
 function fallbackPlayerName(): string {
@@ -443,7 +456,7 @@ export const ipc = {
 
   async appInfo(): Promise<AppInfo> {
     if (!isTauri) {
-      return { version: "0.5.0", platform: "web-preview" };
+      return { version: "0.6.0", platform: "web-preview" };
     }
     return invoke<AppInfo>("app_info");
   },
@@ -474,7 +487,7 @@ function humanizeErrorMessage(message: string): string {
       "insufficient memory",
     )
   ) {
-    return "Pas assez de mémoire pour continuer. Ferme des applications ouvertes, réduis la RAM du profil dans Profils, puis réessaie.";
+    return "Pas assez de mémoire pour continuer. Ferme des applications ouvertes, réduis la RAM allouée dans Paramètres, puis réessaie.";
   }
   if (has("os error 112", "os error 28", "os error 39", "no space left", "disk full")) {
     return "Pas assez d'espace disque. Libère de la place sur le disque, puis réessaie.";

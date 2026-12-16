@@ -56,7 +56,7 @@ npm run desktop:build
 Fichier produit :
 
 ```text
-src-tauri\target\release\bundle\nsis\Eclat Launcher_0.5.0_x64-setup.exe
+src-tauri\target\release\bundle\nsis\Eclat Launcher_0.6.0_x64-setup.exe
 ```
 
 L'installeur s'installe en mode « utilisateur courant », sans droits
@@ -106,7 +106,7 @@ launchers installés ne peuvent plus recevoir de mise à jour automatique.
 
 ### Publier une version
 
-1. Mets le même numéro de version (exemple `0.5.0`) dans `package.json`,
+1. Mets le même numéro de version (exemple `0.6.0`) dans `package.json`,
    `package-lock.json`, `src-tauri/Cargo.toml`, `src-tauri/Cargo.lock`,
    `src-tauri/tauri.conf.json`, `src/components/layout/Sidebar.tsx`,
    `src/lib/ipc.ts` et `src/lib/updates.ts` (aperçu).
@@ -114,13 +114,13 @@ launchers installés ne peuvent plus recevoir de mise à jour automatique.
 3. Envoie le code sur `main` et attends une CI verte.
 4. Crée et envoie l'étiquette :
    ```powershell
-   git tag v0.5.0
-   git push origin v0.5.0
+   git tag v0.6.0
+   git push origin v0.6.0
    ```
 5. Le workflow vérifie les versions, construit et signe l'installeur, puis crée
    la Release avec l'installeur, sa signature `.sig` et `latest.json`. GitHub
    remplace les espaces du nom de l'asset par des points
-   (`Eclat.Launcher_0.5.0_x64-setup.exe`) ; `latest.json` pointe vers ce nom.
+   (`Eclat.Launcher_0.6.0_x64-setup.exe`) ; `latest.json` pointe vers ce nom.
 
 La mise à jour automatique lit
 `https://github.com/RudyOfficiel/eclat-launcher/releases/latest/download/latest.json`.
@@ -141,8 +141,8 @@ compilée par la CI et reste à tester sur un PC Windows réel.
 - Les données de l'application sont dans `%APPDATA%\EclatLauncher` (base,
   instances, sauvegardes, Java, journaux).
 - À la désinstallation, la case « Supprimer les données de l'application »
-  efface réellement `%APPDATA%\EclatLauncher`. Sans cette case, les profils, les
-  mondes et les sauvegardes sont conservés.
+  efface réellement `%APPDATA%\EclatLauncher`. Sans cette case, les réglages,
+  les mondes et les sauvegardes sont conservés.
 - WebView2 est téléchargé pendant l'installation s'il manque : une connexion
   Internet est nécessaire dans ce cas.
 
@@ -150,13 +150,15 @@ compilée par la CI et reste à tester sur un PC Windows réel.
 
 1. Installer l'installeur sur un PC Windows propre et vérifier les pages en
    français.
-2. Créer un profil Vanilla avec un pseudo, cliquer sur JOUER, vérifier
-   l'absence de fenêtre de console et l'ouverture de Minecraft avec ce pseudo.
+2. Au premier démarrage, choisir un pseudo, vérifier l'ouverture du launcher et
+   la présence du pseudo seul en haut à gauche. Choisir Vanilla dans Versions,
+   installer, cliquer sur JOUER, vérifier l'absence de fenêtre de console et
+   l'ouverture de Minecraft avec ce pseudo.
 3. Vérifier la résolution fenêtrée choisie dans Paramètres.
-4. Créer un profil Fabric puis Forge/NeoForge, installer et lancer.
+4. Choisir Fabric puis Forge/NeoForge dans Versions, installer et lancer.
 5. Installer un mod depuis l'onglet Mods, vérifier le fichier et la liste.
-6. Créer une sauvegarde, modifier le monde, restaurer ; restaurer aussi sur un
-   profil neuf.
+6. Créer une sauvegarde, modifier le monde, restaurer ; restaurer aussi après
+   avoir changé de version.
 7. Exporter puis importer une sauvegarde complète ; vérifier que le chemin Java
    et les arguments JVM de l'archive ne sont pas appliqués.
 8. Vérifier le bandeau de mise à jour, le téléchargement simulé ou réel et le

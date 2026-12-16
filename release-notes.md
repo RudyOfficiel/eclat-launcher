@@ -1,21 +1,22 @@
-## Éclat Launcher 0.5.0
+## Éclat Launcher 0.6.0
 
-### Statistiques locales
-- Nouvel onglet **Statistiques** : temps de jeu total, parties terminées, plus longue session, moyenne par partie, jours joués, série actuelle et record, meilleur jour, version et chargeur favoris, mods installés et mondes détectés.
-- Graphique des 14 derniers jours et historique des 10 dernières parties.
-- Chaque partie est enregistrée dans la base SQLite locale au lancement puis à la fermeture de Minecraft ; aucune donnée n'est envoyée sur Internet.
+### Premier démarrage et pseudo
+- Nouvel écran de premier démarrage : le joueur choisit son pseudo (3 à 16 lettres, chiffres ou tirets bas), clique sur « Valider et entrer » et arrive dans le launcher.
+- Le pseudo est enregistré dans les réglages et dans la version active pour que Minecraft utilise bien ce nom au lancement.
+- Les réglages existants d'une version antérieure ne redemandent pas le pseudo après mise à jour.
+- En haut à gauche de la barre latérale, seul le pseudo du joueur est affiché, avec le bouton crayon pour le changer.
 
-### Badges facultatifs
-- Nouvel onglet **Badges**, séparé des Statistiques et désactivable dans Paramètres.
-- 20 badges : paliers de temps de jeu (1 h, 2 h, 5 h, 10 h, 25 h, 50 h et 100 h), nombre de parties, séries de jours, marathon de 2 h, mods installés, versions explorées et oiseau de nuit.
-- Célébration animée (confettis, halo, apparition) et son de déblocage ; le tout respecte les réglages Animations et Effets sonores.
-- Les badges sont évalués après chaque partie et chaque installation de mod ; les déblocages sont conservés par profil et supprimés avec lui.
+### Choix de version simplifié
+- Suppression des onglets **Profils**, **Optimisation** et **Matériel**, ainsi que de la catégorie **Optimiser**.
+- L'onglet **Versions** devient le seul endroit pour choisir sa version : choix du type (Vanilla, Fabric, Quilt, Forge ou NeoForge), installation d'une version ou sélection de la version par défaut.
+- Le bouton **JOUER** lance la version sélectionnée. Une installation terminée sélectionne automatiquement la version installée.
+- L'accueil affiche le pseudo du joueur, la version sélectionnée, le loader et l'état d'installation.
+- Les textes de Mods, Sauvegardes, Statistiques, Badges et Paramètres ne parlent plus de profils.
+- La RAM allouée et le pseudo modifiés dans Paramètres s'appliquent à la version sélectionnée.
 
-### Fluidité et performance
-- Chargement différé des pages : le bundle initial reste léger et chaque onglet n'est chargé qu'à son premier affichage.
-- L'attente de la fermeture de Minecraft ne bloque plus un worker Tokio.
-- Orbes de fond plus légers (flou réduit, `contain: paint`) et animations désactivables.
+### Correction visuelle
+- Correction de la barre d'onglet actif dans la barre latérale : elle était décalée vers le haut à cause d'une double translation (animation CSS et utilitaire de centrage). Elle est maintenant centrée verticalement sur l'onglet.
 
-### Auteur, licence et publication
-- Licence MIT complétée avec les informations publiques de l'auteur (RudyOfficiel et son profil GitHub) et section Auteur dans le README.
-- Workflow de publication corrigé : le contrôle de version lit `package-lock.json` avec `ConvertFrom-Json -AsHashtable`, car PowerShell 7 refusait la clé vide `packages[""]`.
+### Technique
+- Nouveau réglage `onboardingCompleted` (Rust et TypeScript), avec migration des réglages existants.
+- Version 0.6.0.

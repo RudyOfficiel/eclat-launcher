@@ -31,6 +31,7 @@ import { errorMessage, isTauri } from "../../lib/ipc";
 import { useAppStore } from "../../stores/app";
 import { useJobsStore } from "../../stores/jobs";
 import { useToastStore } from "../../stores/toasts";
+import { loaderLabels } from "../../types";
 
 const kindLabels: Record<BackupKind, string> = {
   manual: "Manuelle",
@@ -267,16 +268,18 @@ export function BackupsPage() {
           <div className="flex items-center gap-2 text-subtle">
             <ShieldCheck className="h-4 w-4" />
             <span className="text-[11px] font-medium uppercase tracking-[0.15em]">
-              Profil actif
+              Version sélectionnée
             </span>
           </div>
           <p className="mt-2 truncate font-display text-base font-semibold">
-            {activeProfile?.name ?? "Aucun profil"}
+            {activeProfile
+              ? `${activeProfile.mcVersion} · ${loaderLabels[activeProfile.loader]}`
+              : "Aucune version"}
           </p>
           <p className="mt-0.5 text-[11px] text-subtle">
             {activeProfile
               ? `${profileBackups.length} sauvegarde${profileBackups.length > 1 ? "s" : ""}`
-              : "Crée un profil pour sauvegarder."}
+              : "Choisis une version dans l'onglet Versions."}
           </p>
         </Card>
       </div>
@@ -288,7 +291,7 @@ export function BackupsPage() {
               Archives disponibles
             </h2>
             <p className="mt-1 text-xs text-muted">
-              Mondes, réglages, packs de ressources et shaders de chaque profil.
+              Mondes, réglages, packs de ressources et shaders de ta version.
             </p>
           </div>
           {loading && <Loader2 className="h-4 w-4 animate-spin text-accent" />}
@@ -319,12 +322,11 @@ export function BackupsPage() {
                   <div className="min-w-0 flex-1">
                     <div className="flex flex-wrap items-center gap-2">
                       <p className="truncate text-[13px] font-medium">
-                        {backup.profileName}
+                        Minecraft {backup.mcVersion}
                       </p>
                       <Badge variant={kindVariants[backup.kind]}>
                         {kindLabels[backup.kind]}
                       </Badge>
-                      <Badge variant="outline">{backup.mcVersion}</Badge>
                     </div>
                     <p className="mt-1 truncate text-[11px] text-subtle">
                       {formatDate(backup.createdAt)} · {formatBytes(backup.sizeBytes)} ·{" "}
@@ -381,7 +383,7 @@ export function BackupsPage() {
               <DialogDescription className="mt-2 text-sm leading-relaxed">
                 Les fichiers présents dans la sauvegarde du{" "}
                 {formatDate(confirmation.backup.createdAt)} écraseront les
-                versions actuelles de « {confirmation.backup.profileName} »
+                versions actuelles de Minecraft {confirmation.backup.mcVersion}
                 (mondes, réglages, packs de ressources et shaders). Les fichiers
                 absents de la sauvegarde sont conservés. Une sauvegarde de
                 sécurité est créée avant l'opération.
