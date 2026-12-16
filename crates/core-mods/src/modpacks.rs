@@ -616,7 +616,7 @@ fn enclosed_parts(
 ) -> Result<Vec<String>, EclatError> {
     let Some(enclosed) = enclosed else {
         return Err(EclatError::Validation(
-            "Le modpack contient un chemin interdit.".to_string(),
+            "Le modpack contient un chemin interdit ou un nom réservé Windows.".to_string(),
         ));
     };
     let mut parts = Vec::new();
