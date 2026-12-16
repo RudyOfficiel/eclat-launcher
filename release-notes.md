@@ -1,5 +1,6 @@
+- Installeur Windows entièrement en français : accueil, choix du dossier, installation, fin et désinstallation.
+- Messages de l'installeur traduits et corrigés (application déjà ouverte, version déjà installée, WebView2).
 - Mise à jour intégrée : Éclat Launcher vérifie s'il existe une version plus récente, puis la télécharge et l'installe en un clic.
 - Téléchargement animé avec progression, pourcentage et confirmation avant l'installation.
 - Vérification manuelle dans Paramètres > Mises à jour, avec la version installée et l'état de la dernière vérification.
-- Message clair et lien de secours vers GitHub si la mise à jour échoue.
-- Profils, réglages et sauvegardes de mondes conservés pendant la mise à jour.
+- Profils, réglages et sauvegardes de mondes conservés pendant les mises à jour.
