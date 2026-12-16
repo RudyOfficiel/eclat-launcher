@@ -31,7 +31,7 @@ l'onglet **Actions**.
 2. Ouvrir la dernière exécution de « Installeur Windows ».
 3. Télécharger l'artefact **eclat-launcher-windows** en bas de la page.
 4. Décompresser le fichier `.zip` : il contient
-   `Eclat Launcher_0.4.1_x64-setup.exe`. Pour une version étiquetée `v*`, la
+   `Eclat Launcher_0.4.2_x64-setup.exe`. Pour une version étiquetée `v*`, la
    Release GitHub contient aussi `latest.json` et la signature `.sig`.
 5. Double-cliquer sur l'installeur. Il s'installe pour l'utilisateur courant,
 sans droits administrateur, et toutes ses pages sont en français.
@@ -54,8 +54,15 @@ La version 0.4.1 a été compilée et publiée le 16 décembre 2026
 [Release v0.4.1](https://github.com/RudyOfficiel/eclat-launcher/releases/tag/v0.4.1)) :
 `Eclat Launcher_0.4.1_x64-setup.exe`, 6 592 556 octets, SHA-256
 `07c8cfa759ab0af982c9b7d6ad50314f76ed6ede20fc39bff4b03fd4ac72e7c6`. C'est la
-première version dont l'installeur est en français. Aucun installeur n'a encore
-été installé ni testé sur un PC Windows.
+première version dont l'installeur est en français.
+La version 0.4.2 a été compilée et publiée le 16 décembre 2026
+([exécution 49781347742](https://github.com/RudyOfficiel/eclat-launcher/actions/runs/49781347742),
+[Release v0.4.2](https://github.com/RudyOfficiel/eclat-launcher/releases/tag/v0.4.2)) :
+`Eclat Launcher_0.4.2_x64-setup.exe`, 6 592 506 octets, SHA-256
+`778f99ee84a23c02bc6feaf99ec4acc80c32a21dc03b9a2d206eda0eefda2430`. La
+Release contient aussi `Eclat.Launcher_0.4.2_x64-setup.exe.sig` et
+`latest.json`. L'installeur reste en français. Aucun installeur n'a encore été
+installé ni testé sur un PC Windows.
 
 Si la compilation échoue, l'onglet **Actions** affiche l'étape et le message
 d'erreur exacts. Envoyez-moi la capture de l'erreur : je corrige le code.
@@ -70,23 +77,24 @@ ne les mettez pas dans un fichier du projet. Gardez une copie de sauvegarde :
 sans cette clé, les launchers déjà installés ne peuvent plus recevoir de mise à
 jour automatique.
 
-Pour publier une version (exemple `0.4.1`) :
+Pour publier une version (exemple `0.4.2`) :
 
 1. Mettre le numéro de version dans `package.json`, `package-lock.json`,
    `src-tauri/Cargo.toml`, `src-tauri/Cargo.lock`, `src-tauri/tauri.conf.json`,
-   `src/components/layout/Sidebar.tsx` et `src/lib/ipc.ts` (aperçu).
+   `src/components/layout/Sidebar.tsx`, `src/lib/ipc.ts` et `src/lib/updates.ts`
+   (aperçu).
 2. Remplir `release-notes.md` avec les nouveautés en français.
 3. Envoyer le code sur `main` et attendre la compilation réussie.
 4. Créer l'étiquette et l'envoyer :
    ```powershell
-   git tag v0.4.1
-   git push origin v0.4.1
+   git tag v0.4.2
+   git push origin v0.4.2
    ```
    Le workflow produit l'installeur signé (`.exe` + `.sig`), crée `latest.json`
    et publie une Release GitHub avec ces trois fichiers.
 5. Vérifier que la Release contient l'installeur, sa signature `.sig` et
    `latest.json`. GitHub remplace les espaces du nom de l'installeur par des
-   points : l'asset s'appelle `Eclat.Launcher_0.4.1_x64-setup.exe` et
+   points : l'asset s'appelle `Eclat.Launcher_0.4.2_x64-setup.exe` et
    `latest.json` pointe vers ce nom exact.
 
 **Langue de l'installeur :** `src-tauri/tauri.conf.json` force la langue
@@ -116,10 +124,14 @@ programmer.
 
 L'application permet de créer des profils, d'installer Vanilla, Fabric, Quilt,
 Forge ou NeoForge, de lancer le jeu avec un pseudo local, d'installer des mods
-Modrinth, de mesurer le matériel et de sauvegarder les mondes. Elle télécharge
-Java et les fichiers Minecraft au premier lancement. La suppression d'un profil
-efface aussi son dossier de jeu, ses sauvegardes et les versions qui ne servent
-à aucun autre profil.
+Modrinth, de mesurer le matériel et de sauvegarder les mondes. Chaque profil a
+son propre pseudo en jeu, choisi à sa création et modifiable à tout moment avec
+le bouton crayon de la barre latérale. Le lancement démarre Java sans fenêtre de
+terminal visible. La barre latérale garde tous ses onglets visibles même dans
+une fenêtre réduite (1000 × 600 minimum). Elle télécharge Java et les fichiers
+Minecraft au premier lancement. La suppression d'un profil efface aussi son
+dossier de jeu, ses sauvegardes et les versions qui ne servent à aucun autre
+profil.
 
 La connexion Microsoft reste absente : elle demande une inscription Azure et
 l'accord de Mojang. Le thème clair, les animations, les effets sonores et la
@@ -189,13 +201,13 @@ npm run desktop:build
 Fichier attendu :
 
 ```text
-src-tauri\target\release\bundle\nsis\Eclat Launcher_0.4.1_x64-setup.exe
+src-tauri\target\release\bundle\nsis\Eclat Launcher_0.4.2_x64-setup.exe
 ```
 
 L'installeur est en mode « utilisateur courant » : pas besoin des droits
 administrateur, et ses pages sont en français. Il n'est pas signé par un
 certificat Windows : l'avertissement SmartScreen ou les fenêtres de Windows
-restent dans la langue de Windows. La version 0.4.1 produite par GitHub Actions
+restent dans la langue de Windows. La version 0.4.2 produite par GitHub Actions
 n'a pas encore été installée ni testée sur un PC Windows.
 
 Pour produire localement une version signée destinée à la mise à jour :
@@ -240,7 +252,9 @@ Fermez l'autre programme, ou modifiez `server.port` dans `vite.config.ts` et
 
 ## Parcours de test recommandé
 
-1. Créer un profil Vanilla avec la version 26.4.
+1. Créer un profil Vanilla avec la version 26.4 et un pseudo choisi (par
+   exemple `Rudy_26`). Vérifier que le pseudo apparaît sur la carte du profil,
+   dans la barre latérale et sur l'accueil.
 2. Cliquer sur JOUER. Si la version manque, accepter l'installation.
 3. Regarder les étapes : préparation, téléchargement, extraction, Java,
    vérification. Les octets et le nombre de fichiers doivent progresser.
@@ -248,7 +262,8 @@ Fermez l'autre programme, ou modifiez `server.port` dans `vite.config.ts` et
    `instances`, `shared\assets`, `shared\libraries`, `shared\java` et
    `shared\versions`.
 5. Après l'installation, cliquer de nouveau sur JOUER. Minecraft doit démarrer
-   avec le pseudo local.
+   avec le pseudo du profil. Aucune fenêtre PowerShell ou terminal vide ne doit
+   s'ouvrir : seule la fenêtre de Minecraft apparaît.
 6. Ouvrir Journaux : la sortie du jeu doit apparaître et `latest.log` doit être
    écrit.
 7. Tester l'annulation pendant un téléchargement et pendant le jeu.
@@ -280,23 +295,32 @@ Fermez l'autre programme, ou modifiez `server.port` dans `vite.config.ts` et
     les sauvegardes de mondes doivent revenir, et un doublon doit s'appeler
     « … (importé) ». Un fichier `.zip` quelconque doit être refusé avec un
     message clair.
-19. Ouvrir Paramètres → Mises à jour : la version installée (0.4.1) doit
+19. Ouvrir Paramètres → Mises à jour : la version installée (0.4.2) doit
     s'afficher. Cliquer sur « Vérifier les mises à jour » : le message
     « Éclat Launcher est à jour » apparaît, avec la date de vérification.
 20. Couper Internet puis cliquer sur « Vérifier les mises à jour » : un message
     clair doit demander de vérifier la connexion, sans code technique.
-21. Sur un PC avec la 0.4.1 installée, publier une version suivante (par exemple
+21. Sur un PC avec la 0.4.2 installée, publier une version suivante (par exemple
     0.5.0) : au lancement, le bandeau doré « Mise à jour disponible » doit
     apparaître (ou attendre 24 h après une vérification précédente, ou cliquer
     sur Vérifier dans Paramètres). Cliquer sur « Mettre à jour » : la fenêtre
     affiche les nouveautés, le bouton « Télécharger la mise à jour » lance
     l'animation (anneau, pourcentage, barre lumineuse), puis le launcher se ferme
     quelques secondes, l'installateur passif termine l'installation et Éclat
-    Launcher redémarre en 0.4.1. Vérifier que les profils et sauvegardes sont
+    Launcher redémarre en 0.4.2. Vérifier que les profils et sauvegardes sont
     intacts.
 22. Lancer Minecraft puis, pendant que le jeu tourne, ouvrir la fenêtre de mise
     à jour : le bouton « Télécharger la mise à jour » doit être désactivé avec le
     message « Attends la fin de la partie ou de l'installation en cours ».
+23. Cliquer sur le crayon à côté du profil dans la barre latérale, changer le
+    pseudo (par exemple `AutreNom`), puis relancer le jeu : Minecraft doit
+    utiliser le nouveau pseudo. Modifier aussi le pseudo depuis l'onglet
+    Profils : le nouveau pseudo doit rester après un redémarrage du launcher.
+24. Réduire la fenêtre jusqu'à 1000 × 600 puis l'agrandir : tous les onglets de
+    gauche (Accueil jusqu'à Paramètres) doivent rester visibles et cliquables,
+    sans chevauchement ni coupure.
+25. Vérifier que les profils créés avant la 0.4.2 gardent le pseudo par défaut
+    des réglages et que leur pseudo peut être changé de la même façon.
 
 Le mode local n'est pas un compte Microsoft. Les serveurs en ligne qui exigent
 une authentification Mojang refusent la connexion. C'est normal et annoncé dans
@@ -314,9 +338,13 @@ l'interface.
 - La mise à jour intégrée réelle : le bandeau, la fenêtre et l'animation sont
   vérifiés dans l'aperçu navigateur (téléchargement simulé). Le téléchargement
   réel, la vérification de signature et l'installation passive restent à tester
-  sur un PC Windows (par exemple 0.4.1 → 0.5.0).
+  sur un PC Windows (par exemple 0.4.2 → 0.5.0).
+- L'absence de fenêtre PowerShell/terminal au lancement et le nouveau pseudo
+  par profil : le code est compilé par GitHub Actions et l'interface est
+  vérifiée dans l'aperçu navigateur, mais le lancement réel de Minecraft n'a pas
+  encore été fait sur un PC Windows.
 - L'affichage réel de l'installeur en français : la langue `French` est forcée
-  dans la configuration NSIS et la compilation 0.4.1 a réussi, mais
+  dans la configuration NSIS et la compilation 0.4.2 a réussi, mais
   l'installeur n'a pas encore été ouvert sur un PC Windows. Les écrans de
   Windows lui-même (SmartScreen) suivent la langue de Windows.
 - La signature Windows de l'installeur : l'application n'a pas de certificat
@@ -327,8 +355,8 @@ Tout le reste (Vanilla, Fabric, Quilt, Forge, NeoForge, mods, optimisation,
 matériel, sauvegardes) est couvert par les tests unitaires sous Linux.
 L'application se compile aussi sur Windows depuis le 15 décembre 2026, mais
 aucune installation ni aucun lancement réel n'a encore été fait sur un PC
-Windows. La version 0.4.1 a été compilée avec succès, signée et publiée dans la
-Release GitHub `v0.4.1` ; le téléchargement réel de la mise à jour par le
+Windows. La version 0.4.2 a été compilée avec succès, signée et publiée dans la
+Release GitHub `v0.4.2` ; le téléchargement réel de la mise à jour par le
 launcher reste à essayer sur Windows.
 
 Ne considérez pas ces fonctions comme acquises avant leurs tests réels.

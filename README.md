@@ -11,7 +11,7 @@ Interface React, moteur Rust, application Tauri 2.
 
 ![Téléchargement animé de la mise à jour](docs/captures/04-telechargement-anime.gif)
 
-## Version 0.4.1
+## Version 0.4.2
 
 Éclat Launcher crée des profils isolés et installe puis lance Minecraft Java
 Edition en mode local : Vanilla, Fabric, Quilt, Forge et NeoForge. La connexion
@@ -24,8 +24,15 @@ français.
 - **Accueil** : profil actif, état de la version, cinq étapes réelles,
   progression, annulation, historique de session. JOUER installe la version ou
   le loader s'il manque, puis lance le jeu.
+- **Lancement sans fenêtre de console** : Java et les installateurs de loaders
+  démarrent sans terminal visible (`CREATE_NO_WINDOW` sous Windows) ; seule la
+  fenêtre de Minecraft s'ouvre.
 - **Profils** : création, modification, duplication, suppression et activation.
-  Nom, description, version, loader et RAM. La suppression d'un profil efface
+  Nom, description, pseudo en jeu, version, loader et RAM. Chaque profil a son
+  propre pseudo dans Minecraft, choisi à sa création et modifiable à tout
+  moment : bouton crayon à côté du profil dans la barre latérale, ou fiche du
+  profil dans l'onglet Profils. Les anciens profils sans pseudo utilisent le
+  pseudo par défaut des réglages. La suppression d'un profil efface
   son dossier de jeu (mondes, mods, options), ses sauvegardes et les versions de
   Minecraft ou de loader installées uniquement pour lui. Les versions encore
   utilisées par un autre profil sont conservées.
@@ -76,8 +83,11 @@ français.
   archives étrangères et des chemins `..`.
 - **Interface** : thème sombre par défaut, thème clair, couleur d'accent,
   animations légères, petits effets sonores synthétisés (désactivables dans
-  Paramètres) et signature « Créé par Rudy » en bas de la barre latérale.
-- **Mode local** : pseudo hors ligne, UUID stable, aucun compte Microsoft.
+  Paramètres) et signature « Créé par Rudy » en bas de la barre latérale. La
+  barre latérale s'adapte aux fenêtres réduites (jusqu'à 1000 × 600) pour
+  garder tous les onglets visibles. La fenêtre s'ouvre en 1240 × 720.
+- **Mode local** : pseudo en jeu propre à chaque profil, UUID stable, aucun
+  compte Microsoft.
 
 ## Ce qui n'est pas encore livré
 
@@ -93,7 +103,7 @@ français.
 
 | Vérification | Résultat |
 |---|---|
-| `cargo test --workspace` | 99 tests réussis, 0 échec, 2 tests réseau ignorés par défaut |
+| `cargo test --workspace` | 103 tests réussis, 0 échec, 2 tests réseau ignorés par défaut (dont pseudo par profil, migration de base v2 → v3 et choix du pseudo au lancement) |
 | Messages de mise à jour (tests unitaires) | Réussis : réseau, version absente, signature invalide, droits Windows et échec d'installation transformés en phrases claires |
 | Export et import complets (tests unitaires) | Réussis : profils, réglages et sauvegardes exportés puis importés ; doublons renommés ; archive étrangère et fichier absent refusés |
 | Mods les plus téléchargés sans recherche | Réussi : classement `downloads` renvoyé par Modrinth (4 751 mods Fabric pour Minecraft 26.4), icônes réelles vérifiées dans l'aperçu navigateur |
@@ -103,11 +113,12 @@ français.
 | `cargo fmt --all -- --check` | Réussi |
 | `npm run build` (TypeScript strict + Vite) | Réussi |
 | Type-check du calque de commandes Tauri avec un stub temporaire | Réussi, y compris le module de mise à jour ; le harnais est supprimé après la vérification |
-| Aperçu navigateur | Accueil, thème clair et sombre, profils, suppression, mods les plus téléchargés sans recherche avec icônes réelles Modrinth, bandeau et fenêtre de mise à jour avec téléchargement animé simulé, Paramètres avec les sections Mises à jour et Sauvegarde complète, versions, signature et effets sonores sans erreur console |
+| Aperçu navigateur | Accueil, thème clair et sombre, profils, suppression, création d'un profil avec pseudo (refus d'un pseudo invalide), changement de pseudo depuis la barre latérale et persistance après rechargement, mods les plus téléchargés sans recherche avec icônes réelles Modrinth, bandeau et fenêtre de mise à jour avec téléchargement animé simulé, Paramètres avec les sections Mises à jour et Sauvegarde complète, versions, signature et effets sonores sans erreur console |
+| Barre latérale selon la taille | Vérifiée dans l'aperçu navigateur de 1000 × 600 à 1920 × 1080 : les neuf onglets, Paramètres et le profil actif restent visibles |
 | Compilation Tauri native sous Linux | Non exécutée : WebKit/GTK absent |
-| Compilation Windows et installeur NSIS | Réussie le 16 décembre 2026 ([exécution 49736782807](https://github.com/RudyOfficiel/eclat-launcher/actions/runs/49736782807)) : `Eclat Launcher_0.4.1_x64-setup.exe`, 6 592 556 octets, SHA-256 `07c8cfa759ab0af982c9b7d6ad50314f76ed6ede20fc39bff4b03fd4ac72e7c6`. L'installeur est configuré en français (`bundle.windows.nsis.languages`) avec la traduction française corrigée `src-tauri/nsis/French.nsh` |
-| Release GitHub v0.4.1 | [Release publiée](https://github.com/RudyOfficiel/eclat-launcher/releases/tag/v0.4.1) avec l'installeur, sa signature `.sig` et `latest.json` ; l'URL de `latest.json` correspond au nom réel de l'asset (`Eclat.Launcher_0.4.1_x64-setup.exe`) et la signature est identique à celle du fichier `.sig` |
-| Version 0.4.0 | Conservée dans la [Release v0.4.0](https://github.com/RudyOfficiel/eclat-launcher/releases/tag/v0.4.0) (exécution 49734648557) ; son installeur était en anglais |
+| Compilation Windows et installeur NSIS | Version 0.4.2 réussie le 16 décembre 2026 ([exécution 49781347742](https://github.com/RudyOfficiel/eclat-launcher/actions/runs/49781347742), exécution `main` 49781345797 réussie aussi) : `Eclat Launcher_0.4.2_x64-setup.exe`, 6 592 506 octets, SHA-256 `778f99ee84a23c02bc6feaf99ec4acc80c32a21dc03b9a2d206eda0eefda2430`. L'installeur reste en français (`bundle.windows.nsis.languages`, `src-tauri/nsis/French.nsh`) |
+| Release GitHub v0.4.2 | [Release publiée](https://github.com/RudyOfficiel/eclat-launcher/releases/tag/v0.4.2) avec l'installeur, sa signature `.sig` et `latest.json` ; l'URL de `latest.json` correspond au nom réel de l'asset (`Eclat.Launcher_0.4.2_x64-setup.exe`), la signature est identique à celle du fichier `.sig` et les notes reprennent `release-notes.md` |
+| Versions 0.4.1 et 0.4.0 | Conservées dans les [Releases v0.4.1](https://github.com/RudyOfficiel/eclat-launcher/releases/tag/v0.4.1) (exécution 49736782807, premier installeur en français) et [v0.4.0](https://github.com/RudyOfficiel/eclat-launcher/releases/tag/v0.4.0) (exécution 49734648557, installeur en anglais) |
 | Lancement réel de Minecraft dans l'application | Non observé : pas de Windows, GPU ni compte |
 
 Les tests du moteur utilisent un serveur HTTP simulé pour les manifestes et les
@@ -149,7 +160,7 @@ npm run desktop:build
 ```
 
 Fichier attendu :
-`src-tauri/target/release/bundle/nsis/Eclat Launcher_0.4.1_x64-setup.exe`.
+`src-tauri/target/release/bundle/nsis/Eclat Launcher_0.4.2_x64-setup.exe`.
 Pour une version publiée avec mise à jour automatique, utiliser
 `npm run desktop:build -- --config src-tauri/tauri.updater.conf.json` et les
 variables de signature (voir [docs/WINDOWS.md](docs/WINDOWS.md)).
@@ -187,7 +198,9 @@ scripts/                icône et vérification Windows
   signature Tauri protège l'archive contre une modification, pas l'avertissement
   Windows.
 - **Aucun lancement réel observé**, ni pour Vanilla, ni pour Fabric, Quilt,
-  Forge ou NeoForge.
+  Forge ou NeoForge. Le drapeau Windows `CREATE_NO_WINDOW` (pas de fenêtre de
+  console au lancement) est compilé par GitHub Actions, mais il n'a pas encore
+  été essayé sur un PC Windows.
 - **Thème clair** : le basculement applique immédiatement le thème dans
   l'interface et garde ce choix même si l'enregistrement échoue. Le
   comportement dans la fenêtre Tauri sous Windows reste à confirmer.
@@ -204,12 +217,12 @@ scripts/                icône et vérification Windows
 - **Erreurs claires** : les messages sont vérifiés par les tests unitaires ;
   les cas réels sous Windows (mémoire insuffisante, pilote graphique) restent
   à observer.
-- **Installeur et mise à jour** : l'installeur 0.4.1 est configuré en français
+- **Installeur et mise à jour** : l'installeur 0.4.2 est configuré en français
   et sa compilation NSIS a réussi, mais il n'a pas encore été lancé sur un PC
   Windows. Les écrans de Windows lui-même (avertissement SmartScreen, fenêtres
   système) restent dans la langue de Windows. Le téléchargement réel, la
   vérification de signature et l'installation passive demandent l'application
-  Windows : le passage réel d'une version à la suivante (par exemple 0.4.1 →
+  Windows : le passage réel d'une version à la suivante (par exemple 0.4.2 →
   0.5.0) reste à confirmer sur un PC Windows. Les personnes qui ont la 0.3.0
   doivent installer une version 0.4.x une fois à la main.
 - **Dépôt GitHub privé** : les mises à jour se téléchargent depuis les Releases

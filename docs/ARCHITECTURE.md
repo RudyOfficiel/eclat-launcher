@@ -158,10 +158,14 @@ envoyée, même après une erreur ou une annulation.
 
 ## 6. Données locales
 
-SQLite, versionné par `PRAGMA user_version`, migration actuelle : 2.
+SQLite, versionné par `PRAGMA user_version`, migration actuelle : 3.
 
 - `settings(id = 1, data JSON)` : un document validé.
-- `profiles(...)` : nom, description, version, loader, RAM, chemins, dates.
+- `profiles(...)` : nom, pseudo en jeu (`player_name`, ajouté par la migration
+  3), description, version, loader, RAM, chemins, dates. Un profil sans pseudo
+  (`NULL`, anciens profils) utilise le pseudo par défaut des réglages. Le pseudo
+  d'un profil est validé (3 à 16 lettres, chiffres ou tirets bas) et peut être
+  changé à tout moment par `update_profile`.
 - `versions(...)` : version installée, type, composant Java, version majeure,
   dates d'installation et de vérification.
 
@@ -243,7 +247,7 @@ trois tentatives et vérifie le SHA-1 avant le renommage final.
 ## 8.2 Mises à jour du launcher
 
 1. Chaque version publiée est une Release GitHub créée par le workflow à partir
-d'une étiquette `v*` (exemple `v0.4.1`). Elle contient l'installeur NSIS, sa
+d'une étiquette `v*` (exemple `v0.4.2`). Elle contient l'installeur NSIS, sa
 signature `.sig` et `latest.json` (version, notes, date, URL et signature).
 L'installeur NSIS est configuré en français uniquement (`languages:
 ["French"]`, sans sélecteur) ; ses messages propres à Tauri viennent de
@@ -281,12 +285,15 @@ avec la clé privée rangée dans les secrets GitHub
 2. Vérification du client, des natives et des bibliothèques.
 3. Construction du classpath, sans les classifieurs de natives.
 4. Substitution des variables Mojang : dossier de jeu, assets, classpath,
-   version, résolution, pseudo, UUID.
+   version, résolution, pseudo du profil (ou pseudo par défaut des réglages
+   pour un ancien profil sans pseudo), UUID hors ligne recalculé avec ce pseudo.
 5. Ajout de `-Xms` et `-Xmx` selon la RAM du profil.
 6. Remplacement de `-Djava.library.path` par le dossier de natives extraites.
 7. Ajout de la configuration de journalisation et des arguments JVM.
 8. Ajout de `--fullscreen` si le réglage est actif.
-9. Démarrage du processus Java sans shell.
+9. Démarrage du processus Java sans shell et sans fenêtre de console
+   (`CREATE_NO_WINDOW` sous Windows, également utilisé pour les installateurs
+   de loaders, la détection Java et `taskkill`).
 10. Lecture de `stdout` et `stderr`, écriture dans `latest.log`, événement
     `launch://log`.
 11. Attente du code de sortie et mise à jour de `lastPlayedAt`. Un arrêt
@@ -317,7 +324,7 @@ L'annulation arrête le téléchargement ou tue le processus Java. Sous Windows,
 
 | Vérification | Résultat |
 |---|---|
-| `cargo test --workspace` | 99 tests réussis, 0 échec, 2 tests réseau ignorés par défaut |
+| `cargo test --workspace` | 103 tests réussis, 0 échec, 2 tests réseau ignorés par défaut (dont pseudo par profil, migration v2 → v3 et priorité du pseudo du profil au lancement) |
 | Messages de mise à jour | Tests unitaires réussis : réseau, version absente, signature invalide, droits Windows, échec d'installation |
 | Export et import complets | Tests unitaires réussis : profils, réglages, sauvegardes, doublons renommés, archive étrangère refusée |
 | Mods les plus téléchargés sans requête | Test unitaire réussi ; aperçu navigateur vérifié : 4 751 mods Fabric 26.4, Fabric API en tête, icônes réelles |
@@ -328,9 +335,9 @@ L'annulation arrête le téléchargement ou tue le processus Java. Sous Windows,
 | `cargo fmt --all -- --check` | Réussi |
 | `npm run build` | Réussi |
 | Type-check du calque Tauri avec un stub temporaire | Réussi, harnais supprimé ensuite |
-| Aperçu navigateur | Accueil, thème clair et sombre, profils, suppression, mods les plus téléchargés sans recherche avec icônes, bandeau et fenêtre de mise à jour avec téléchargement animé simulé, Paramètres avec Mises à jour et Sauvegarde complète, versions |
+| Aperçu navigateur | Accueil, thème clair et sombre, profils, suppression, création d'un profil avec pseudo (refus d'un pseudo invalide), changement de pseudo depuis la barre latérale avec persistance après rechargement, mods les plus téléchargés sans recherche avec icônes, bandeau et fenêtre de mise à jour avec téléchargement animé simulé, Paramètres avec Mises à jour et Sauvegarde complète, versions. Barre latérale vérifiée de 1000 × 600 à 1920 × 1080 : tous les onglets restent visibles |
 | Compilation Tauri native sous Linux | Non exécutée : WebKit/GTK absent |
-| Compilation Windows et installeur NSIS | Version 0.4.1 réussie le 16 décembre 2026 (exécution 49736782807) : `Eclat Launcher_0.4.1_x64-setup.exe`, 6 592 556 octets, SHA-256 `07c8cfa759ab0af982c9b7d6ad50314f76ed6ede20fc39bff4b03fd4ac72e7c6` ; installeur français (`languages: ["French"]`, `src-tauri/nsis/French.nsh`) ; Release GitHub `v0.4.1` publiée avec l'installeur, `.sig` et `latest.json` (URL et signature vérifiées). Release `v0.4.0` conservée (installeur en anglais) |
+| Compilation Windows et installeur NSIS | Version 0.4.2 réussie le 16 décembre 2026 (exécution 49781347742, exécution `main` 49781345797 réussie aussi) : `Eclat Launcher_0.4.2_x64-setup.exe`, 6 592 506 octets, SHA-256 `778f99ee84a23c02bc6feaf99ec4acc80c32a21dc03b9a2d206eda0eefda2430` ; installeur français (`languages: ["French"]`, `src-tauri/nsis/French.nsh`) ; Release GitHub `v0.4.2` publiée avec l'installeur, `.sig` et `latest.json` (URL et signature vérifiées, notes identiques à `release-notes.md` aux fins de ligne près). Releases `v0.4.1` (premier installeur français) et `v0.4.0` conservées |
 | Lancement réel de Minecraft | Non observé |
 
 Le test d'installation complet utilise un serveur HTTP simulé. Il vérifie le
