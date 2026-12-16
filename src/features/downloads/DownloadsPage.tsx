@@ -23,6 +23,7 @@ const stageLabels: Record<string, string> = {
   verifying: "Vérification",
   done: "Terminé",
   starting: "Démarrage",
+  running: "En jeu",
 };
 
 function formatBytes(value: number): string {
@@ -117,64 +118,77 @@ export function DownloadsPage() {
           </div>
         ) : (
           <div className="mt-4 space-y-3">
-            {activeJobs.map((job) => (
-              <div
-                key={job.jobId}
-                className="rounded-xl border border-line bg-bg/35 p-4"
-              >
-                <div className="flex flex-wrap items-start justify-between gap-3">
-                  <div className="min-w-0">
-                    <div className="flex flex-wrap items-center gap-2">
-                      <Badge variant={job.kind === "install" ? "accent" : "success"}>
-                        {job.kind === "install" ? "Installation" : "Lancement"}
-                      </Badge>
-                      <span className="text-[11px] font-medium text-muted">
-                        {stageLabels[job.stage] ?? job.stage}
-                      </span>
+            {activeJobs.map((job) => {
+              const running = job.kind === "launch" && job.stage === "running";
+              return (
+                <div
+                  key={job.jobId}
+                  className="rounded-xl border border-line bg-bg/35 p-4"
+                >
+                  <div className="flex flex-wrap items-start justify-between gap-3">
+                    <div className="min-w-0">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <Badge variant={job.kind === "install" ? "accent" : "success"}>
+                          {job.kind === "install" ? "Installation" : "Lancement"}
+                        </Badge>
+                        {!running && (
+                          <span className="text-[11px] font-medium text-muted">
+                            {stageLabels[job.stage] ?? job.stage}
+                          </span>
+                        )}
+                      </div>
+                      <p className="mt-1.5 truncate text-[12.5px] text-text">
+                        {job.message || "En attente…"}
+                      </p>
                     </div>
-                    <p className="mt-1.5 truncate text-[12.5px] text-text">
-                      {job.message || "En attente…"}
-                    </p>
+                    <div className="flex items-center gap-2">
+                      {running ? (
+                        <Badge variant="success">En jeu</Badge>
+                      ) : (
+                        <span className="font-display text-sm font-semibold text-accent">
+                          {Math.round(job.percent)} %
+                        </span>
+                      )}
+                      <Button
+                        variant="danger"
+                        size="sm"
+                        onClick={() => void cancel(job.jobId)}
+                      >
+                        <XCircle className="h-3.5 w-3.5" />
+                        {running ? "Arrêter" : "Annuler"}
+                      </Button>
+                    </div>
                   </div>
-                  <div className="flex items-center gap-2">
-                    <span className="font-display text-sm font-semibold text-accent">
-                      {Math.round(job.percent)} %
-                    </span>
-                    <Button
-                      variant="danger"
-                      size="sm"
-                      onClick={() => void cancel(job.jobId)}
-                    >
-                      <XCircle className="h-3.5 w-3.5" />
-                      Annuler
-                    </Button>
-                  </div>
-                </div>
-                <ProgressBar
-                  value={job.percent}
-                  className="mt-3"
-                  label={
-                    job.kind === "install"
-                      ? "Progression de l'installation"
-                      : "Progression du lancement"
-                  }
-                />
-                <div className="mt-2 flex flex-wrap justify-between gap-2 text-[11px] text-subtle">
-                  <span>
-                    {job.bytesTotal > 0
-                      ? `${formatBytes(job.bytesDownloaded)} / ${formatBytes(job.bytesTotal)}`
-                      : job.total > 0
-                        ? `${job.current} / ${job.total} fichiers`
-                        : "Préparation"}
-                  </span>
-                  {job.bytesTotal > 0 && job.total > 0 && (
-                    <span>
-                      {job.current} / {job.total} fichiers
-                    </span>
+                  {!running && (
+                    <>
+                      <ProgressBar
+                        value={job.percent}
+                        className="mt-3"
+                        label={
+                          job.kind === "install"
+                            ? "Progression de l'installation"
+                            : "Progression du lancement"
+                        }
+                      />
+                      <div className="mt-2 flex flex-wrap justify-between gap-2 text-[11px] text-subtle">
+                        <span>
+                          {job.bytesTotal > 0
+                            ? `${formatBytes(job.bytesDownloaded)} / ${formatBytes(job.bytesTotal)}`
+                            : job.total > 0
+                              ? `${job.current} / ${job.total} fichiers`
+                              : "Préparation"}
+                        </span>
+                        {job.bytesTotal > 0 && job.total > 0 && (
+                          <span>
+                            {job.current} / {job.total} fichiers
+                          </span>
+                        )}
+                      </div>
+                    </>
                   )}
                 </div>
-              </div>
-            ))}
+              );
+            })}
           </div>
         )}
       </Card>

@@ -1,5 +1,4 @@
 import { useState } from "react";
-import type { ReactNode } from "react";
 import type { LucideIcon } from "lucide-react";
 import {
   Boxes,
@@ -7,8 +6,8 @@ import {
   Clock3,
   Coffee,
   Download,
+  Gamepad2,
   Loader2,
-  LockKeyhole,
   Play,
   Rocket,
   Settings2,
@@ -32,16 +31,29 @@ import { isTauri } from "../../lib/ipc";
 import { useAppStore } from "../../stores/app";
 import { useJobsStore } from "../../stores/jobs";
 import { useToastStore } from "../../stores/toasts";
-import { loaderLabels } from "../../types";
+import { loaderLabels, type JobKind } from "../../types";
 import { profileVersionId } from "../../lib/versionId";
 
-const stages = [
+interface Step {
+  key: string;
+  label: string;
+  icon: LucideIcon;
+}
+
+const installSteps: Step[] = [
   { key: "preparing", label: "Préparation", icon: Settings2 },
   { key: "downloading", label: "Téléchargement", icon: Download },
+  { key: "java", label: "Java", icon: Coffee },
   { key: "verifying", label: "Vérification", icon: ShieldCheck },
+  { key: "done", label: "Terminé", icon: Check },
+];
+
+const launchSteps: Step[] = [
+  { key: "preparing", label: "Préparation", icon: Settings2 },
   { key: "java", label: "Java", icon: Coffee },
   { key: "starting", label: "Démarrage", icon: Rocket },
-] as const;
+  { key: "running", label: "En jeu", icon: Gamepad2 },
+];
 
 const stageLabels: Record<string, string> = {
   preparing: "Préparation",
@@ -52,40 +64,28 @@ const stageLabels: Record<string, string> = {
   java: "Java",
   starting: "Démarrage",
   launching: "Lancement",
+  running: "En jeu",
   installing: "Installation",
 };
 
-function stageIndex(stage: string, kind: "install" | "launch"): number {
-  if (stage === "preparing") return 0;
-  if (stage === "downloading" || stage === "extracting") return 1;
-  if (stage === "verifying" || stage === "done") return 2;
-  if (stage === "java") return 3;
-  if (stage === "starting" || stage === "launching") return 4;
-  if (kind === "launch") return -1;
-  return -1;
-}
-
 /**
- * Étapes déjà terminées. Un lancement ne passe pas par le téléchargement ni
- * la vérification : ces étapes restent neutres au lieu d'être cochées à tort.
+ * Position réelle de l'étape dans la liste affichée. L'installation passe par
+ * Java avant la vérification, et le lancement ne montre que ses propres étapes.
  */
-function stepIsDone(
-  index: number,
-  currentStage: number,
-  kind: "install" | "launch" | null,
-): boolean {
-  if (kind === null || currentStage < 0) return false;
-  if (kind === "launch") {
-    const launchOrder = [0, 3, 4];
-    const currentPosition = launchOrder.indexOf(currentStage);
-    const stepPosition = launchOrder.indexOf(index);
-    return (
-      currentPosition >= 0 &&
-      stepPosition >= 0 &&
-      stepPosition < currentPosition
-    );
+function stagePosition(stage: string, kind: JobKind): number {
+  if (kind === "install") {
+    if (stage === "preparing") return 0;
+    if (stage === "downloading" || stage === "extracting") return 1;
+    if (stage === "java") return 2;
+    if (stage === "verifying") return 3;
+    if (stage === "done") return 4;
+    return -1;
   }
-  return currentStage > index;
+  if (stage === "preparing") return 0;
+  if (stage === "java") return 1;
+  if (stage === "starting" || stage === "launching") return 2;
+  if (stage === "running") return 3;
+  return -1;
 }
 
 function formatBytes(value: number): string {
@@ -111,35 +111,6 @@ function formatDate(value: string): string {
   } catch {
     return "—";
   }
-}
-
-function StatusRow({
-  icon,
-  label,
-  value,
-  tone,
-}: {
-  icon: ReactNode;
-  label: string;
-  value: string;
-  tone: "success" | "warning" | "muted";
-}) {
-  const toneClass =
-    tone === "success"
-      ? "text-success"
-      : tone === "warning"
-        ? "text-warning"
-        : "text-subtle";
-
-  return (
-    <li className="flex items-center justify-between gap-3">
-      <span className="flex items-center gap-2 text-muted">
-        <span className={toneClass}>{icon}</span>
-        {label}
-      </span>
-      <span className={toneClass}>{value}</span>
-    </li>
-  );
 }
 
 function FoundationCard({
@@ -186,9 +157,13 @@ export function HomePage() {
     Object.values(jobs).find(
       (job) => job.kind === "install" || job.kind === "launch",
     ) ?? null;
-  const currentStage = activeJob
-    ? stageIndex(activeJob.stage, activeJob.kind)
+  const inGame = activeJob?.kind === "launch" && activeJob.stage === "running";
+  const steps = activeJob?.kind === "install" ? installSteps : launchSteps;
+  const currentPosition = activeJob
+    ? stagePosition(activeJob.stage, activeJob.kind)
     : -1;
+  const hasProgress =
+    activeJob !== null && (activeJob.bytesTotal > 0 || activeJob.total > 0);
   const initial = (Array.from(playerName.trim())[0] ?? "J").toUpperCase();
 
   async function handlePlay() {
@@ -258,51 +233,35 @@ export function HomePage() {
         </Card>
       )}
       <section className="relative overflow-hidden rounded-[26px] border border-line-strong shadow-[var(--shadow-panel)]">
-        <div className="absolute inset-0 bg-gradient-to-br from-accent/25 via-panel to-bg" />
-        <div className="pointer-events-none absolute -right-24 -top-24 h-80 w-80 rounded-full bg-accent/20 blur-3xl" />
+        <div
+          className={
+            inGame
+              ? "absolute inset-0 bg-gradient-to-br from-success/20 via-panel to-bg transition-colors duration-700"
+              : "absolute inset-0 bg-gradient-to-br from-accent/25 via-panel to-bg transition-colors duration-700"
+          }
+        />
+        <div
+          className={
+            inGame
+              ? "pointer-events-none absolute -right-24 -top-24 h-80 w-80 rounded-full bg-success/20 blur-3xl transition-colors duration-700"
+              : "pointer-events-none absolute -right-24 -top-24 h-80 w-80 rounded-full bg-accent/20 blur-3xl transition-colors duration-700"
+          }
+        />
         <div className="pointer-events-none absolute -bottom-28 left-1/3 h-72 w-72 rounded-full bg-[#a78bfa]/15 blur-3xl" />
         <div className="absolute inset-0 bg-gradient-to-r from-bg via-bg/85 to-bg/10" />
         <div className="absolute inset-0 bg-gradient-to-t from-bg via-bg/20 to-transparent" />
 
         <div className="relative z-10 flex min-h-[420px] flex-col justify-between gap-10 p-7 md:p-9">
-          <div className="flex flex-wrap items-start justify-between gap-5">
-            <div className="max-w-xl">
-              <Badge variant="accent">Vanilla · Fabric · Quilt · Forge · NeoForge</Badge>
-              <h1 className="text-balance mt-4 font-display text-3xl font-semibold tracking-tight md:text-[40px] md:leading-[1.08]">
-                Votre prochain monde commence ici.
-              </h1>
-              <p className="mt-3 max-w-lg text-sm leading-relaxed text-muted">
-                {isTauri
-                  ? "Le moteur est prêt : téléchargements vérifiés, Java automatique, loaders Fabric, Quilt, Forge et NeoForge, mods, modpacks .mrpack, packs de textures et shaders Modrinth, sauvegardes."
-                  : "Aperçu navigateur : l'interface est complète, mais l'installation et le lancement réels nécessitent l'application Windows."}
-              </p>
-            </div>
-
-            <Card className="w-full max-w-[250px] bg-bg/55 p-4 backdrop-blur-2xl">
-              <p className="text-[10px] font-semibold uppercase tracking-[0.18em] text-subtle">
-                État du launcher
-              </p>
-              <ul className="mt-3 space-y-2.5 text-[12.5px]">
-                <StatusRow
-                  icon={<Check className="h-3.5 w-3.5" />}
-                  label="Interface"
-                  value="Prête"
-                  tone="success"
-                />
-                <StatusRow
-                  icon={<Clock3 className="h-3.5 w-3.5" />}
-                  label="Moteur"
-                  value={installed ? "Prêt" : "Non installé"}
-                  tone={installed ? "success" : "warning"}
-                />
-                <StatusRow
-                  icon={<LockKeyhole className="h-3.5 w-3.5" />}
-                  label="Compte"
-                  value={`Local · ${playerName}`}
-                  tone="muted"
-                />
-              </ul>
-            </Card>
+          <div className="max-w-xl">
+            <Badge variant="accent">Vanilla · Fabric · Quilt · Forge · NeoForge</Badge>
+            <h1 className="text-balance mt-4 font-display text-3xl font-semibold tracking-tight md:text-[40px] md:leading-[1.08]">
+              Votre prochain monde commence ici.
+            </h1>
+            <p className="mt-3 max-w-lg text-sm leading-relaxed text-muted">
+              {isTauri
+                ? "Le moteur est prêt : téléchargements vérifiés, Java automatique, loaders Fabric, Quilt, Forge et NeoForge, mods, modpacks .mrpack, packs de textures et shaders Modrinth, sauvegardes."
+                : "Aperçu navigateur : l'interface est complète, mais l'installation et le lancement réels nécessitent l'application Windows."}
+            </p>
           </div>
 
           <div className="flex flex-wrap items-end justify-between gap-6">
@@ -325,6 +284,15 @@ export function HomePage() {
                   <Badge variant={installed ? "success" : "warning"}>
                     {installed ? "Version installée" : "Non installé"}
                   </Badge>
+                  {inGame && (
+                    <Badge variant="success" className="border-success/40">
+                      <span className="relative flex h-1.5 w-1.5">
+                        <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-success opacity-70" />
+                        <span className="relative inline-flex h-1.5 w-1.5 rounded-full bg-success" />
+                      </span>
+                      En jeu
+                    </Badge>
+                  )}
                 </div>
               </div>
             </div>
@@ -338,7 +306,7 @@ export function HomePage() {
                   onClick={() => void cancel(activeJob.jobId)}
                 >
                   <StopCircle className="h-4 w-4" />
-                  ANNULER
+                  {inGame ? "ARRÊTER LE JEU" : "ANNULER"}
                 </Button>
               ) : (
                 <Button
@@ -358,9 +326,11 @@ export function HomePage() {
                 </Button>
               )}
               <p className="max-w-[260px] text-center text-[11px] leading-relaxed text-subtle sm:text-right">
-                {activeJob
-                  ? activeJob.message
-                  : "Moteurs : Vanilla, Fabric, Quilt, Forge, NeoForge · Compte : local"}
+                {inGame
+                  ? "Minecraft est lancé. Bon jeu !"
+                  : activeJob
+                    ? activeJob.message
+                    : "Moteurs : Vanilla, Fabric, Quilt, Forge, NeoForge · Compte : local"}
               </p>
             </div>
           </div>
@@ -372,94 +342,146 @@ export function HomePage() {
           <div className="flex items-center justify-between gap-3">
             <div>
               <h2 className="font-display text-base font-semibold">
-                Démarrage en 5 étapes
+                {inGame
+                  ? "En jeu"
+                  : activeJob
+                    ? activeJob.kind === "install"
+                      ? "Installation en cours"
+                      : "Lancement en cours"
+                    : "Progression"}
               </h2>
               <p className="mt-1 text-xs text-muted">
-                {activeJob
-                  ? "Progression réelle de la tâche en cours."
-                  : "Les étapes réelles de l'installation et du lancement."}
+                {inGame
+                  ? "Minecraft est lancé. Bon jeu !"
+                  : activeJob
+                    ? "Progression réelle de la tâche en cours."
+                    : "Les étapes réelles du lancement et de l'installation."}
               </p>
             </div>
-            <Badge variant="outline">Moteur</Badge>
+            {inGame ? (
+              <Badge variant="success">En jeu</Badge>
+            ) : activeJob ? (
+              <Badge variant="accent">
+                {activeJob.kind === "install" ? "Installation" : "Lancement"}
+              </Badge>
+            ) : (
+              <Badge variant="outline">Moteur</Badge>
+            )}
           </div>
-          <ol className="mt-5 grid grid-cols-1 gap-2.5 sm:grid-cols-5">
-            {stages.map((stage, index) => {
-              const active = index === currentStage;
-              const done = stepIsDone(
-                index,
-                currentStage,
-                activeJob?.kind ?? null,
-              );
+
+          <ol className="mt-6 flex items-start">
+            {steps.map((step, index) => {
+              const active = index === currentPosition;
+              const done = currentPosition > index;
+              const running = active && step.key === "running";
+              const last = index === steps.length - 1;
               return (
                 <li
-                  key={stage.key}
-                  className={
-                    active
-                      ? "rounded-xl border border-accent/40 bg-accent-soft p-3"
-                      : done
-                        ? "rounded-xl border border-success/20 bg-success/5 p-3"
-                        : "rounded-xl border border-line bg-panel-strong/60 p-3"
-                  }
+                  key={step.key}
+                  className="relative flex flex-1 flex-col items-center text-center"
                 >
-                  <div
-                    className={
-                      active
-                        ? "flex items-center gap-2 text-accent"
-                        : done
-                          ? "flex items-center gap-2 text-success"
-                          : "flex items-center gap-2 text-subtle"
-                    }
-                  >
-                    {active && activeJob ? (
-                      <Loader2 className="h-4 w-4 animate-spin" />
-                    ) : done ? (
-                      <Check className="h-4 w-4" />
-                    ) : (
-                      <stage.icon className="h-4 w-4" />
-                    )}
-                    <span className="text-[10px] font-semibold tracking-wider">
-                      0{index + 1}
+                  {!last && (
+                    <span
+                      aria-hidden
+                      className="absolute left-1/2 top-5 h-[2px] w-full -translate-y-1/2 overflow-hidden rounded-full bg-line"
+                    >
+                      <span
+                        className={
+                          done
+                            ? "block h-full w-full rounded-full bg-success/70 transition-transform duration-500 ease-out"
+                            : "block h-full w-full origin-left scale-x-0 rounded-full bg-success/70 transition-transform duration-500 ease-out"
+                        }
+                      />
                     </span>
-                  </div>
-                  <p
+                  )}
+                  <span
                     className={
-                      active
-                        ? "mt-2 text-[12px] font-medium text-accent"
-                        : done
-                          ? "mt-2 text-[12px] font-medium text-success"
-                          : "mt-2 text-[12px] font-medium text-muted"
+                      running
+                        ? "relative z-10 grid h-10 w-10 place-items-center rounded-full border border-success/50 bg-success/15 text-success ring-4 ring-success/15 transition-all duration-300"
+                        : active
+                          ? "relative z-10 grid h-10 w-10 place-items-center rounded-full border border-accent/60 bg-accent-soft text-accent ring-4 ring-accent/10 transition-all duration-300"
+                          : done
+                            ? "relative z-10 grid h-10 w-10 place-items-center rounded-full border border-success/30 bg-success/10 text-success transition-all duration-300"
+                            : "relative z-10 grid h-10 w-10 place-items-center rounded-full border border-line bg-panel-strong/70 text-subtle transition-all duration-300"
                     }
                   >
-                    {stage.label}
-                  </p>
+                    {running ? (
+                      <step.icon className="h-[18px] w-[18px]" />
+                    ) : active ? (
+                      <Loader2 className="h-[18px] w-[18px] animate-spin" />
+                    ) : done ? (
+                      <Check className="h-[18px] w-[18px]" />
+                    ) : (
+                      <step.icon className="h-[18px] w-[18px]" />
+                    )}
+                  </span>
+                  <span
+                    className={
+                      running
+                        ? "mt-2.5 text-[11.5px] font-semibold text-success"
+                        : active
+                          ? "mt-2.5 text-[11.5px] font-semibold text-accent"
+                          : done
+                            ? "mt-2.5 text-[11.5px] font-medium text-muted"
+                            : "mt-2.5 text-[11.5px] font-medium text-subtle"
+                    }
+                  >
+                    {step.label}
+                  </span>
                 </li>
               );
             })}
           </ol>
 
-          {activeJob && (
-            <div className="mt-5 rounded-xl border border-line bg-bg/35 p-4">
+          {inGame && (
+            <div className="animate-eclat-rise mt-5 flex items-center gap-3 rounded-xl border border-success/25 bg-success/5 p-4">
+              <span className="relative flex h-2.5 w-2.5 shrink-0">
+                <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-success opacity-60" />
+                <span className="relative inline-flex h-2.5 w-2.5 rounded-full bg-success" />
+              </span>
+              <div className="min-w-0">
+                <p className="text-[12.5px] font-medium text-success">En jeu</p>
+                <p className="mt-0.5 text-[11.5px] leading-relaxed text-muted">
+                  Minecraft est lancé. Tu peux jouer, puis fermer le jeu ou
+                  l'arrêter depuis Accueil.
+                </p>
+              </div>
+            </div>
+          )}
+
+          {activeJob && !inGame && (
+            <div className="animate-eclat-rise mt-5 rounded-xl border border-line bg-bg/35 p-4">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <p className="text-[12px] font-medium">{activeJob.message}</p>
-                <span className="font-display text-sm font-semibold text-accent">
-                  {Math.round(activeJob.percent)} %
-                </span>
+                {hasProgress && (
+                  <span className="font-display text-sm font-semibold text-accent">
+                    {Math.round(activeJob.percent)} %
+                  </span>
+                )}
               </div>
-              <div
-                role="progressbar"
-                aria-label={`Progression de la tâche : ${stageLabels[activeJob.stage] ?? activeJob.stage}`}
-                aria-valuemin={0}
-                aria-valuemax={100}
-                aria-valuenow={Math.round(activeJob.percent)}
-                className="mt-2.5 h-2 overflow-hidden rounded-full bg-panel-strong"
-              >
+              {hasProgress ? (
                 <div
-                  className="progress-shimmer h-full rounded-full bg-gradient-to-r from-accent to-[#ffca63] transition-[width] duration-300 ease-out"
-                  style={{
-                    width: `${Math.max(0, Math.min(100, activeJob.percent))}%`,
-                  }}
+                  role="progressbar"
+                  aria-label={`Progression de la tâche : ${stageLabels[activeJob.stage] ?? activeJob.stage}`}
+                  aria-valuemin={0}
+                  aria-valuemax={100}
+                  aria-valuenow={Math.round(activeJob.percent)}
+                  className="mt-2.5 h-2 overflow-hidden rounded-full bg-panel-strong"
+                >
+                  <div
+                    className="progress-shimmer h-full rounded-full bg-gradient-to-r from-accent to-[#ffca63] transition-[width] duration-300 ease-out"
+                    style={{
+                      width: `${Math.max(0, Math.min(100, activeJob.percent))}%`,
+                    }}
+                  />
+                </div>
+              ) : (
+                <div
+                  role="progressbar"
+                  aria-label={`Progression de la tâche : ${stageLabels[activeJob.stage] ?? activeJob.stage}`}
+                  className="progress-indeterminate mt-2.5 h-2 overflow-hidden rounded-full bg-panel-strong"
                 />
-              </div>
+              )}
               <div className="mt-2 flex justify-between text-[11px] text-subtle">
                 <span>{stageLabels[activeJob.stage] ?? activeJob.stage}</span>
                 <span>

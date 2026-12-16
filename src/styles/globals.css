@@ -319,6 +319,36 @@ textarea {
   animation: eclat-shimmer 1.8s ease-in-out infinite;
 }
 
+@keyframes eclat-indeterminate {
+  0% {
+    transform: translateX(-110%);
+  }
+  100% {
+    transform: translateX(290%);
+  }
+}
+
+.progress-indeterminate {
+  position: relative;
+}
+
+.progress-indeterminate::after {
+  content: "";
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 0;
+  width: 36%;
+  border-radius: 9999px;
+  background: linear-gradient(
+    90deg,
+    transparent,
+    var(--accent) 50%,
+    transparent
+  );
+  animation: eclat-indeterminate 1.5s ease-in-out infinite;
+}
+
 @keyframes eclat-toast-in {
   from {
     opacity: 0;

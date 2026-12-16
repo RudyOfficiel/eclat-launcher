@@ -375,6 +375,16 @@ pub fn spawn(plan: &LaunchPlan) -> Result<Child, EclatError> {
     })
 }
 
+/// Reconnaît, dans la sortie de Minecraft, une ligne qui prouve que le jeu a
+/// fini de démarrer et affiche son écran principal.
+pub fn line_marks_game_started(line: &str) -> bool {
+    let lower = line.to_lowercase();
+    lower.contains("sound engine started")
+        || lower.contains("reloading resourcemanager")
+        || lower.contains("narrator library")
+        || (lower.contains("created:") && lower.contains("minecraft:textures/atlas"))
+}
+
 /// Explique l'arrêt de Minecraft en français, sans afficher de code brut.
 /// Le début du journal est consulté d'abord : il nomme souvent la cause
 /// réelle (mémoire, mod incompatible, pilote graphique).
@@ -588,6 +598,28 @@ mod tests {
 
         let killed = explain_exit(None, "");
         assert!(killed.contains("brutalement"), "{killed}");
+    }
+
+    #[test]
+    fn detects_when_minecraft_has_started() {
+        assert!(line_marks_game_started(
+            "[Render thread/INFO]: Sound engine started"
+        ));
+        assert!(line_marks_game_started(
+            "[Render thread/INFO]: Reloading ResourceManager: vanilla"
+        ));
+        assert!(line_marks_game_started(
+            "[Render thread/INFO]: Created: 1024x512x4 minecraft:textures/atlas/blocks.png-atlas"
+        ));
+        assert!(line_marks_game_started(
+            "[Render thread/INFO]: Narrator library for x64 successfully loaded"
+        ));
+        assert!(!line_marks_game_started(
+            "[Render thread/INFO]: Setting user: Joueur"
+        ));
+        assert!(!line_marks_game_started(
+            "[main/ERROR]: java.lang.OutOfMemoryError: Java heap space"
+        ));
     }
 
     #[test]

@@ -11,6 +11,8 @@ Interface React en français, moteur Rust, application Tauri 2.
 
 ![Accueil d'Éclat Launcher](docs/captures/01-accueil.png)
 
+![Accueil pendant une partie : état En jeu](docs/captures/08-accueil-en-jeu.png)
+
 ![Onglet Mods : les mods les plus téléchargés sans recherche](docs/captures/02-mods.png)
 
 ![Onglet Modpacks : les modpacks .mrpack les plus téléchargés sans recherche](docs/captures/07-modpacks.png)

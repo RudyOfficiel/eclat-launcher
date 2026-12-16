@@ -1,6 +1,7 @@
 use std::collections::HashSet;
 use std::io::{Read, Seek, SeekFrom, Write};
 use std::path::Path;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
@@ -708,17 +709,20 @@ pub async fn start_launch(
             }
         }
 
+        let game_started = Arc::new(AtomicBool::new(false));
         let stdout_thread = spawn_log_reader(
             child.stdout.take(),
             app_for_task.clone(),
             job_id_for_task.clone(),
             Arc::clone(&log_file),
+            Arc::clone(&game_started),
         );
         let stderr_thread = spawn_log_reader(
             child.stderr.take(),
             app_for_task.clone(),
             job_id_for_task.clone(),
             Arc::clone(&log_file),
+            Arc::clone(&game_started),
         );
 
         // Attendre la fin de Minecraft dans un thread bloquant dédié pour ne
@@ -980,6 +984,7 @@ fn emit_log_line(
     job_id: &str,
     log_file: &Arc<Mutex<Option<std::fs::File>>>,
     raw: &[u8],
+    game_started: &AtomicBool,
 ) {
     let line = String::from_utf8_lossy(raw)
         .trim_end_matches('\r')
@@ -994,9 +999,27 @@ fn emit_log_line(
         "launch://log",
         LaunchLogEvent {
             job_id: job_id.to_string(),
-            line,
+            line: line.clone(),
         },
     );
+    // Le jeu reste « en cours » tant que le processus tourne. Dès que sa
+    // sortie montre que l'écran principal est prêt, on signale « En jeu ».
+    if !game_started.load(Ordering::Relaxed)
+        && core_minecraft::launch::line_marks_game_started(&line)
+    {
+        game_started.store(true, Ordering::Relaxed);
+        emit_progress(
+            app,
+            job_id,
+            "launch",
+            "running",
+            "Minecraft est lancé",
+            0,
+            0,
+            0,
+            0,
+        );
+    }
 }
 
 fn spawn_log_reader<R: std::io::Read + Send + 'static>(
@@ -1004,6 +1027,7 @@ fn spawn_log_reader<R: std::io::Read + Send + 'static>(
     app: AppHandle,
     job_id: String,
     log_file: Arc<Mutex<Option<std::fs::File>>>,
+    game_started: Arc<AtomicBool>,
 ) -> Option<std::thread::JoinHandle<()>> {
     let mut stream = stream?;
     Some(std::thread::spawn(move || {
@@ -1018,7 +1042,7 @@ fn spawn_log_reader<R: std::io::Read + Send + 'static>(
             for &byte in &buffer[..read] {
                 if byte == b'\n' {
                     if !discarding {
-                        emit_log_line(&app, &job_id, &log_file, &line);
+                        emit_log_line(&app, &job_id, &log_file, &line, &game_started);
                     }
                     line.clear();
                     discarding = false;
@@ -1027,7 +1051,7 @@ fn spawn_log_reader<R: std::io::Read + Send + 'static>(
                         line.push(byte);
                     } else {
                         // Ligne trop longue : on la coupe sans interrompre la lecture.
-                        emit_log_line(&app, &job_id, &log_file, &line);
+                        emit_log_line(&app, &job_id, &log_file, &line, &game_started);
                         line.clear();
                         discarding = true;
                     }
@@ -1035,7 +1059,7 @@ fn spawn_log_reader<R: std::io::Read + Send + 'static>(
             }
         }
         if !discarding && !line.is_empty() {
-            emit_log_line(&app, &job_id, &log_file, &line);
+            emit_log_line(&app, &job_id, &log_file, &line, &game_started);
         }
     }))
 }
