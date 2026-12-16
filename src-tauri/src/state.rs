@@ -48,6 +48,11 @@ impl JobManager {
                 return Err(EclatError::Validation(message.to_string()));
             }
         }
+        if kind == "install" && jobs.values().any(|job| job.kind == "install") {
+            return Err(EclatError::Validation(
+                "Une installation est déjà en cours. Attends la fin ou annule-la.".to_string(),
+            ));
+        }
         let id = Uuid::new_v4().to_string();
         let cancel = CancellationToken::new();
         let pid = Arc::new(Mutex::new(None));

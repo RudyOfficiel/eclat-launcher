@@ -29,14 +29,16 @@ sécurité et ne le partage pas.
 Éclat Launcher contacte uniquement :
 
 - les serveurs de Mojang (`launchermeta.mojang.com`, `piston-meta.mojang.com`,
-  `piston-data.mojang.com`, `resources.download.minecraft.net`,
-  `launchercontent.mojang.com`) pour les versions, les bibliothèques, les
+  `piston-data.mojang.com`, `libraries.minecraft.net`,
+  `resources.download.minecraft.net`) pour les versions, les bibliothèques, les
   assets, Java et les journaux ;
 - l'API et le CDN de Modrinth (`api.modrinth.com`, `cdn.modrinth.com`,
   `cdn-raw.modrinth.com`) pour la recherche, les versions, les fichiers et les
   icônes des mods ;
-- les dépôts Maven de Fabric, Quilt, Forge et NeoForge pour les loaders et
-  leurs bibliothèques ;
+- les serveurs de Fabric et Quilt (`meta.fabricmc.net`, `maven.fabricmc.net`,
+  `meta.quiltmc.org`, `maven.quiltmc.org`) et les dépôts Maven de Forge et
+  NeoForge (`maven.minecraftforge.net`, `maven.neoforged.net`) pour les loaders
+  et leurs bibliothèques ;
 - GitHub (`github.com`, `objects.githubusercontent.com`) pour vérifier les
   mises à jour au démarrage (au plus une fois toutes les 24 heures si l'option
   est cochée), télécharger l'installateur d'une mise à jour acceptée, et ouvrir

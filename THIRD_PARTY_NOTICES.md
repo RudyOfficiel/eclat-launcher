@@ -47,6 +47,4 @@ Microsoft.
 
 ## Ressources graphiques
 
-L'icône et les logos d'Éclat Launcher ont été créés pour le projet.
-L'image de fond `public/backgrounds/hero.jpg` provient du projet ; sa source
-exacte doit être conservée avec le dépôt.
+L'icône, les logos et les dégradés de l'interface ont été créés pour le projet.

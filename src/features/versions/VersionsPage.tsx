@@ -68,6 +68,18 @@ export function VersionsPage() {
   const [pendingJobs, setPendingJobs] = useState<Record<string, string>>({});
 
   useEffect(() => {
+    setPendingJobs((previous) => {
+      const next: Record<string, string> = {};
+      let changed = false;
+      for (const [versionId, jobId] of Object.entries(previous)) {
+        if (jobs[jobId]) next[versionId] = jobId;
+        else changed = true;
+      }
+      return changed ? next : previous;
+    });
+  }, [jobs]);
+
+  useEffect(() => {
     let cancelled = false;
     setLoading(true);
     setError(null);

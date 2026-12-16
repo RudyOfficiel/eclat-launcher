@@ -227,9 +227,12 @@ fn delete_profile_blocking(
 
     let removed_backups = remove_directory(&paths.backups_dir().join(id))?;
 
-    let removed_versions = remove_unused_versions(paths, db, &candidate_versions, &kept_versions)?;
-
     repo.delete(id)?;
+
+    // Le nettoyage des versions est un complément : le profil est déjà supprimé,
+    // une version restante ne doit pas laisser un profil sans ses données.
+    let removed_versions =
+        remove_unused_versions(paths, db, &candidate_versions, &kept_versions).unwrap_or_default();
 
     let store = SettingsStore::new(db);
     let mut settings = store.load()?;
@@ -788,20 +791,31 @@ async fn start_loader_install(
 
         match result {
             Ok(install) => {
-                if let Ok(mut stored) = ProfileRepo::new(&state.db).get(&profile_for_task.id) {
+                let saved = (|| -> Result<(), EclatError> {
+                    let repo = ProfileRepo::new(&state.db);
+                    let mut stored = repo.get(&profile_for_task.id)?;
                     stored.loader_version = Some(install.loader_version.clone());
                     if let Some(target) = &target_mc_version {
                         stored.mc_version = target.clone();
                     }
-                    let _ = ProfileRepo::new(&state.db).update(&stored);
+                    repo.update(&stored)
+                })();
+                match saved {
+                    Ok(()) => emit_finished(
+                        &app_for_task,
+                        &job_id_for_task,
+                        "install",
+                        true,
+                        &format!("{} est installé.", install.version_id),
+                    ),
+                    Err(error) => emit_finished(
+                        &app_for_task,
+                        &job_id_for_task,
+                        "install",
+                        false,
+                        &friendly_message(&error),
+                    ),
                 }
-                emit_finished(
-                    &app_for_task,
-                    &job_id_for_task,
-                    "install",
-                    true,
-                    &format!("{} est installé.", install.version_id),
-                );
             }
             Err(error) => {
                 let message = match error {

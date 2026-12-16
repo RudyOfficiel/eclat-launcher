@@ -26,6 +26,7 @@ import { Input } from "../../components/ui/Input";
 import { errorMessage, isTauri } from "../../lib/ipc";
 import {
   modsIpc,
+  safeIconUrl,
   type InstalledMod,
   type ModSearchHit,
 } from "../../lib/ipcMods";
@@ -35,8 +36,6 @@ import { useToastStore } from "../../stores/toasts";
 import { loaderLabels, type LoaderKind } from "../../types";
 
 const supportedLoaders: LoaderKind[] = ["fabric", "quilt", "forge", "neoforge"];
-
-const ICON_HOSTS = new Set(["cdn.modrinth.com", "cdn-raw.modrinth.com"]);
 
 function formatDownloads(value: number): string {
   return new Intl.NumberFormat("fr-FR", {
@@ -55,19 +54,6 @@ function formatBytes(value: number): string {
     unit += 1;
   }
   return `${size.toFixed(unit === 0 ? 0 : 1)} ${units[unit]}`;
-}
-
-function safeIconUrl(value: string | null): string | null {
-  if (!value) return null;
-  try {
-    const url = new URL(value);
-    if (url.protocol === "https:" && ICON_HOSTS.has(url.hostname)) {
-      return url.toString();
-    }
-  } catch {
-    // URL invalide : l'icône de secours est utilisée.
-  }
-  return null;
 }
 
 function mergeHits(current: ModSearchHit[], incoming: ModSearchHit[]): ModSearchHit[] {
@@ -292,6 +278,7 @@ export function ModsPage() {
     const seq = offset === 0 ? ++requestSeq.current : requestSeq.current;
     if (offset === 0) {
       setLoading(true);
+      setLoadingMore(false);
       setError(null);
     } else {
       setLoadingMore(true);
@@ -635,7 +622,7 @@ export function ModsPage() {
             <Button
               variant="secondary"
               size="sm"
-              disabled={loadingMore}
+              disabled={loading || loadingMore}
               onClick={() => void search(nextOffset, submittedQuery)}
             >
               {loadingMore && <Loader2 className="h-3.5 w-3.5 animate-spin" />}

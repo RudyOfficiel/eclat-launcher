@@ -154,8 +154,16 @@ export function SettingsPage() {
 
   useEffect(() => {
     // Un changement externe (thème depuis la barre de titre, import, etc.) ne
-    // doit pas écraser un brouillon en cours d'édition.
-    if (dirtyRef.current) return;
+    // doit pas écraser un brouillon en cours d'édition. Le thème est appliqué
+    // tout de suite par la barre de titre : on le garde synchronisé.
+    if (dirtyRef.current) {
+      setForm((previous) =>
+        previous.theme === settings.theme
+          ? previous
+          : { ...previous, theme: settings.theme },
+      );
+      return;
+    }
     setForm(settings);
     setWidthText(String(settings.resolutionWidth));
     setHeightText(String(settings.resolutionHeight));
@@ -381,9 +389,29 @@ export function SettingsPage() {
     }
     setTransferBusy("import");
     try {
-      const report = await ipc.importAll(importCandidate);
-      await reloadAfterImport();
-      resetDraft(useAppStore.getState().settings);
+      let report;
+      try {
+        report = await ipc.importAll(importCandidate);
+      } catch (err) {
+        push({
+          tone: "error",
+          title: "Import impossible",
+          message: errorMessage(err),
+        });
+        return;
+      }
+      try {
+        await reloadAfterImport();
+        resetDraft(useAppStore.getState().settings);
+      } catch (err) {
+        setImportCandidate(null);
+        push({
+          tone: "error",
+          title: "Import terminé, rechargement impossible",
+          message: `${errorMessage(err)} Redémarre le launcher pour voir les données importées.`,
+        });
+        return;
+      }
       const parts = [
         plural(report.profilesAdded, "profil ajouté", "profils ajoutés"),
       ];
@@ -413,12 +441,6 @@ export function SettingsPage() {
         message: `${parts.join(", ")}.`,
       });
       setImportCandidate(null);
-    } catch (err) {
-      push({
-        tone: "error",
-        title: "Import impossible",
-        message: errorMessage(err),
-      });
     } finally {
       setTransferBusy(null);
     }
@@ -608,7 +630,7 @@ export function SettingsPage() {
         <Section
           icon={Coffee}
           title="Java"
-          description="Java 25 est téléchargé depuis Mojang si aucun Java compatible n'est trouvé."
+          description="Le Java requis par la version est téléchargé depuis Mojang si aucun Java compatible n'est trouvé."
         >
           <Field
             label="Chemin de Java"
@@ -620,6 +642,7 @@ export function SettingsPage() {
                 onChange={(event) =>
                   patch({ javaPath: event.target.value.trim() || null })
                 }
+                aria-label="Chemin de Java"
                 placeholder="C:\Program Files\Java\jdk-25\bin\java.exe"
               />
               <Button

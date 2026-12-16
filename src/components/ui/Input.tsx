@@ -69,13 +69,20 @@ export function Field({
   const firstElement = isValidElement<Record<string, unknown>>(first)
     ? (first as ReactElement<Record<string, unknown>>)
     : null;
+  const isFormControl =
+    firstElement !== null &&
+    (firstElement.type === Input ||
+      firstElement.type === Textarea ||
+      firstElement.type === Select ||
+      (typeof firstElement.type === "string" &&
+        ["input", "textarea", "select"].includes(firstElement.type)));
   const existingId =
-    firstElement && typeof firstElement.props.id === "string"
+    isFormControl && typeof firstElement.props.id === "string"
       ? firstElement.props.id
       : null;
-  const htmlFor = existingId ?? controlId;
+  const htmlFor = isFormControl ? existingId ?? controlId : undefined;
   const describedBy = error || hint ? messageId : undefined;
-  const cloned = firstElement
+  const cloned = isFormControl
     ? cloneElement(firstElement, {
         id: htmlFor,
         "aria-describedby":
@@ -90,7 +97,7 @@ export function Field({
         "aria-invalid": error ? true : firstElement.props["aria-invalid"],
       })
     : first;
-  const rest = firstElement ? items.slice(1) : items;
+  const rest = isFormControl ? items.slice(1) : items;
 
   return (
     <div className={cn("block", className)}>

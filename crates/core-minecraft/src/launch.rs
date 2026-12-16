@@ -1,5 +1,5 @@
 use std::collections::{HashMap, HashSet};
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
 
 use core_java::JavaInstallation;
@@ -53,6 +53,18 @@ pub fn offline_uuid(username: &str) -> String {
     Uuid::from_bytes(bytes).to_string()
 }
 
+fn natives_library_path(natives_dir: &Path) -> PathBuf {
+    let flat = natives_dir.join("java");
+    let has_binary = std::fs::read_dir(&flat)
+        .map(|entries| entries.flatten().any(|entry| entry.path().is_file()))
+        .unwrap_or(false);
+    if has_binary {
+        flat
+    } else {
+        natives_dir.to_path_buf()
+    }
+}
+
 pub fn read_version_json(paths: &AppPaths, version_id: &str) -> Result<VersionJson, EclatError> {
     let path = paths
         .version_dir(version_id)?
@@ -100,6 +112,7 @@ pub fn build_launch_plan(
             "Les bibliothèques natives sont absentes. Réinstalle la version.".to_string(),
         ));
     }
+    let natives_library_path = natives_library_path(&natives_dir);
     let game_dir = paths.instance_dir(&profile.id)?;
     std::fs::create_dir_all(&game_dir)?;
 
@@ -204,12 +217,19 @@ pub fn build_launch_plan(
 
     if let Some(arguments) = &version.arguments {
         for argument in evaluate_arguments(&arguments.jvm, &context, &substitutions)? {
-            jvm_args.push(argument);
+            if argument.starts_with("-Djava.library.path=") {
+                jvm_args.push(format!(
+                    "-Djava.library.path={}",
+                    natives_library_path.to_string_lossy()
+                ));
+            } else {
+                jvm_args.push(argument);
+            }
         }
     } else {
         jvm_args.push(format!(
             "-Djava.library.path={}",
-            natives_dir.to_string_lossy()
+            natives_library_path.to_string_lossy()
         ));
         jvm_args.push("-cp".to_string());
         jvm_args.push(classpath.clone());
@@ -259,7 +279,7 @@ pub fn build_launch_plan(
     {
         jvm_args.push(format!(
             "-Djava.library.path={}",
-            natives_dir.to_string_lossy()
+            natives_library_path.to_string_lossy()
         ));
     }
 
@@ -678,7 +698,9 @@ mod tests {
         }
 
         let natives = paths.natives_dir("26.4").expect("natives");
-        std::fs::create_dir_all(&natives).expect("natives dir");
+        std::fs::create_dir_all(natives.join("java")).expect("natives dir");
+        std::fs::write(natives.join("java").join("lwjgl.dll"), b"native")
+            .expect("native file");
         let log_configs = paths.log_configs_dir();
         std::fs::create_dir_all(&log_configs).expect("logs dir");
         std::fs::write(log_configs.join("client-1.21.2.xml"), b"<Configuration/>")
@@ -729,8 +751,12 @@ mod tests {
         assert!(plan.args.contains(&"--assetIndex".to_string()));
         assert!(plan.args.contains(&"36".to_string()));
         assert!(plan.args.contains(&"--fullscreen".to_string()));
+        let expected_native_path = format!(
+            "-Djava.library.path={}",
+            natives.join("java").display()
+        );
         assert!(plan.args.iter().any(|argument| {
-            argument == &format!("-Djava.library.path={}", natives.join("java").display())
+            argument.replace('\\', "/") == expected_native_path.replace('\\', "/")
         }));
         assert!(!plan.args.contains(&"--width".to_string()));
         assert!(plan

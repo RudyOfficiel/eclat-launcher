@@ -178,7 +178,8 @@ pub async fn install_loader_profile_from_urls(
     let version_id = loader_version_id(profile, &loader_version);
     let merged = build_merged_version(&base, &loader_profile, &version_id)?;
 
-    let tasks = library_tasks(paths, &merged.added_libraries)?;
+    let mut tasks = library_tasks(paths, &merged.added_libraries)?;
+    fill_missing_library_hashes(&client, &mut tasks).await?;
     let total = tasks.len();
     emit(
         &on_progress,
@@ -294,6 +295,66 @@ pub async fn install_loader_profile_from_urls(
         loader: profile.loader,
         loader_version,
     })
+}
+
+pub(crate) async fn fill_missing_library_hashes(
+    client: &reqwest::Client,
+    tasks: &mut [DownloadTask],
+) -> Result<(), EclatError> {
+    for task in tasks {
+        if task.sha1.is_none() {
+            task.sha1 = Some(
+                fetch_sha1_sidecar(client, &task.url, "la bibliothèque du loader").await?,
+            );
+        }
+    }
+    Ok(())
+}
+
+pub(crate) async fn fetch_sha1_sidecar(
+    client: &reqwest::Client,
+    url: &str,
+    label: &str,
+) -> Result<String, EclatError> {
+    let checksum_url = format!("{url}.sha1");
+    downloader::validate_download_url(&checksum_url)?;
+    let mut response = client.get(&checksum_url).send().await.map_err(|_| {
+        EclatError::Internal(format!(
+            "Impossible de vérifier l'empreinte SHA-1 de {label}."
+        ))
+    })?;
+    if !response.status().is_success() {
+        return Err(EclatError::Validation(format!(
+            "L'empreinte SHA-1 de {label} est introuvable. Installation refusée par sécurité."
+        )));
+    }
+    if response.content_length().is_some_and(|length| length > 1024) {
+        return Err(EclatError::Validation(format!(
+            "L'empreinte SHA-1 publiée pour {label} est invalide."
+        )));
+    }
+    let mut bytes = Vec::new();
+    while let Some(chunk) = response.chunk().await.map_err(|_| {
+        EclatError::Internal(format!(
+            "Lecture de l'empreinte de {label} interrompue."
+        ))
+    })? {
+        if bytes.len() + chunk.len() > 1024 {
+            return Err(EclatError::Validation(format!(
+                "L'empreinte SHA-1 publiée pour {label} est invalide."
+            )));
+        }
+        bytes.extend_from_slice(&chunk);
+    }
+    let text = String::from_utf8_lossy(&bytes);
+    let token = text.split_whitespace().next().unwrap_or("").trim();
+    if token.len() == 40 && token.chars().all(|character| character.is_ascii_hexdigit()) {
+        Ok(token.to_ascii_lowercase())
+    } else {
+        Err(EclatError::Validation(format!(
+            "L'empreinte SHA-1 publiée pour {label} est invalide. Installation refusée."
+        )))
+    }
 }
 
 pub(crate) fn library_tasks(

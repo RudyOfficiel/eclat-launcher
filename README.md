@@ -21,8 +21,9 @@ Interface React en français, moteur Rust, application Tauri 2.
 
 La dernière version publiée se trouve dans les
 [Releases GitHub](https://github.com/RudyOfficiel/eclat-launcher/releases/latest).
-Télécharge l'installeur `Eclat Launcher_<version>_x64-setup.exe` (la 0.4.3
-correspond à `Eclat Launcher_0.4.3_x64-setup.exe`) et lance-le.
+Télécharge l'installeur publié (par exemple
+`Eclat.Launcher_0.4.3_x64-setup.exe` : GitHub remplace les espaces du nom par
+des points) et lance-le.
 
 - L'installeur s'installe pour l'utilisateur courant, sans droits
   administrateur, et ses pages sont en français.
@@ -34,8 +35,8 @@ correspond à `Eclat Launcher_0.4.3_x64-setup.exe`) et lance-le.
   installation.
 - Configuration requise : Windows 10 (1803 ou plus récent) ou Windows 11, 64
   bits, Microsoft Edge WebView2 (présent par défaut sur Windows 11 et Windows 10
-  récent), Java 25 téléchargé automatiquement au premier lancement ou un Java
-  installé sur le PC.
+  récent), le Java requis par la version, téléchargé automatiquement au premier
+  lancement si besoin, ou un Java déjà installé sur le PC.
 
 ## Présentation
 
@@ -50,8 +51,8 @@ ces connexions. La connexion Microsoft n'est pas disponible dans cette version.
 ## Fonctionnalités
 
 - **Accueil** : profil actif, état de la version, progression par étapes,
-  annulation et historique de session. Le bouton JOUER installe la version ou
-  le loader s'il manque, puis lance le jeu.
+  annulation et historique de session. Le bouton JOUER lance le jeu ; s'il
+  manque la version ou le loader, il propose de l'installer d'abord.
 - **Lancement sans fenêtre de console** : Java et les installateurs de loaders
   démarrent sans terminal visible sous Windows ; seule la fenêtre de Minecraft
   s'ouvre.
@@ -100,8 +101,10 @@ ces connexions. La connexion Microsoft n'est pas disponible dans cette version.
 
 - Les téléchargements vérifient l'empreinte publiée (SHA-1). Elle est
   **obligatoire** pour les fichiers Mojang, Java, les installateurs
-  Forge/NeoForge et les mods ; les bibliothèques de loaders sont vérifiées
-  quand elles la publient, et une empreinte présente mais invalide est refusée.
+  Forge/NeoForge et les mods. Les bibliothèques de loaders sont vérifiées avec
+  l'empreinte publiée dans leurs métadonnées ou, à défaut, avec le fichier
+  `.sha1` de leur dépôt Maven ; une empreinte présente mais invalide est
+  refusée.
 - Les archives (sauvegardes, import complet, installateurs) sont contrôlées :
   chemins interdits refusés, tailles et nombres d'entrées plafonnés, restauration
   limitée aux dossiers de jeu prévus.
@@ -167,8 +170,9 @@ scripts/                icône et vérification Windows
   Forge et NeoForge ont été exécutés avec succès sous Linux, sans lancer le jeu.
 - L'installeur et les mises à jour réelles sous Windows restent à confirmer sur
   un PC Windows (installation, passage d'une version à la suivante, redémarrage).
-- Les tests d'intégration du moteur ne s'exécutent que sous Unix à ce jour ; la
-  compilation Windows est vérifiée par la CI.
+- Certains tests d'intégration du moteur (téléchargements simulés) ne
+  s'exécutent que sous Unix ; la CI Windows exécute les tests unitaires et
+  vérifie la compilation de l'application et de l'installeur.
 - Une seule version de jeu est testée en profondeur : 26.4. Les versions
   anciennes à assets virtuels ne sont pas garanties.
 - Les captures d'écran et l'interface web sont vérifiées dans l'aperçu

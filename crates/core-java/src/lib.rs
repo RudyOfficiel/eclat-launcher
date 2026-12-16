@@ -649,6 +649,7 @@ mod tests {
         }
     }
 
+    #[cfg(unix)]
     #[tokio::test]
     async fn installs_a_runtime_from_a_manifest() {
         let server = MockServer::start().await;
@@ -740,5 +741,14 @@ mod tests {
             .join("test-runtime")
             .join("lib/modules")
             .is_file());
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn refuses_a_custom_java_that_is_not_java_exe() {
+        let directory = tempfile::tempdir().expect("temp dir");
+        let fake = directory.path().join("outil.exe");
+        std::fs::write(&fake, b"not java").expect("fake");
+        assert!(probe_java(&fake).is_none());
     }
 }

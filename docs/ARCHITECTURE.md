@@ -98,7 +98,7 @@ get_java_installations() -> JavaInstallation[]
 get_app_paths() -> { root, instances, shared, logs, backups }
 read_latest_log() -> string[]
 
-start_install(profileId, versionId) -> jobId
+start_install(profileId, versionId, installerVersion?) -> jobId
 start_launch(profileId) -> jobId
 cancel_job(jobId) -> bool
 
@@ -150,6 +150,7 @@ job://progress   { jobId, kind, stage, message, current, total,
 job://finished   { jobId, kind, ok, message }
 launch://log     { jobId, line }
 update://progress   { downloaded, total, percent }
+update://verifying {}
 update://installing {}
 ```
 
@@ -418,7 +419,7 @@ L'annulation arrête le téléchargement ou tue le processus Java. Sous Windows,
 
 | Vérification | Résultat |
 |---|---|
-| `cargo test --workspace` | 113 tests réussis et 2 tests réseau ignorés lors de la vérification locale de la 0.4.3 (16 décembre 2026), dont les nouveaux tests ciblés (sécurité des chemins, archives, restauration, arguments JVM, charge utile, import, manifeste de mods) ; la CI les rejoue sous Windows |
+| `cargo test --workspace` | 113 tests réussis et 2 tests réseau ignorés sous Linux lors de la vérification de la 0.4.3, dont les nouveaux tests ciblés (sécurité des chemins, archives, restauration, arguments JVM, charge utile, import, manifeste de mods) ; sous Windows, la CI exécute les tests unitaires et les tests multiplateformes |
 | Messages de mise à jour | Tests unitaires réussis : réseau, version absente, signature invalide, droits Windows, échec d'installation |
 | Export et import complets | Tests unitaires réussis : profils, réglages, sauvegardes, doublons renommés, archive étrangère refusée |
 | Mods les plus téléchargés sans requête | Test unitaire réussi ; aperçu navigateur vérifié : 4 751 mods Fabric 26.4, Fabric API en tête, icônes réelles |
@@ -483,8 +484,9 @@ Linux, mais ne lance pas le jeu.
   réel, y compris pour la 0.4.3.
 - Aucun lancement réel de Minecraft n'a été observé, que ce soit Vanilla,
   Fabric, Quilt, Forge ou NeoForge.
-- Les tests d'intégration du moteur (`install_flow`, `loader_flow`) sont
-  limités à Unix ; Forge/NeoForge n'ont pas de test mocké complet.
+- Les tests d'intégration du moteur (`install_flow`, `loader_flow`) et le test
+  d'installation Java simulée sont limités à Unix ; Forge/NeoForge n'ont pas
+  de test mocké complet.
 - Le basculement de thème est appliqué immédiatement dans le DOM et conservé
   même si l'enregistrement échoue ; il reste à confirmer dans la fenêtre Tauri
   sous Windows.

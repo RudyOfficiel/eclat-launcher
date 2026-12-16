@@ -192,19 +192,25 @@ function mockUpdateProfile(id: string, input: NewProfile): Profile {
   const index = profiles.findIndex((profile) => profile.id === id);
   if (index < 0) throw new Error("Ce profil n'existe pas.");
   const existing = profiles[index];
+  const loaderChanged =
+    parsed.loader !== existing.loader ||
+    parsed.mcVersion.trim() !== existing.mcVersion.trim();
+  const loaderVersion =
+    parsed.loader === "vanilla" || loaderChanged
+      ? null
+      : input.loaderVersion === undefined
+        ? existing.loaderVersion
+        : parsed.loaderVersion ?? null;
   const updated: Profile = {
     ...existing,
     name: parsed.name,
-    // Un champ omis conserve la valeur existante ; `null` l'efface.
+    // Un pseudo omis conserve la valeur existante ; `null` l'efface.
     playerName:
       input.playerName === undefined ? existing.playerName : parsed.playerName,
     description: parsed.description,
     mcVersion: parsed.mcVersion,
     loader: parsed.loader,
-    loaderVersion:
-      input.loaderVersion === undefined
-        ? existing.loaderVersion
-        : parsed.loaderVersion ?? null,
+    loaderVersion,
     ramMb: parsed.ramMb,
     updatedAt: new Date().toISOString(),
   };

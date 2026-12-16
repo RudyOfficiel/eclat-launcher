@@ -2,7 +2,7 @@
 - Sécurité des mods : le manifeste local est validé (plus de suppression ou de lecture hors du dossier mods) et l'empreinte SHA-1 est obligatoire avant d'installer un fichier.
 - Forge et NeoForge : l'empreinte SHA-1 de l'installateur officiel est désormais exigée ; sans elle, l'installation s'arrête. Les bibliothèques avec classifieurs sont aussi téléchargées.
 - Export complet : l'emplacement doit être un fichier `.zip` hors du dossier de données, et l'archive est écrite puis renommée sans écrasement silencieux.
-- Téléchargements et Java : URLs HTTPS contrôlées, redirections limitées, plafonds de taille et d'entrées, nettoyage des fichiers temporaires ; un Java personnalisé doit être `java.exe` ou `javaw.exe` et sa détection a un délai maximal.
+- Téléchargements et Java : URLs HTTPS contrôlées, redirections limitées, plafonds de taille et d'entrées, nettoyage des fichiers temporaires ; les bibliothèques de loaders sans empreinte dans leurs métadonnées sont vérifiées avec le fichier `.sha1` de leur dépôt Maven ; un Java personnalisé doit être `java.exe` ou `javaw.exe` et sa détection a un délai maximal.
 - Profils : modifier un profil ne perd plus sa version de loader ; changer la version via « Utiliser » réinitialise le loader ; installer une version depuis l'onglet Versions ne change plus le profil actif.
 - Lancement : la largeur et la hauteur choisies dans Paramètres sont transmises au jeu en mode fenêtré, les chemins Windows dans les arguments JVM gardent leurs antislashs et les arguments JVM ne peuvent plus casser le classpath.
 - Sauvegardes : la restauration fonctionne sur un profil neuf ou importé, et le dialogue indique exactement ce qui est remplacé.

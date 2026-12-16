@@ -7,7 +7,6 @@
 pub mod model;
 pub mod transfer;
 
-use std::collections::BTreeSet;
 use std::fs::File;
 use std::io::{BufReader, BufWriter, Read, Write};
 use std::path::{Component, Path, PathBuf};
@@ -157,15 +156,37 @@ fn part_of(destination: &Path) -> PathBuf {
     PathBuf::from(name)
 }
 
+fn backup_of(destination: &Path) -> PathBuf {
+    let mut name = destination.as_os_str().to_os_string();
+    name.push(".eclat-restore.bak");
+    PathBuf::from(name)
+}
+
 pub(crate) fn replace_file(temporary: &Path, destination: &Path) -> Result<(), EclatError> {
-    if destination.exists() {
-        std::fs::remove_file(destination).map_err(|error| io_error("Fichier non remplacé", error))?;
+    let backup = backup_of(destination);
+    let _ = std::fs::remove_file(&backup);
+    let had_previous = destination.exists();
+    if had_previous {
+        std::fs::rename(destination, &backup)
+            .map_err(|error| io_error("Fichier non remplacé", error))?;
     }
-    std::fs::rename(temporary, destination).map_err(|error| io_error("Fichier non enregistré", error))
+    if let Err(error) = std::fs::rename(temporary, destination) {
+        if had_previous {
+            let _ = std::fs::rename(&backup, destination);
+        }
+        return Err(io_error("Fichier non enregistré", error));
+    }
+    if had_previous {
+        let _ = std::fs::remove_file(&backup);
+    }
+    Ok(())
 }
 
 fn zip_file_stem(file_name: &str) -> Option<&str> {
     let extension_start = file_name.len().checked_sub(4)?;
+    if !file_name.is_char_boundary(extension_start) {
+        return None;
+    }
     let (stem, extension) = file_name.split_at(extension_start);
     if extension.eq_ignore_ascii_case(".zip") {
         Some(stem)
@@ -542,19 +563,6 @@ pub fn restore_backup(
         }
     }
 
-    let safety_backup_id = match create_backup(paths, profile, BackupKind::BeforeRestore) {
-        Ok(info) => Some(info.id),
-        // Une instance vide n'a rien à protéger. Toute autre erreur annule la
-        // restauration, car les fichiers actuels pourraient être perdus.
-        Err(EclatError::Validation(_)) | Err(EclatError::NotFound(_)) => None,
-        Err(error) => {
-            return Err(EclatError::Internal(format!(
-                "La sauvegarde de sécurité a échoué, restauration annulée : {}",
-                eclat_core::error::friendly_message(&error)
-            )))
-        }
-    };
-
     let file = File::open(&archive_path).map_err(|error| io_error("Sauvegarde non lue", error))?;
     let mut archive =
         ZipArchive::new(BufReader::new(file)).map_err(|error| zip_error("Zip illisible", error))?;
@@ -564,12 +572,11 @@ pub fn restore_backup(
         ));
     }
 
-    let mut restored_files = 0usize;
-    let mut restored_dirs = BTreeSet::new();
-    let mut total_bytes = 0u64;
-
+    // Première passe : toute l'archive est validée avant la moindre écriture.
+    let mut entries_to_restore: Vec<(usize, PathBuf, bool)> = Vec::new();
+    let mut declared_bytes = 0u64;
     for index in 0..archive.len() {
-        let mut entry = archive
+        let entry = archive
             .by_index(index)
             .map_err(|error| zip_error("Entrée illisible", error))?;
         let Some(relative) = entry.enclosed_name() else {
@@ -603,18 +610,47 @@ pub fn restore_backup(
                 "La sauvegarde contient un chemin interdit.".to_string(),
             ));
         }
+        let is_dir = entry.is_dir();
+        if !is_dir {
+            if entry.size() > MAX_ENTRY_BYTES {
+                return Err(EclatError::Validation(
+                    "Un fichier de la sauvegarde est trop volumineux.".to_string(),
+                ));
+            }
+            declared_bytes = declared_bytes.saturating_add(entry.size());
+            if declared_bytes > MAX_RESTORE_BYTES {
+                return Err(EclatError::Validation(
+                    "Cette sauvegarde dépasse la taille maximale autorisée.".to_string(),
+                ));
+            }
+        }
+        entries_to_restore.push((index, relative, is_dir));
+    }
 
-        if entry.is_dir() {
+    let safety_backup_id = match create_backup(paths, profile, BackupKind::BeforeRestore) {
+        Ok(info) => Some(info.id),
+        // Une instance vide n'a rien à protéger. Toute autre erreur annule la
+        // restauration, car les fichiers actuels pourraient être perdus.
+        Err(EclatError::Validation(_)) | Err(EclatError::NotFound(_)) => None,
+        Err(error) => {
+            return Err(EclatError::Internal(format!(
+                "La sauvegarde de sécurité a échoué, restauration annulée : {}",
+                eclat_core::error::friendly_message(&error)
+            )))
+        }
+    };
+
+    let mut restored_files = 0usize;
+    let mut total_bytes = 0u64;
+    for (index, relative, is_dir) in entries_to_restore {
+        let destination = instance.join(&relative);
+        if is_dir {
             std::fs::create_dir_all(&destination)?;
-            restored_dirs.insert(destination);
             continue;
         }
-        if entry.size() > MAX_ENTRY_BYTES {
-            return Err(EclatError::Validation(
-                "Un fichier de la sauvegarde est trop volumineux.".to_string(),
-            ));
-        }
-
+        let mut entry = archive
+            .by_index(index)
+            .map_err(|error| zip_error("Entrée illisible", error))?;
         if let Some(parent) = destination.parent() {
             std::fs::create_dir_all(parent)?;
         }
@@ -641,7 +677,6 @@ pub fn restore_backup(
         }
         restored_files += 1;
     }
-    let _ = restored_dirs;
 
     Ok(RestoreReport {
         restored_files,

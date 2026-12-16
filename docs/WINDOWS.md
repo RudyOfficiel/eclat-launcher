@@ -77,7 +77,9 @@ de signature de mise à jour.
 
 ## 4. Intégration continue GitHub Actions
 
-Le workflow `.github/workflows/windows.yml` s'exécute sur `windows-latest` :
+Le workflow `.github/workflows/windows.yml` exécute les jobs de vérification et
+de compilation sur `windows-latest` ; le job de publication finale tourne sur
+`ubuntu-latest` :
 
 - **Sur `main` et sur les pull requests** : vérification de l'interface
   (`npm run build`), tests Rust (`cargo test --workspace`), compilation de
@@ -85,9 +87,9 @@ Le workflow `.github/workflows/windows.yml` s'exécute sur `windows-latest` :
   temporaire. Les secrets de signature ne sont pas utilisés pour ces builds.
 - **Sur une étiquette `v*`** : en plus des vérifications, le workflow contrôle
   que l'étiquette correspond exactement à la version de l'application
-  (`package.json`, `src-tauri/tauri.conf.json`, `src-tauri/Cargo.toml`), puis
-  construit l'installeur signé (`.exe` + `.sig`), crée `latest.json` et publie
-  la Release GitHub.
+  (`package.json`, `package-lock.json`, `src-tauri/tauri.conf.json`,
+  `src-tauri/Cargo.toml`), puis construit l'installeur signé (`.exe` + `.sig`),
+  crée `latest.json` et publie la Release GitHub.
 
 Les actions tierces sont épinglées par un commit complet et les permissions par
 défaut sont en lecture seule ; seul le job de publication sur étiquette
@@ -167,10 +169,10 @@ et testée sur un PC Windows.
 - **Pas de lancement réel de Minecraft observé dans l'application Windows** :
   le code est compilé et testé, mais le lancement Vanilla, Fabric, Quilt, Forge
   et NeoForge sur Windows reste à confirmer.
-- **Tests d'intégration limités à Unix** : `install_flow` et `loader_flow`
-  utilisent un faux Java `sh` et ne s'exécutent pas sous Windows. Forge et
-  NeoForge réels ne sont pas couverts par un test automatisé (seul un test
-  réseau ignoré par défaut existe).
+- **Tests d'intégration limités à Unix** : `install_flow`, `loader_flow` et le
+  test d'installation Java simulée utilisent un faux Java `sh` et ne
+  s'exécutent pas sous Windows. Forge et NeoForge réels ne sont pas couverts
+  par un test automatisé (seul un test réseau ignoré par défaut existe).
 - **Mises à jour réelles** : le téléchargement, la vérification de signature et
   l'installation passive sous Windows restent à confirmer.
 - **Dépôt privé** : tant que le dépôt reste privé, les Releases ne sont pas

@@ -594,7 +594,7 @@ fn extract_natives(jars: &[(PathBuf, Vec<String>)], destination: &Path) -> Resul
                     if let Some(file_name) = relative.file_name() {
                         let flat_dir = temporary.join("java");
                         std::fs::create_dir_all(&flat_dir)?;
-                        let _ = std::fs::copy(&output, flat_dir.join(file_name));
+                        std::fs::copy(&output, flat_dir.join(file_name))?;
                     }
                 }
             }

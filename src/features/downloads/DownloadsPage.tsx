@@ -12,9 +12,8 @@ import { Badge } from "../../components/ui/Badge";
 import { Button } from "../../components/ui/Button";
 import { Card } from "../../components/ui/Card";
 import { ProgressBar } from "../../components/ui/ProgressBar";
-import { errorMessage, isTauri } from "../../lib/ipc";
+import { isTauri } from "../../lib/ipc";
 import { useJobsStore } from "../../stores/jobs";
-import { useToastStore } from "../../stores/toasts";
 
 const stageLabels: Record<string, string> = {
   preparing: "Préparation",
@@ -52,20 +51,7 @@ export function DownloadsPage() {
   const finished = useJobsStore((state) => state.finished);
   const cancel = useJobsStore((state) => state.cancel);
   const clearFinished = useJobsStore((state) => state.clearFinished);
-  const push = useToastStore((state) => state.push);
   const activeJobs = Object.values(jobs);
-
-  async function cancelJob(jobId: string) {
-    try {
-      await cancel(jobId);
-    } catch (err) {
-      push({
-        tone: "error",
-        title: "Annulation impossible",
-        message: errorMessage(err),
-      });
-    }
-  }
 
   return (
     <motion.div
@@ -157,7 +143,7 @@ export function DownloadsPage() {
                     <Button
                       variant="danger"
                       size="sm"
-                      onClick={() => void cancelJob(job.jobId)}
+                      onClick={() => void cancel(job.jobId)}
                     >
                       <XCircle className="h-3.5 w-3.5" />
                       Annuler

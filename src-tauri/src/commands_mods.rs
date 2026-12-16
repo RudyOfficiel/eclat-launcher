@@ -7,7 +7,18 @@ use core_profiles::{model::LoaderKind, repo::ProfileRepo};
 use eclat_core::error::{CommandError, EclatError};
 use tauri::State;
 
-use crate::state::AppState;
+use crate::state::{AppState, JobManager};
+
+struct JobGuard<'a> {
+    jobs: &'a JobManager,
+    id: String,
+}
+
+impl Drop for JobGuard<'_> {
+    fn drop(&mut self) {
+        self.jobs.finish(&self.id);
+    }
+}
 
 fn api() -> Result<ModrinthClient, CommandError> {
     let client = ModrinthClient::http_client().map_err(CommandError::from)?;
@@ -58,6 +69,14 @@ pub async fn install_mod(
     let profile = ProfileRepo::new(&state.db)
         .get(&profile_id)
         .map_err(CommandError::from)?;
+    let (job_id, _cancel, _pid) = state
+        .jobs
+        .create("mod", Some(&profile_id))
+        .map_err(CommandError::from)?;
+    let _job = JobGuard {
+        jobs: &state.jobs,
+        id: job_id,
+    };
     let _guard = state.try_data_lock().map_err(CommandError::from)?;
     let api = api()?;
     install_modrinth_mod(&api, &state.paths, &profile, &project_id)

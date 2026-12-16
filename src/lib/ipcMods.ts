@@ -56,7 +56,7 @@ interface RawHit {
   versions?: string[];
 }
 
-function safeIconUrl(value: string | null | undefined): string | null {
+export function safeIconUrl(value: string | null | undefined): string | null {
   if (!value) return null;
   try {
     const url = new URL(value);

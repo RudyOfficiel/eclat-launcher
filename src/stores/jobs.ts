@@ -19,6 +19,7 @@ const MAX_LOG_LINE_LENGTH = 4000;
  * d'ajouter la tâche à l'écran pour ne pas la laisser bloquée pour toujours.
  */
 const completedJobIds = new Set<string>();
+const MAX_COMPLETED_JOB_IDS = 500;
 let listenersPromise: Promise<void> | null = null;
 
 interface JobsStore {
@@ -73,6 +74,10 @@ export const useJobsStore = create<JobsStore>((set, get) => ({
           (event) => {
             const finished = event.payload;
             completedJobIds.add(finished.jobId);
+            if (completedJobIds.size > MAX_COMPLETED_JOB_IDS) {
+              const oldest = completedJobIds.values().next().value;
+              if (oldest !== undefined) completedJobIds.delete(oldest);
+            }
             set((state) => {
               const jobs = { ...state.jobs };
               delete jobs[finished.jobId];
@@ -134,6 +139,7 @@ export const useJobsStore = create<JobsStore>((set, get) => ({
   startInstall: async (profileId, versionId, installerVersion = false) => {
     set({ error: null });
     try {
+      await get().ensureListeners();
       const jobId = await ipc.startInstall(
         profileId,
         versionId,
@@ -174,6 +180,7 @@ export const useJobsStore = create<JobsStore>((set, get) => ({
   startLaunch: async (profileId) => {
     set({ error: null, logs: [] });
     try {
+      await get().ensureListeners();
       const jobId = await ipc.startLaunch(profileId);
       set((state) => {
         if (state.jobs[jobId] || completedJobIds.has(jobId)) return state;

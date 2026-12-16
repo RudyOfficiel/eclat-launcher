@@ -326,7 +326,7 @@ pub fn import_all_data(
             validate_id(&components[1])?;
             validate_file_component(&components[2])?;
             if components[2].len() > 4
-                && components[2][components[2].len() - 4..].eq_ignore_ascii_case(".zip")
+                && components[2].to_ascii_lowercase().ends_with(".zip")
             {
                 if backup_entries.len() >= MAX_FULL_IMPORT_BACKUPS {
                     return Err(EclatError::Validation(

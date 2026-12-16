@@ -462,18 +462,46 @@ fn read_manifest(mods: &Path) -> Result<ModManifest, EclatError> {
 fn write_manifest(mods: &Path, manifest: &ModManifest) -> Result<(), EclatError> {
     let path = manifest_path(mods);
     let temporary = mods.join(format!(".eclat-mods.json.tmp-{}", std::process::id()));
+    let backup = mods.join(format!(".eclat-mods.json.bak-{}", std::process::id()));
     let bytes = serde_json::to_vec_pretty(manifest)?;
     std::fs::write(&temporary, bytes)?;
-    if path.exists() {
-        std::fs::remove_file(&path)?;
+    let _ = std::fs::remove_file(&backup);
+    let had_previous = path.exists();
+    if had_previous {
+        if std::fs::rename(&path, &backup).is_err() {
+            let _ = std::fs::remove_file(&temporary);
+            return Err(EclatError::Internal(
+                "Le manifeste des mods n'a pas pu être enregistré.".to_string(),
+            ));
+        }
     }
-    std::fs::rename(&temporary, &path).map_err(|_| {
+    if std::fs::rename(&temporary, &path).is_err() {
         let _ = std::fs::remove_file(&temporary);
-        EclatError::Internal(
+        if had_previous {
+            let _ = std::fs::rename(&backup, &path);
+        }
+        return Err(EclatError::Internal(
             "Le manifeste des mods n'a pas pu être enregistré.".to_string(),
-        )
-    })?;
+        ));
+    }
+    if had_previous {
+        let _ = std::fs::remove_file(&backup);
+    }
     Ok(())
+}
+
+fn clean_manifest_name(value: &str) -> String {
+    let cleaned: String = value
+        .chars()
+        .filter(|character| !character.is_control())
+        .take(256)
+        .collect();
+    let trimmed = cleaned.trim();
+    if trimmed.is_empty() {
+        "Mod".to_string()
+    } else {
+        trimmed.to_string()
+    }
 }
 
 fn sha1_file(path: &Path) -> Result<String, EclatError> {
@@ -671,9 +699,7 @@ pub async fn install_mod(
 
     while let Some((version, depth)) = queue.pop_front() {
         validate_modrinth_id(&version.project_id)?;
-        if !version.id.trim().is_empty() {
-            validate_modrinth_id(&version.id)?;
-        }
+        validate_modrinth_id(&version.id)?;
         let file = pick_file(&version)?.clone();
         ensure_filename(&file.filename)?;
         let expected_sha1 = required_sha1(&file)?.to_ascii_lowercase();
@@ -708,7 +734,7 @@ pub async fn install_mod(
         let mut entry = InstalledMod {
             project_id: version.project_id.clone(),
             version_id: version.id.clone(),
-            name: title,
+            name: clean_manifest_name(&title),
             filename: file.filename.clone(),
             sha1: expected_sha1.clone(),
             installed_at: chrono::Utc::now().to_rfc3339(),
@@ -803,7 +829,14 @@ pub async fn install_mod(
                 .iter()
                 .find(|item| item.project_id == version.project_id)
                 .cloned();
-            if destination.exists() {
+            let backup = mods.join(format!(
+                ".eclat-old-{}-{}.bak",
+                std::process::id(),
+                file.filename
+            ));
+            let _ = std::fs::remove_file(&backup);
+            let had_destination = destination.exists();
+            if had_destination {
                 let same = sha1_file(&destination)
                     .map(|hash| hash.eq_ignore_ascii_case(&expected_sha1))
                     .unwrap_or(false);
@@ -817,22 +850,39 @@ pub async fn install_mod(
                         file.filename
                     )));
                 }
-                std::fs::remove_file(&destination)?;
+                if std::fs::rename(&destination, &backup).is_err() {
+                    let _ = std::fs::remove_file(&temporary);
+                    return Err(EclatError::Internal(
+                        "Le fichier du mod n'a pas pu être remplacé.".to_string(),
+                    ));
+                }
             }
             entry.size_bytes = std::fs::metadata(&temporary)
                 .map(|metadata| metadata.len())
                 .unwrap_or(0);
-            std::fs::rename(&temporary, &destination).map_err(|_| {
+            if std::fs::rename(&temporary, &destination).is_err() {
                 let _ = std::fs::remove_file(&temporary);
-                EclatError::Internal(
+                if had_destination {
+                    let _ = std::fs::rename(&backup, &destination);
+                }
+                return Err(EclatError::Internal(
                     "Le fichier du mod n'a pas pu être installé.".to_string(),
-                )
-            })?;
+                ));
+            }
             manifest
                 .mods
                 .retain(|existing| existing.project_id != entry.project_id);
             manifest.mods.push(entry.clone());
-            write_manifest(&mods, &manifest)?;
+            if let Err(error) = write_manifest(&mods, &manifest) {
+                let _ = std::fs::remove_file(&destination);
+                if had_destination {
+                    let _ = std::fs::rename(&backup, &destination);
+                }
+                return Err(error);
+            }
+            if had_destination {
+                let _ = std::fs::remove_file(&backup);
+            }
             if let Some(previous) = previous {
                 if previous.filename != file.filename {
                     let old_file = mods.join(&previous.filename);

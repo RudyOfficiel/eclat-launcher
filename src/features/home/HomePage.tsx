@@ -258,11 +258,9 @@ export function HomePage() {
         </Card>
       )}
       <section className="relative overflow-hidden rounded-[26px] border border-line-strong shadow-[var(--shadow-panel)]">
-        <img
-          src="/backgrounds/hero.jpg"
-          alt=""
-          className="absolute inset-0 h-full w-full object-cover"
-        />
+        <div className="absolute inset-0 bg-gradient-to-br from-accent/25 via-panel to-bg" />
+        <div className="pointer-events-none absolute -right-24 -top-24 h-80 w-80 rounded-full bg-accent/20 blur-3xl" />
+        <div className="pointer-events-none absolute -bottom-28 left-1/3 h-72 w-72 rounded-full bg-[#a78bfa]/15 blur-3xl" />
         <div className="absolute inset-0 bg-gradient-to-r from-bg via-bg/85 to-bg/10" />
         <div className="absolute inset-0 bg-gradient-to-t from-bg via-bg/20 to-transparent" />
 

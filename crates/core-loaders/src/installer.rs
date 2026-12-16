@@ -27,7 +27,10 @@ use sha1::{Digest, Sha1};
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio_util::sync::CancellationToken;
 
-use crate::install::{copy_dir, library_tasks, write_atomic, LoaderInstall};
+use crate::install::{
+    copy_dir, fetch_sha1_sidecar, fill_missing_library_hashes, library_tasks, write_atomic,
+    LoaderInstall,
+};
 use crate::merge::build_merged_version;
 use crate::meta::{installer_url, loader_label};
 use crate::{loader_version_id, write_loader_marker};
@@ -74,7 +77,7 @@ pub(crate) async fn install_modern_loader(
         0,
     );
     let client = http_client()?;
-    let expected_sha1 = fetch_expected_sha1(&client, &url).await?;
+    let expected_sha1 = fetch_sha1_sidecar(&client, &url, "l'installateur officiel").await?;
     download_installer(&client, &url, &installer_path, &expected_sha1, &cancel).await?;
 
     emit(
@@ -151,7 +154,8 @@ pub(crate) async fn install_modern_loader(
         }
     };
 
-    let tasks = library_tasks(paths, &merged.added_libraries)?;
+    let mut tasks = library_tasks(paths, &merged.added_libraries)?;
+    fill_missing_library_hashes(&client, &mut tasks).await?;
     if !tasks.is_empty() {
         emit(
             &on_progress,
@@ -294,48 +298,6 @@ fn ensure_launcher_profiles(shared: &Path) -> Result<(), EclatError> {
 
 const MAX_INSTALLER_BYTES: u64 = 256 * 1024 * 1024;
 const MAX_INSTALLER_JSON_BYTES: u64 = 2 * 1024 * 1024;
-
-async fn fetch_expected_sha1(client: &reqwest::Client, url: &str) -> Result<String, EclatError> {
-    let checksum_url = format!("{url}.sha1");
-    downloader::validate_download_url(&checksum_url)?;
-    let mut response = client.get(&checksum_url).send().await.map_err(|_| {
-        EclatError::Internal(
-            "Impossible de vérifier l'empreinte SHA-1 de l'installateur officiel.".to_string(),
-        )
-    })?;
-    if !response.status().is_success() {
-        return Err(EclatError::Validation(
-            "L'empreinte SHA-1 de l'installateur officiel est introuvable. Installation refusée par sécurité."
-                .to_string(),
-        ));
-    }
-    if response.content_length().is_some_and(|length| length > 1024) {
-        return Err(EclatError::Validation(
-            "L'empreinte SHA-1 publiée pour l'installateur est invalide.".to_string(),
-        ));
-    }
-    let mut bytes = Vec::new();
-    while let Some(chunk) = response.chunk().await.map_err(|_| {
-        EclatError::Internal("Lecture de l'empreinte de l'installateur interrompue.".to_string())
-    })? {
-        if bytes.len() + chunk.len() > 1024 {
-            return Err(EclatError::Validation(
-                "L'empreinte SHA-1 publiée pour l'installateur est invalide.".to_string(),
-            ));
-        }
-        bytes.extend_from_slice(&chunk);
-    }
-    let text = String::from_utf8_lossy(&bytes);
-    let token = text.split_whitespace().next().unwrap_or("").trim();
-    if token.len() == 40 && token.chars().all(|character| character.is_ascii_hexdigit()) {
-        Ok(token.to_ascii_lowercase())
-    } else {
-        Err(EclatError::Validation(
-            "L'empreinte SHA-1 publiée pour l'installateur est invalide. Installation refusée."
-                .to_string(),
-        ))
-    }
-}
 
 async fn download_installer(
     client: &reqwest::Client,
