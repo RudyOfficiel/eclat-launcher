@@ -13,6 +13,10 @@ Interface React en français, moteur Rust, application Tauri 2.
 
 ![Onglet Mods : les mods les plus téléchargés sans recherche](docs/captures/02-mods.png)
 
+![Onglet Packs de textures : les packs les plus téléchargés sans recherche](docs/captures/05-packs-de-textures.png)
+
+![Onglet Shaders : les shaders les plus téléchargés sans recherche](docs/captures/06-shaders.png)
+
 ![Bandeau de mise à jour disponible](docs/captures/03-bandeau-mise-a-jour.png)
 
 ![Téléchargement animé de la mise à jour](docs/captures/04-telechargement-anime.gif)
@@ -22,7 +26,7 @@ Interface React en français, moteur Rust, application Tauri 2.
 La dernière version publiée se trouve dans les
 [Releases GitHub](https://github.com/RudyOfficiel/eclat-launcher/releases/latest).
 Télécharge l'installeur publié (par exemple
-`Eclat.Launcher_0.6.0_x64-setup.exe` : GitHub remplace les espaces du nom par
+`Eclat.Launcher_0.7.0_x64-setup.exe` : GitHub remplace les espaces du nom par
 des points) et lance-le.
 
 - L'installeur s'installe pour l'utilisateur courant, sans droits
@@ -76,6 +80,13 @@ ces connexions. La connexion Microsoft n'est pas disponible dans cette version.
   pertinence. Le fichier principal est vérifié par SHA-1 (empreinte obligatoire)
   avant installation ; les dépendances requises sont résolues et un manifeste
   local suit les fichiers installés. Les icônes viennent de Modrinth.
+- **Packs de textures et shaders** : les onglets **Packs de textures** et
+  **Shaders** affichent d'abord les plus téléchargés sur Modrinth pour la
+  version sélectionnée, et la recherche classe par pertinence. Le fichier
+  principal est vérifié par SHA-1 avant d'être placé dans `resourcepacks` ou
+  `shaderpacks`, avec un manifeste local distinct pour suivre les fichiers
+  installés. Aucun loader n'est requis pour le téléchargement ; Iris ou
+  OptiFine est nécessaire pour utiliser les shaders en jeu.
 - **Sauvegardes** : archive `.zip` des mondes, réglages, packs de ressources,
   shaders et captures. La restauration crée une sauvegarde de sécurité et
   remplace les fichiers présents dans l'archive (les autres fichiers ne sont
@@ -116,7 +127,8 @@ ces connexions. La connexion Microsoft n'est pas disponible dans cette version.
 
 - Les téléchargements vérifient l'empreinte publiée (SHA-1). Elle est
   **obligatoire** pour les fichiers Mojang, Java, les installateurs
-  Forge/NeoForge et les mods. Les bibliothèques de loaders sont vérifiées avec
+  Forge/NeoForge, les mods, les packs de textures et les shaders. Les
+  bibliothèques de loaders sont vérifiées avec
   l'empreinte publiée dans leurs métadonnées ou, à défaut, avec le fichier
   `.sha1` de leur dépôt Maven ; une empreinte présente mais invalide est
   refusée.
@@ -134,8 +146,8 @@ ces connexions. La connexion Microsoft n'est pas disponible dans cette version.
 
 - **Connexion Microsoft** : absente (inscription Azure et accord Mojang
   nécessaires). Les serveurs en ligne exigeant Mojang ne sont pas accessibles.
-- **Modpacks, shaders et packs de ressources** : la page Mods ne gère que les
-  mods seuls.
+- **Modpacks** : la page Mods ne gère que les mods seuls ; les packs de
+  textures et les shaders se téléchargent séparément.
 - **Langue anglaise** : l'interface et l'installeur sont en français.
 - **Signature Windows de l'installeur** : absente (avertissement SmartScreen).
 - **Linux et macOS** : non pris en charge.
@@ -171,7 +183,7 @@ crates/downloader/      téléchargements parallèles, reprise, SHA-1
 crates/core-java/       détection Java et runtime Mojang
 crates/core-minecraft/  manifestes, installation, arguments, lancement
 crates/core-loaders/    Fabric, Quilt, Forge, NeoForge
-crates/core-mods/       recherche Modrinth, dépendances, installation
+crates/core-mods/       recherche Modrinth, dépendances, mods, packs de textures, shaders
 crates/core-backup/     archives zip, restauration, import/export
 crates/core-system/     matériel réel et recommandations
 crates/core-stats/      statistiques locales, sessions et badges

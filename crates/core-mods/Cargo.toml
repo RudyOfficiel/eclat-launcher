@@ -3,7 +3,7 @@ name = "core-mods"
 version = "0.1.0"
 edition = "2021"
 license = "MIT"
-description = "Mods Modrinth : recherche, dépendances et installation"
+description = "Mods, packs de textures et shaders Modrinth : recherche, dépendances et installation"
 
 [dependencies]
 eclat-core = { path = "../eclat-core" }

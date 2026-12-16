@@ -41,7 +41,8 @@ npm run dev              # interface seule dans le navigateur (IPC simulé)
 
 L'aperçu navigateur (`npm run dev`, <http://localhost:3000>) utilise des
 données simulées pour le stockage local et les opérations locales. La recherche
-Modrinth est réelle. Le lancement du jeu, les sauvegardes réelles et les
+Modrinth (mods, packs de textures et shaders) est réelle. Le lancement du jeu,
+les sauvegardes réelles et les
 fenêtres système demandent l'application Tauri.
 
 La première compilation Rust prend plusieurs minutes ; les suivantes sont plus
@@ -56,7 +57,7 @@ npm run desktop:build
 Fichier produit :
 
 ```text
-src-tauri\target\release\bundle\nsis\Eclat Launcher_0.6.0_x64-setup.exe
+src-tauri\target\release\bundle\nsis\Eclat Launcher_0.7.0_x64-setup.exe
 ```
 
 L'installeur s'installe en mode « utilisateur courant », sans droits
@@ -106,21 +107,22 @@ launchers installés ne peuvent plus recevoir de mise à jour automatique.
 
 ### Publier une version
 
-1. Mets le même numéro de version (exemple `0.6.0`) dans `package.json`,
+1. Mets le même numéro de version (exemple `0.7.0`) dans `package.json`,
    `package-lock.json`, `src-tauri/Cargo.toml`, `src-tauri/Cargo.lock`,
    `src-tauri/tauri.conf.json`, `src/components/layout/Sidebar.tsx`,
-   `src/lib/ipc.ts` et `src/lib/updates.ts` (aperçu).
+   `src/lib/ipc.ts`, `src/lib/updates.ts` (aperçu) et
+   `crates/downloader/src/lib.rs` (User-Agent).
 2. Remplis `release-notes.md` avec les nouveautés en français.
 3. Envoie le code sur `main` et attends une CI verte.
 4. Crée et envoie l'étiquette :
    ```powershell
-   git tag v0.6.0
-   git push origin v0.6.0
+   git tag v0.7.0
+   git push origin v0.7.0
    ```
 5. Le workflow vérifie les versions, construit et signe l'installeur, puis crée
    la Release avec l'installeur, sa signature `.sig` et `latest.json`. GitHub
    remplace les espaces du nom de l'asset par des points
-   (`Eclat.Launcher_0.6.0_x64-setup.exe`) ; `latest.json` pointe vers ce nom.
+   (`Eclat.Launcher_0.7.0_x64-setup.exe`) ; `latest.json` pointe vers ce nom.
 
 La mise à jour automatique lit
 `https://github.com/RudyOfficiel/eclat-launcher/releases/latest/download/latest.json`.
@@ -157,14 +159,18 @@ compilée par la CI et reste à tester sur un PC Windows réel.
 3. Vérifier la résolution fenêtrée choisie dans Paramètres.
 4. Choisir Fabric puis Forge/NeoForge dans Versions, installer et lancer.
 5. Installer un mod depuis l'onglet Mods, vérifier le fichier et la liste.
-6. Créer une sauvegarde, modifier le monde, restaurer ; restaurer aussi après
+6. Installer un pack de textures puis un shader depuis leurs onglets, vérifier
+   les fichiers dans `resourcepacks` et `shaderpacks`, les manifestes
+   `.eclat-resourcepacks.json` et `.eclat-shaders.json`, les listes et la
+   suppression. Vérifier aussi la recherche et le tri par téléchargements.
+7. Créer une sauvegarde, modifier le monde, restaurer ; restaurer aussi après
    avoir changé de version.
-7. Exporter puis importer une sauvegarde complète ; vérifier que le chemin Java
+8. Exporter puis importer une sauvegarde complète ; vérifier que le chemin Java
    et les arguments JVM de l'archive ne sont pas appliqués.
-8. Vérifier le bandeau de mise à jour, le téléchargement simulé ou réel et le
+9. Vérifier le bandeau de mise à jour, le téléchargement simulé ou réel et le
    redémarrage après installation d'une version suivante.
-9. Désinstaller avec la case de suppression des données et vérifier que
-   `%APPDATA%\EclatLauncher` a disparu.
+10. Désinstaller avec la case de suppression des données et vérifier que
+    `%APPDATA%\EclatLauncher` a disparu.
 
 ## 7. Limites connues
 
@@ -181,6 +187,8 @@ compilée par la CI et reste à tester sur un PC Windows réel.
   l'installation passive sous Windows restent à confirmer.
 - **Dépôt privé** : tant que le dépôt reste privé, les Releases ne sont pas
   téléchargeables sans compte GitHub et les mises à jour automatiques échouent.
+- **Shaders en jeu** : les shaders sont téléchargés dans `shaderpacks`, mais
+  leur affichage avec Iris ou OptiFine n'a pas été vérifié dans Minecraft.
 - **Connexion Microsoft** : non disponible (inscription Azure et accord Mojang).
 
 ## 8. En cas de problème

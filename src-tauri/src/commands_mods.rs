@@ -1,7 +1,9 @@
 use core_mods::{
-    install_mod as install_modrinth_mod, list_installed_mods as list_mods,
-    remove_mod as remove_installed_mod, search_mods as search_modrinth, InstallReport,
-    InstalledMod, ModSearchResult, ModrinthClient,
+    install_asset as install_asset_core, install_mod as install_modrinth_mod,
+    list_installed_assets as list_assets_core, list_installed_mods as list_mods,
+    remove_asset as remove_asset_core, remove_mod as remove_installed_mod,
+    search_assets as search_assets_core, search_mods as search_modrinth, AssetKind,
+    InstallReport, InstalledMod, ModSearchResult, ModrinthClient,
 };
 use core_profiles::{model::LoaderKind, repo::ProfileRepo};
 use core_stats::{evaluate_badges, BadgeUnlockedEvent};
@@ -29,7 +31,7 @@ fn api() -> Result<ModrinthClient, CommandError> {
 
 fn interrupted() -> CommandError {
     CommandError::from(EclatError::Internal(
-        "L'opération sur les mods a été interrompue. Réessaie.".to_string(),
+        "L'opération sur les mods ou ressources a été interrompue. Réessaie.".to_string(),
     ))
 }
 
@@ -143,6 +145,98 @@ pub async fn remove_mod(
     let paths = state.paths.clone();
     tauri::async_runtime::spawn_blocking(move || {
         remove_installed_mod(&paths, &profile_id, &project_id)
+    })
+    .await
+    .map_err(|_| interrupted())?
+    .map_err(CommandError::from)
+}
+
+#[tauri::command]
+pub async fn search_modrinth_assets(
+    kind: String,
+    query: String,
+    mc_version: String,
+    offset: u32,
+    limit: Option<u32>,
+) -> Result<ModSearchResult, CommandError> {
+    let kind = AssetKind::from_key(&kind).map_err(CommandError::from)?;
+    let api = api()?;
+    search_assets_core(
+        &api,
+        kind,
+        &query,
+        &mc_version,
+        offset,
+        limit.unwrap_or(20),
+    )
+    .await
+    .map_err(CommandError::from)
+}
+
+#[tauri::command]
+pub async fn install_modrinth_asset(
+    state: State<'_, AppState>,
+    profile_id: String,
+    project_id: String,
+    kind: String,
+) -> Result<InstallReport, CommandError> {
+    let kind = AssetKind::from_key(&kind).map_err(CommandError::from)?;
+    state
+        .ensure_no_active_job(&profile_id)
+        .map_err(CommandError::from)?;
+    let profile = ProfileRepo::new(&state.db)
+        .get(&profile_id)
+        .map_err(CommandError::from)?;
+    let (job_id, _cancel, _pid) = state
+        .jobs
+        .create("asset", Some(&profile_id))
+        .map_err(CommandError::from)?;
+    let _job = JobGuard {
+        jobs: &state.jobs,
+        id: job_id,
+    };
+    let _guard = state.try_data_lock().map_err(CommandError::from)?;
+    let api = api()?;
+    install_asset_core(&api, &state.paths, &profile, &project_id, kind)
+        .await
+        .map_err(CommandError::from)
+}
+
+#[tauri::command]
+pub async fn list_installed_modrinth_assets(
+    state: State<'_, AppState>,
+    kind: String,
+    profile_id: String,
+) -> Result<Vec<InstalledMod>, CommandError> {
+    let kind = AssetKind::from_key(&kind).map_err(CommandError::from)?;
+    ProfileRepo::new(&state.db)
+        .get(&profile_id)
+        .map_err(CommandError::from)?;
+    let paths = state.paths.clone();
+    tauri::async_runtime::spawn_blocking(move || list_assets_core(&paths, &profile_id, kind))
+        .await
+        .map_err(|_| interrupted())?
+        .map_err(CommandError::from)
+}
+
+#[tauri::command]
+pub async fn remove_modrinth_asset(
+    state: State<'_, AppState>,
+    profile_id: String,
+    project_id: String,
+    kind: String,
+) -> Result<bool, CommandError> {
+    let kind = AssetKind::from_key(&kind).map_err(CommandError::from)?;
+    state
+        .ensure_no_active_job(&profile_id)
+        .map_err(CommandError::from)?;
+    ProfileRepo::new(&state.db)
+        .get(&profile_id)
+        .map_err(CommandError::from)?;
+    let _guard = state.try_data_lock().map_err(CommandError::from)?;
+    let paths = state.paths.clone();
+    tauri::async_runtime::spawn_blocking(move || {
+        remove_asset_core(&paths, &profile_id, &project_id, kind)
     })
     .await
     .map_err(|_| interrupted())?

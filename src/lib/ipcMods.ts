@@ -5,6 +5,8 @@ import { isTauri } from "./ipc";
 const API = "https://api.modrinth.com/v2";
 const PAGE_SIZE = 20;
 
+export type AssetKind = "resourcepack" | "shader";
+
 export interface ModSearchHit {
   projectId: string;
   slug: string;
@@ -127,8 +129,51 @@ async function browserSearch(
   };
 }
 
+function assetFacets(kind: AssetKind, mcVersion: string): string {
+  return JSON.stringify([
+    [`project_type:${kind}`],
+    [`versions:${mcVersion}`],
+  ]);
+}
+
+/** Recherche réelle des packs de textures et shaders dans l'aperçu navigateur.
+ *  Seule l'installation dépend de l'application Windows. */
+async function browserAssetSearch(
+  kind: AssetKind,
+  query: string,
+  mcVersion: string,
+  offset: number,
+): Promise<ModSearchResult> {
+  const params = new URLSearchParams({
+    query: query.trim(),
+    facets: assetFacets(kind, mcVersion),
+    limit: String(PAGE_SIZE),
+    offset: String(offset),
+    index: query.trim().length === 0 ? "downloads" : "relevance",
+  });
+  const response = await fetch(`${API}/search?${params.toString()}`, {
+    headers: { Accept: "application/json" },
+  });
+  if (!response.ok) {
+    throw new Error(`Modrinth a répondu ${response.status}.`);
+  }
+  const payload = (await response.json()) as {
+    hits?: RawHit[];
+    total_hits?: number;
+  };
+  return {
+    hits: (payload.hits ?? []).map(mapHit),
+    totalHits: payload.total_hits ?? 0,
+    offset,
+    limit: PAGE_SIZE,
+  };
+}
+
 const browserInstallError =
   "L'installation réelle des mods nécessite l'application Windows. L'aperçu navigateur ne copie aucun fichier.";
+
+const browserAssetInstallError =
+  "L'installation réelle des packs de textures et des shaders nécessite l'application Windows. L'aperçu navigateur ne copie aucun fichier.";
 
 export const modsIpc = {
   async search(
@@ -160,5 +205,60 @@ export const modsIpc = {
   async remove(profileId: string, projectId: string): Promise<boolean> {
     if (!isTauri) throw new Error(browserInstallError);
     return invoke<boolean>("remove_mod", { profileId, projectId });
+  },
+};
+
+export const assetsIpc = {
+  async search(
+    kind: AssetKind,
+    query: string,
+    mcVersion: string,
+    offset = 0,
+  ): Promise<ModSearchResult> {
+    if (!isTauri) return browserAssetSearch(kind, query, mcVersion, offset);
+    return invoke<ModSearchResult>("search_modrinth_assets", {
+      kind,
+      query,
+      mcVersion,
+      offset,
+      limit: PAGE_SIZE,
+    });
+  },
+
+  async install(
+    kind: AssetKind,
+    profileId: string,
+    projectId: string,
+  ): Promise<InstallReport> {
+    if (!isTauri) throw new Error(browserAssetInstallError);
+    return invoke<InstallReport>("install_modrinth_asset", {
+      kind,
+      profileId,
+      projectId,
+    });
+  },
+
+  async listInstalled(
+    kind: AssetKind,
+    profileId: string,
+  ): Promise<InstalledMod[]> {
+    if (!isTauri) return [];
+    return invoke<InstalledMod[]>("list_installed_modrinth_assets", {
+      kind,
+      profileId,
+    });
+  },
+
+  async remove(
+    kind: AssetKind,
+    profileId: string,
+    projectId: string,
+  ): Promise<boolean> {
+    if (!isTauri) throw new Error(browserAssetInstallError);
+    return invoke<boolean>("remove_modrinth_asset", {
+      kind,
+      profileId,
+      projectId,
+    });
   },
 };

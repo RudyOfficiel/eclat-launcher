@@ -9,7 +9,8 @@ L'application range ses données dans `%APPDATA%\EclatLauncher` :
 
 - `eclat.db` : réglages, version sélectionnée, versions installées, sessions
   de jeu (statistiques locales) et badges débloqués ;
-- `instances\<identifiant>` : mondes, mods, options et captures ;
+- `instances\<identifiant>` : mondes, mods, packs de textures, shaders, options
+  et captures ;
 - `backups` : sauvegardes de mondes ;
 - `shared` : fichiers Minecraft, bibliothèques et Java téléchargés ;
 - `cache` : fichiers temporaires et installateurs ;
@@ -42,7 +43,7 @@ partage pas.
   assets, Java et les journaux ;
 - l'API et le CDN de Modrinth (`api.modrinth.com`, `cdn.modrinth.com`,
   `cdn-raw.modrinth.com`) pour la recherche, les versions, les fichiers et les
-  icônes des mods ;
+  icônes des mods, des packs de textures et des shaders ;
 - les serveurs de Fabric et Quilt (`meta.fabricmc.net`, `maven.fabricmc.net`,
   `meta.quiltmc.org`, `maven.quiltmc.org`) et les dépôts Maven de Forge et
   NeoForge (`maven.minecraftforge.net`, `maven.neoforged.net`) pour les loaders

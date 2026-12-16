@@ -2,11 +2,11 @@
 
 ## 1. Objectif
 
-Éclat Launcher (version 0.6.0, licence MIT) installe et lance Minecraft Java
+Éclat Launcher (version 0.7.0, licence MIT) installe et lance Minecraft Java
 Edition sur Windows, avec une instance de jeu unique et un choix simple de la
 version : fondations, interface, moteur Vanilla, loaders Fabric, Quilt, Forge et
-NeoForge, mods Modrinth, sauvegardes, transfert complet des données et mise à
-jour intégrée du launcher. Le profil technique interne reste utilisé par le
+NeoForge, mods, packs de textures et shaders Modrinth, sauvegardes, transfert
+complet des données et mise à jour intégrée du launcher. Le profil technique interne reste utilisé par le
 moteur (mods, sauvegardes, statistiques) mais n'est plus exposé comme système de
 profils dans l'interface. La connexion Microsoft n'est pas encore disponible.
 
@@ -45,7 +45,7 @@ eclat-launcher/
 │  ├─ core-java/             détection Java et runtime Mojang
 │  ├─ core-minecraft/        manifestes, installation, lancement
 │  ├─ core-loaders/          Fabric, Quilt, Forge et NeoForge, fusion et installation
-│  ├─ core-mods/             Modrinth, dépendances, fichiers de mods
+│  ├─ core-mods/             Modrinth : mods, packs de textures, shaders
 │  ├─ core-backup/           archives zip, restauration, sécurité
 │  ├─ core-system/           matériel réel, recommandations, usage
 │  └─ core-stats/            sessions de jeu locales, statistiques et badges
@@ -71,7 +71,7 @@ code réel et testé.
 | `core-java` | Détection Java, runtime Mojang, résolution | Livré |
 | `core-minecraft` | Manifestes, installation, classpath, arguments | Livré |
 | `core-loaders` | Fabric, Quilt, Forge et NeoForge : métadonnées, fusion, installation | Livré |
-| `core-mods` | Recherche Modrinth (plus téléchargés sans requête, pertinence sinon), dépendances, installation | Livré |
+| `core-mods` | Recherche Modrinth (plus téléchargés sans requête, pertinence sinon), mods avec dépendances, packs de textures et shaders | Livré |
 | `core-backup` | Sauvegardes zip, restauration, refus des chemins `..`, export et import complets | Livré |
 | `core-system` | Matériel réel, RAM recommandée, presets, usage | Livré |
 | `core-stats` | Sessions de jeu locales, statistiques par profil, 20 badges et déblocages | Livré |
@@ -113,6 +113,11 @@ search_mods(query, mcVersion, loader, offset, limit) -> ModSearchResult
 install_mod(profileId, projectId) -> InstallReport
 list_installed_mods(profileId) -> InstalledMod[]
 remove_mod(profileId, projectId) -> bool
+
+search_modrinth_assets(kind, query, mcVersion, offset, limit) -> ModSearchResult
+install_modrinth_asset(profileId, projectId, kind) -> InstallReport
+list_installed_modrinth_assets(kind, profileId) -> InstalledMod[]
+remove_modrinth_asset(profileId, projectId, kind) -> bool
 
 list_backups() -> BackupInfo[]
 create_backup(profileId) -> BackupInfo
@@ -334,7 +339,7 @@ dans `tauri.conf.json`). Le workflow active `src-tauri/tauri.updater.conf.json`
 avec la clé privée rangée dans les secrets GitHub
 `TAURI_SIGNING_PRIVATE_KEY` et `TAURI_SIGNING_PRIVATE_KEY_PASSWORD`.
 
-## 8.3 Sauvegardes, mods et import
+## 8.3 Sauvegardes, mods, ressources et import
 
 - **Sauvegarde d'instance** : seuls `saves`, `config`, `resourcepacks`,
   `shaderpacks`, `screenshots`, `options.txt` et `servers.dat` sont copiés ; les
@@ -354,7 +359,13 @@ avec la clé privée rangée dans les secrets GitHub
   HTTPS sur un hôte Modrinth, et les identifiants de projet et de version sont
   contrôlés avant insertion dans les URL. Une mise à jour télécharge le nouveau
   fichier dans un temporaire, vérifie son empreinte, puis remplace l'ancien.
-- **Verrous** : les écritures du manifeste de mods sont sérialisées. Les
+- **Packs de textures et shaders** : mêmes contrôles dans `resourcepacks` et
+  `shaderpacks`, avec les manifestes locaux `.eclat-resourcepacks.json` et
+  `.eclat-shaders.json`. Aucune dépendance n'est résolue et aucun loader n'est
+  exigé : la version compatible est choisie pour la version de Minecraft
+  sélectionnée, puis le fichier vérifié par SHA-1 est installé.
+- **Verrous** : les écritures des manifestes de mods, packs de textures et
+  shaders sont sérialisées. Les
   commandes Tauri refusent une opération sur un profil occupé par une tâche
   active et les opérations longues (sauvegardes, import, export, matériel,
   détection Java) s'exécutent hors du thread principal.
@@ -437,8 +448,8 @@ L'annulation arrête le téléchargement ou tue le processus Java. Sous Windows,
   de profil refusent les caractères de contrôle et les marques de direction
   Unicode ; les dates sont vérifiées.
 - Validation des composants de version, des chemins d'artefacts et des noms de
-  fichiers venant de manifestes (`.eclat-mods.json`, index d'assets, journaux,
-  sauvegardes).
+  fichiers venant de manifestes (`.eclat-mods.json`, `.eclat-resourcepacks.json`,
+  `.eclat-shaders.json`, index d'assets, journaux, sauvegardes).
 - Toute extraction ZIP vérifie les chemins (`..`, absolus, entrées invalides,
   liens symboliques) et applique des plafonds de taille et de nombre d'entrées.
 - La restauration de sauvegarde n'écrit que dans `saves`, `config`,
@@ -447,10 +458,12 @@ L'annulation arrête le téléchargement ou tue le processus Java. Sous Windows,
   `java_path` personnalisé doit désigner un exécutable Java valide
   (`java.exe`/`javaw.exe` sous Windows) et sa détection a un délai maximal.
 - Les téléchargements vérifient l'empreinte avant renommage atomique ; elle est
-  obligatoire pour les installateurs Forge/NeoForge et les mods.
+  obligatoire pour les installateurs Forge/NeoForge, les mods, les packs de
+  textures et les shaders.
 - L'export complet n'accepte qu'un fichier `.zip` hors du dossier de données,
   écrit via un fichier temporaire.
-- Le manifeste de mods est écrit sous verrou, sans fichier temporaire partagé.
+- Les manifestes de mods, packs de textures et shaders sont écrits sous verrou,
+  sans fichier temporaire partagé.
 - CSP de production sans `localhost:3000` (réservé au développement via
   `devCsp`), avec `object-src 'none'`, `base-uri 'none'`, `form-action 'none'`.
 - Aucun mot de passe ni jeton Microsoft stocké.
@@ -469,16 +482,17 @@ L'annulation arrête le téléchargement ou tue le processus Java. Sous Windows,
 
 | Vérification | Résultat |
 |---|---|
-| `cargo test --workspace` | 120 tests réussis et 2 tests réseau ignorés sous Linux lors de la vérification de la 0.6.0, dont le test de migration des réglages sans `onboardingCompleted`, les 6 tests `core-stats` (sessions, totaux, séries, favoris, déblocage unique des badges, cascade de suppression) et les tests ciblés de la 0.4.3 (sécurité des chemins, archives, restauration, arguments JVM, charge utile, import, manifeste de mods) ; sous Windows, la CI exécute les tests unitaires et les tests multiplateformes |
+| `cargo test --workspace` | 125 tests réussis et 3 tests réseau ignorés sous Linux lors de la vérification de la 0.7.0, dont les tests des packs de textures et shaders (facettes sans loader, installation, manifestes distincts, refus d'un fichier inconnu, traversée de manifeste), le test de migration des réglages sans `onboardingCompleted`, les 6 tests `core-stats` et les tests ciblés de la 0.4.3 ; sous Windows, la CI exécute les tests unitaires et les tests multiplateformes |
 | Messages de mise à jour | Tests unitaires réussis : réseau, version absente, signature invalide, droits Windows, échec d'installation |
 | Export et import complets | Tests unitaires réussis : profils, réglages, sauvegardes, doublons renommés, archive étrangère refusée |
 | Mods les plus téléchargés sans requête | Test unitaire réussi ; aperçu navigateur vérifié : 4 751 mods Fabric 26.4, Fabric API en tête, icônes réelles |
+| Packs de textures et shaders | Tests unitaires réussis ; aperçu navigateur vérifié le 16 décembre 2026 : 2 418 packs de textures et 113 shaders pour 26.4, Fresh Animations et Complementary Shaders - Reimagined en tête, recherche par pertinence vérifiée |
 | Messages d'erreur clairs | Tests unitaires réussis : mémoire, disque, réseau, droits, fichier manquant, arrêt de Minecraft |
 | Installation complète simulée | 1 test |
 | Test réseau Forge et NeoForge (`-- --ignored`) | Réussi le 15 décembre 2026 avec Java 25 : Forge 67.0.5 et NeoForge 26.4.0.34-beta installés pour 26.4, version fusionnée et plan de lancement vérifiés |
-| Test réseau Modrinth (`-- --ignored`) | Réussi |
-| `npm run build` | Réussi pour la 0.6.0 le 16 décembre 2026 (TypeScript strict + build Vite, pages découpées en chunks séparés) |
-| Aperçu navigateur | Vérifié pour la 0.6.0 le 16 décembre 2026 : écran de premier démarrage (pseudo vide refusé, pseudo invalide refusé, pseudo valide enregistré dans les réglages et la version active), barre latérale sans Profils, Optimisation, Matériel ni catégorie Optimiser, pseudo seul en haut à gauche, changement de pseudo synchronisé, barre d'onglet actif centrée verticalement, page Versions avec choix du type de version, installation et sélection d'une version installée, accueil affichant le pseudo et la version sélectionnée, Paramètres sans mention de profil |
+| Test réseau Modrinth (`-- --ignored`) | Réussi le 16 décembre 2026 : installation réelle d'un pack de textures (Fresh Animations) et d'un shader (Complementary Shaders - Reimagined) pour 1.21.1 sur une version Vanilla, fichiers présents dans `resourcepacks` et `shaderpacks` |
+| `npm run build` | Réussi pour la 0.7.0 le 16 décembre 2026 (TypeScript strict + build Vite, pages découpées en chunks séparés) |
+| Aperçu navigateur | Vérifié pour la 0.7.0 le 16 décembre 2026 : onglets Packs de textures et Shaders avec les plus téléchargés en tête, recherche par pertinence, barre d'onglet active centrée ; vérifications 0.6.0 précédentes conservées (premier démarrage, pseudo synchronisé, Versions, Paramètres) |
 | Compilation Tauri native sous Linux | Non exécutée : WebKit/GTK absent. La compilation Windows est faite par GitHub Actions |
 | Compilation Windows et installeur NSIS | Version 0.4.2 réussie le 16 décembre 2026 (exécution 49781347742, exécution `main` 49781345797 réussie aussi) : `Eclat Launcher_0.4.2_x64-setup.exe`, 6 592 506 octets, SHA-256 `778f99ee84a23c02bc6feaf99ec4acc80c32a21dc03b9a2d206eda0eefda2430` ; installeur français (`languages: ["French"]`, `src-tauri/nsis/French.nsh`) ; Release GitHub `v0.4.2` publiée avec l'installeur, `.sig` et `latest.json`. Releases `v0.4.1` et `v0.4.0` conservées. Le contrôle de version de la 0.4.3 a échoué sous PowerShell 7 (`ConvertFrom-Json` refuse la clé vide `packages[""]`) ; corrigé dans la 0.5.0, dont la compilation est lancée par la CI |
 | Lancement réel de Minecraft | Non observé |
@@ -495,7 +509,7 @@ Linux, mais ne lance pas le jeu.
 | Mojang `piston-meta` | Version release 26.4 ; Java 25 (`java-runtime-epsilon`) | Table Java dynamique, pas codée en dur |
 | Runtimes Mojang | Clé Windows `windows-x64`, Java 8/16/17/21/25 | Runtime officiel par défaut |
 | Assets Mojang | `resources.download.minecraft.net`, index 36 | Téléchargement par hash |
-| Modrinth | 300 requêtes/min par IP, `User-Agent` obligatoire | Recherche et mods |
+| Modrinth | 300 requêtes/min par IP, `User-Agent` obligatoire ; facettes `project_type` `mod`, `resourcepack` et `shader`, filtre `versions` sans loader pour les ressources | Recherche, mods, packs de textures et shaders |
 | `.mrpack` | `modrinth.index.json`, overrides, SHA-1 + SHA-512 | Non implémenté |
 | Fabric | Profil JSON par version de jeu et loader | Installation des loaders |
 | Quilt | Profil JSON v3 | Installation des loaders |

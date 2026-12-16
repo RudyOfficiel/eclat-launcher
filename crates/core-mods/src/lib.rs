@@ -251,6 +251,68 @@ struct ModManifest {
     mods: Vec<InstalledMod>,
 }
 
+/// Type de ressource Modrinth géré en plus des mods.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum AssetKind {
+    ResourcePack,
+    Shader,
+}
+
+impl AssetKind {
+    pub fn from_key(value: &str) -> Result<Self, EclatError> {
+        match value.trim().to_ascii_lowercase().as_str() {
+            "resourcepack" | "resourcepacks" => Ok(Self::ResourcePack),
+            "shader" | "shaders" => Ok(Self::Shader),
+            _ => Err(EclatError::Validation(
+                "Ce type de ressource Modrinth est inconnu.".to_string(),
+            )),
+        }
+    }
+
+    fn project_type(self) -> &'static str {
+        match self {
+            Self::ResourcePack => "resourcepack",
+            Self::Shader => "shader",
+        }
+    }
+
+    fn folder(self) -> &'static str {
+        match self {
+            Self::ResourcePack => "resourcepacks",
+            Self::Shader => "shaderpacks",
+        }
+    }
+
+    fn manifest_file(self) -> &'static str {
+        match self {
+            Self::ResourcePack => ".eclat-resourcepacks.json",
+            Self::Shader => ".eclat-shaders.json",
+        }
+    }
+
+    fn label(self) -> &'static str {
+        match self {
+            Self::ResourcePack => "pack de textures",
+            Self::Shader => "shader",
+        }
+    }
+
+    fn manifest_label(self) -> &'static str {
+        match self {
+            Self::ResourcePack => "packs de textures",
+            Self::Shader => "shaders",
+        }
+    }
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, Default)]
+struct AssetManifest {
+    #[serde(default)]
+    version: u32,
+    #[serde(default)]
+    items: Vec<InstalledMod>,
+}
+
 #[derive(Debug, Clone, Deserialize)]
 struct RawVersion {
     #[serde(default)]
@@ -329,25 +391,16 @@ fn build_facets(mc_version: &str, loader: &str) -> String {
     serde_json::to_string(&facets).unwrap_or_else(|_| "[]".to_string())
 }
 
-/// Recherche des mods compatibles avec une version et un loader.
-pub async fn search_mods(
+async fn search_projects(
     api: &ModrinthClient,
     query: &str,
-    mc_version: &str,
-    loader: LoaderKind,
+    facets: String,
     offset: u32,
     limit: u32,
 ) -> Result<ModSearchResult, EclatError> {
-    let loader = loader_key(loader)?;
-    let version = mc_version.trim();
-    if version.is_empty() {
-        return Err(EclatError::Validation(
-            "Choisis une version Minecraft avant de chercher des mods.".to_string(),
-        ));
-    }
     let limit = limit.clamp(1, 20);
     // Sans texte de recherche, Modrinth classe par nombre de téléchargements :
-    // l'onglet Mods met ainsi en avant les mods les plus populaires.
+    // les onglets mettent ainsi en avant les projets les plus populaires.
     let index = if query.trim().is_empty() {
         "downloads"
     } else {
@@ -359,7 +412,7 @@ pub async fn search_mods(
         .get(&url)
         .query(&[
             ("query", query.trim().to_string()),
-            ("facets", build_facets(version, loader)),
+            ("facets", facets),
             ("limit", limit.to_string()),
             ("offset", offset.to_string()),
             ("index", index.to_string()),
@@ -393,9 +446,28 @@ pub async fn search_mods(
             })
             .collect(),
         total_hits: raw.total_hits,
-        offset: offset,
+        offset,
         limit,
     })
+}
+
+/// Recherche des mods compatibles avec une version et un loader.
+pub async fn search_mods(
+    api: &ModrinthClient,
+    query: &str,
+    mc_version: &str,
+    loader: LoaderKind,
+    offset: u32,
+    limit: u32,
+) -> Result<ModSearchResult, EclatError> {
+    let loader = loader_key(loader)?;
+    let version = mc_version.trim();
+    if version.is_empty() {
+        return Err(EclatError::Validation(
+            "Choisis une version Minecraft avant de chercher des mods.".to_string(),
+        ));
+    }
+    search_projects(api, query, build_facets(version, loader), offset, limit).await
 }
 
 /// Dossier `mods` d'une instance. Il est créé au besoin.
@@ -1021,6 +1093,442 @@ pub fn remove_mod(
     Ok(true)
 }
 
+fn build_asset_facets(kind: AssetKind, mc_version: &str) -> String {
+    let facets = vec![
+        vec![format!("project_type:{}", kind.project_type())],
+        vec![format!("versions:{mc_version}")],
+    ];
+    serde_json::to_string(&facets).unwrap_or_else(|_| "[]".to_string())
+}
+
+/// Recherche des packs de textures ou des shaders compatibles avec une version.
+pub async fn search_assets(
+    api: &ModrinthClient,
+    kind: AssetKind,
+    query: &str,
+    mc_version: &str,
+    offset: u32,
+    limit: u32,
+) -> Result<ModSearchResult, EclatError> {
+    let version = mc_version.trim();
+    if version.is_empty() {
+        return Err(EclatError::Validation(format!(
+            "Choisis une version Minecraft avant de chercher des {}.",
+            kind.manifest_label()
+        )));
+    }
+    search_projects(api, query, build_asset_facets(kind, version), offset, limit).await
+}
+
+/// Dossier `resourcepacks` ou `shaderpacks` d'une instance. Il est créé au besoin.
+pub fn assets_dir(
+    paths: &AppPaths,
+    profile_id: &str,
+    kind: AssetKind,
+) -> Result<PathBuf, EclatError> {
+    let directory = paths.instance_dir(profile_id)?.join(kind.folder());
+    std::fs::create_dir_all(&directory)?;
+    Ok(directory)
+}
+
+fn asset_manifest_path(directory: &Path, kind: AssetKind) -> PathBuf {
+    directory.join(kind.manifest_file())
+}
+
+fn ensure_asset_filename(filename: &str, kind: AssetKind) -> Result<(), EclatError> {
+    validate_file_component(filename)?;
+    if filename.starts_with('.') || filename == kind.manifest_file() {
+        return Err(EclatError::Validation(format!(
+            "Le fichier du {} porte un nom interdit.",
+            kind.label()
+        )));
+    }
+    Ok(())
+}
+
+fn read_asset_manifest(directory: &Path, kind: AssetKind) -> Result<AssetManifest, EclatError> {
+    let path = asset_manifest_path(directory, kind);
+    let file_name = kind.manifest_file();
+    if !path.is_file() {
+        return Ok(AssetManifest {
+            version: MANIFEST_VERSION,
+            items: Vec::new(),
+        });
+    }
+    if std::fs::metadata(&path)?.len() > MAX_MANIFEST_BYTES {
+        return Err(EclatError::Validation(format!(
+            "Le fichier {file_name} est trop volumineux. Répare-le ou supprime-le."
+        )));
+    }
+    let mut content = String::new();
+    std::fs::File::open(&path)?.read_to_string(&mut content).map_err(|_| {
+        EclatError::Validation(format!(
+            "Le fichier {file_name} est illisible. Répare-le ou supprime-le."
+        ))
+    })?;
+    let mut manifest: AssetManifest = serde_json::from_str(&content).map_err(|_| {
+        EclatError::Validation(format!(
+            "Le fichier {file_name} est illisible. Répare-le ou supprime-le."
+        ))
+    })?;
+    for entry in &manifest.items {
+        ensure_asset_filename(&entry.filename, kind).map_err(|_| {
+            EclatError::Validation(format!(
+                "Le fichier {file_name} contient un nom de fichier interdit."
+            ))
+        })?;
+        if entry.project_id.trim().is_empty()
+            || entry.project_id.chars().count() > 128
+            || entry.version_id.trim().is_empty()
+            || entry.version_id.chars().count() > 128
+            || entry.project_id.chars().any(char::is_control)
+            || entry.version_id.chars().any(char::is_control)
+            || entry.name.chars().count() > 256
+            || entry.name.chars().any(char::is_control)
+            || entry.sha1.len() != 40
+            || !entry.sha1.chars().all(|character| character.is_ascii_hexdigit())
+        {
+            return Err(EclatError::Validation(format!(
+                "Le fichier {file_name} contient une entrée invalide."
+            )));
+        }
+    }
+    manifest.version = MANIFEST_VERSION;
+    Ok(manifest)
+}
+
+fn write_asset_manifest(
+    directory: &Path,
+    kind: AssetKind,
+    manifest: &AssetManifest,
+) -> Result<(), EclatError> {
+    let path = asset_manifest_path(directory, kind);
+    let file_name = kind.manifest_file();
+    let temporary = directory.join(format!("{file_name}.tmp-{}", std::process::id()));
+    let backup = directory.join(format!("{file_name}.bak-{}", std::process::id()));
+    let bytes = serde_json::to_vec_pretty(manifest)?;
+    std::fs::write(&temporary, bytes)?;
+    let _ = std::fs::remove_file(&backup);
+    let had_previous = path.exists();
+    let failure = || {
+        EclatError::Internal(format!(
+            "Le manifeste des {} n'a pas pu être enregistré.",
+            kind.manifest_label()
+        ))
+    };
+    if had_previous {
+        if std::fs::rename(&path, &backup).is_err() {
+            let _ = std::fs::remove_file(&temporary);
+            return Err(failure());
+        }
+    }
+    if std::fs::rename(&temporary, &path).is_err() {
+        let _ = std::fs::remove_file(&temporary);
+        if had_previous {
+            let _ = std::fs::rename(&backup, &path);
+        }
+        return Err(failure());
+    }
+    if had_previous {
+        let _ = std::fs::remove_file(&backup);
+    }
+    Ok(())
+}
+
+async fn fetch_asset_versions(
+    api: &ModrinthClient,
+    project: &str,
+    mc_version: &str,
+) -> Result<Vec<RawVersion>, EclatError> {
+    validate_modrinth_id(project)?;
+    let url = format!("{}/project/{project}/version", api.base_url());
+    let games = serde_json::to_string(&[mc_version]).unwrap_or_else(|_| "[]".to_string());
+    let response = api
+        .client
+        .get(&url)
+        .query(&[("game_versions", games)])
+        .header(reqwest::header::ACCEPT, "application/json")
+        .send()
+        .await
+        .map_err(|error| EclatError::Internal(format!("Réseau Modrinth : {error}")))?;
+    let status = response.status();
+    if status == reqwest::StatusCode::NOT_FOUND {
+        return Err(EclatError::NotFound(
+            "Ce projet n'existe pas sur Modrinth.".to_string(),
+        ));
+    }
+    if !status.is_success() {
+        return Err(EclatError::Internal(format!(
+            "Modrinth a répondu {} pour les versions.",
+            status.as_u16()
+        )));
+    }
+    read_json_limited(response).await
+}
+
+/// Installe la dernière version compatible d'un pack de textures ou d'un shader
+/// dans l'instance du profil. Ces ressources n'ont pas de dépendances ni de loader.
+pub async fn install_asset(
+    api: &ModrinthClient,
+    paths: &AppPaths,
+    profile: &Profile,
+    project_id: &str,
+    kind: AssetKind,
+) -> Result<InstallReport, EclatError> {
+    let project_id = project_id.trim();
+    validate_modrinth_id(project_id)?;
+    let versions = fetch_asset_versions(api, project_id, &profile.mc_version).await?;
+    let version = versions.into_iter().next().ok_or_else(|| {
+        EclatError::Validation(format!(
+            "Aucune version de ce {} n'est compatible avec Minecraft {}.",
+            kind.label(),
+            profile.mc_version
+        ))
+    })?;
+    validate_modrinth_id(&version.project_id)?;
+    validate_modrinth_id(&version.id)?;
+    let file = pick_file(&version)?.clone();
+    ensure_asset_filename(&file.filename, kind)?;
+    let expected_sha1 = required_sha1(&file)?.to_ascii_lowercase();
+    validate_mod_download_url(&file.url)?;
+    if file.size > MAX_MOD_BYTES {
+        return Err(EclatError::Validation(format!(
+            "Le fichier {} dépasse la taille maximale autorisée.",
+            file.filename
+        )));
+    }
+
+    let directory = assets_dir(paths, &profile.id, kind)?;
+    let destination = directory.join(&file.filename);
+    let title = project_title(api, project_id)
+        .await
+        .filter(|title| !title.trim().is_empty())
+        .unwrap_or_else(|| display_name(&version));
+    let mut entry = InstalledMod {
+        project_id: version.project_id.clone(),
+        version_id: version.id.clone(),
+        name: clean_manifest_name(&title),
+        filename: file.filename.clone(),
+        sha1: expected_sha1.clone(),
+        installed_at: chrono::Utc::now().to_rfc3339(),
+        game_version: profile.mc_version.clone(),
+        loader: if version.loaders.is_empty() {
+            kind.project_type().to_string()
+        } else {
+            version.loaders.join(", ")
+        },
+        dependencies: Vec::new(),
+        size_bytes: 0,
+        present: true,
+    };
+
+    let previous_snapshot = {
+        let _guard = lock_manifest();
+        let manifest = read_asset_manifest(&directory, kind)?;
+        manifest
+            .items
+            .into_iter()
+            .find(|item| item.project_id == version.project_id)
+    };
+    let same_content = destination.is_file()
+        && sha1_file(&destination)
+            .map(|hash| hash.eq_ignore_ascii_case(&expected_sha1))
+            .unwrap_or(false);
+
+    if same_content {
+        let _guard = lock_manifest();
+        let mut manifest = read_asset_manifest(&directory, kind)?;
+        let previous = manifest
+            .items
+            .iter()
+            .find(|item| item.project_id == version.project_id)
+            .cloned();
+        entry.size_bytes = std::fs::metadata(&destination)
+            .map(|metadata| metadata.len())
+            .unwrap_or(0);
+        manifest
+            .items
+            .retain(|existing| existing.project_id != entry.project_id);
+        manifest.items.push(entry.clone());
+        write_asset_manifest(&directory, kind, &manifest)?;
+        if let Some(previous) = previous {
+            if previous.filename != file.filename {
+                let old_file = directory.join(&previous.filename);
+                if old_file.is_file() {
+                    std::fs::remove_file(&old_file)?;
+                }
+            }
+        }
+    } else {
+        if destination.exists() {
+            let known_same_name = previous_snapshot
+                .as_ref()
+                .is_some_and(|item| item.filename == file.filename);
+            if !known_same_name {
+                return Err(EclatError::Validation(format!(
+                    "Le fichier {} existe déjà et n'a pas été installé par Éclat. Renomme-le ou supprime-le avant d'installer ce {}.",
+                    file.filename,
+                    kind.label()
+                )));
+            }
+        }
+        let temporary = directory.join(format!(
+            ".eclat-download-{}-{}.part",
+            std::process::id(),
+            file.filename
+        ));
+        let _ = std::fs::remove_file(&temporary);
+        let label = format!("{} ({})", version.project_id, file.filename);
+        if let Err(error) = download_mod_file(&temporary, &file, &expected_sha1, &label).await {
+            let _ = std::fs::remove_file(&temporary);
+            return Err(error);
+        }
+        let actual = match sha1_file(&temporary) {
+            Ok(value) => value,
+            Err(error) => {
+                let _ = std::fs::remove_file(&temporary);
+                return Err(error);
+            }
+        };
+        if !actual.eq_ignore_ascii_case(&expected_sha1) {
+            let _ = std::fs::remove_file(&temporary);
+            return Err(EclatError::Validation(format!(
+                "Le fichier {} ne correspond pas à l'empreinte SHA-1 de Modrinth.",
+                file.filename
+            )));
+        }
+
+        let _guard = lock_manifest();
+        let mut manifest = read_asset_manifest(&directory, kind)?;
+        let previous = manifest
+            .items
+            .iter()
+            .find(|item| item.project_id == version.project_id)
+            .cloned();
+        let backup = directory.join(format!(
+            ".eclat-old-{}-{}.bak",
+            std::process::id(),
+            file.filename
+        ));
+        let _ = std::fs::remove_file(&backup);
+        let had_destination = destination.exists();
+        if had_destination {
+            let same = sha1_file(&destination)
+                .map(|hash| hash.eq_ignore_ascii_case(&expected_sha1))
+                .unwrap_or(false);
+            let known_same_name = previous
+                .as_ref()
+                .is_some_and(|item| item.filename == file.filename);
+            if !same && !known_same_name {
+                let _ = std::fs::remove_file(&temporary);
+                return Err(EclatError::Validation(format!(
+                    "Le fichier {} existe déjà et n'a pas été installé par Éclat. Renomme-le ou supprime-le avant d'installer ce {}.",
+                    file.filename,
+                    kind.label()
+                )));
+            }
+            if std::fs::rename(&destination, &backup).is_err() {
+                let _ = std::fs::remove_file(&temporary);
+                return Err(EclatError::Internal(format!(
+                    "Le fichier du {} n'a pas pu être remplacé.",
+                    kind.label()
+                )));
+            }
+        }
+        entry.size_bytes = std::fs::metadata(&temporary)
+            .map(|metadata| metadata.len())
+            .unwrap_or(0);
+        if std::fs::rename(&temporary, &destination).is_err() {
+            let _ = std::fs::remove_file(&temporary);
+            if had_destination {
+                let _ = std::fs::rename(&backup, &destination);
+            }
+            return Err(EclatError::Internal(format!(
+                "Le fichier du {} n'a pas pu être installé.",
+                kind.label()
+            )));
+        }
+        manifest
+            .items
+            .retain(|existing| existing.project_id != entry.project_id);
+        manifest.items.push(entry.clone());
+        if let Err(error) = write_asset_manifest(&directory, kind, &manifest) {
+            let _ = std::fs::remove_file(&destination);
+            if had_destination {
+                let _ = std::fs::rename(&backup, &destination);
+            }
+            return Err(error);
+        }
+        if had_destination {
+            let _ = std::fs::remove_file(&backup);
+        }
+        if let Some(previous) = previous {
+            if previous.filename != file.filename {
+                let old_file = directory.join(&previous.filename);
+                if old_file.is_file() {
+                    let _ = std::fs::remove_file(&old_file);
+                }
+            }
+        }
+    }
+
+    Ok(InstallReport {
+        installed: entry,
+        dependencies: Vec::new(),
+        unresolved: Vec::new(),
+    })
+}
+
+/// Liste les packs de textures ou shaders suivis par Éclat et vérifie leur présence.
+pub fn list_installed_assets(
+    paths: &AppPaths,
+    profile_id: &str,
+    kind: AssetKind,
+) -> Result<Vec<InstalledMod>, EclatError> {
+    let directory = assets_dir(paths, profile_id, kind)?;
+    let _guard = lock_manifest();
+    let manifest = read_asset_manifest(&directory, kind)?;
+    let mut entries = manifest.items;
+    for entry in &mut entries {
+        let path = directory.join(&entry.filename);
+        entry.present = path.is_file();
+        if entry.present {
+            if let Ok(metadata) = std::fs::metadata(&path) {
+                entry.size_bytes = metadata.len();
+            }
+        }
+    }
+    entries.sort_by(|left, right| left.name.to_lowercase().cmp(&right.name.to_lowercase()));
+    Ok(entries)
+}
+
+/// Supprime un pack de textures ou un shader suivi : le fichier puis l'entrée du manifeste.
+pub fn remove_asset(
+    paths: &AppPaths,
+    profile_id: &str,
+    project_id: &str,
+    kind: AssetKind,
+) -> Result<bool, EclatError> {
+    let directory = assets_dir(paths, profile_id, kind)?;
+    let _guard = lock_manifest();
+    let mut manifest = read_asset_manifest(&directory, kind)?;
+    let Some(position) = manifest
+        .items
+        .iter()
+        .position(|entry| entry.project_id == project_id)
+    else {
+        return Ok(false);
+    };
+    let entry = manifest.items.remove(position);
+    ensure_asset_filename(&entry.filename, kind)?;
+    let path = directory.join(&entry.filename);
+    if path.is_file() {
+        std::fs::remove_file(&path)?;
+    }
+    write_asset_manifest(&directory, kind, &manifest)?;
+    Ok(true)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -1469,6 +1977,51 @@ mod tests {
 
     #[tokio::test]
     #[ignore = "réseau réel : cargo test -p core-mods -- --ignored"]
+    async fn live_search_and_install_assets_against_modrinth() {
+        let api = ModrinthClient::new(ModrinthClient::http_client().expect("client"));
+        let mut vanilla = profile(LoaderKind::Vanilla);
+        vanilla.mc_version = "1.21.1".to_string();
+
+        let packs = search_assets(&api, AssetKind::ResourcePack, "", "1.21.1", 0, 5)
+            .await
+            .expect("recherche réelle des packs de textures");
+        assert!(!packs.hits.is_empty(), "aucun pack de textures réel pour 1.21.1");
+        let shaders = search_assets(&api, AssetKind::Shader, "", "1.21.1", 0, 5)
+            .await
+            .expect("recherche réelle des shaders");
+        assert!(!shaders.hits.is_empty(), "aucun shader réel pour 1.21.1");
+
+        let directory = tempfile::tempdir().expect("temp dir");
+        let paths = AppPaths::with_root(directory.path());
+        let pack = install_asset(
+            &api,
+            &paths,
+            &vanilla,
+            "fresh-animations",
+            AssetKind::ResourcePack,
+        )
+        .await
+        .expect("installation réelle d'un pack de textures");
+        assert!(pack.installed.present);
+        let packs_dir = assets_dir(&paths, &vanilla.id, AssetKind::ResourcePack).unwrap();
+        assert!(packs_dir.join(&pack.installed.filename).is_file());
+
+        let shader = install_asset(
+            &api,
+            &paths,
+            &vanilla,
+            "complementary-reimagined",
+            AssetKind::Shader,
+        )
+        .await
+        .expect("installation réelle d'un shader");
+        assert!(shader.installed.present);
+        let shaders_dir = assets_dir(&paths, &vanilla.id, AssetKind::Shader).unwrap();
+        assert!(shaders_dir.join(&shader.installed.filename).is_file());
+    }
+
+    #[tokio::test]
+    #[ignore = "réseau réel : cargo test -p core-mods -- --ignored"]
     async fn live_search_and_install_against_modrinth() {
         let api = ModrinthClient::new(ModrinthClient::http_client().expect("client"));
         let found = search_mods(&api, "sodium", "26.4", LoaderKind::Fabric, 0, 5)
@@ -1576,5 +2129,228 @@ mod tests {
         assert!(validate_mod_download_url("file:///C:/x.jar").is_err());
         assert!(!is_allowed_icon_url("http://cdn.modrinth.com/icon.png"));
         assert!(is_allowed_icon_url("https://cdn.modrinth.com/icon.png"));
+    }
+
+    #[test]
+    fn parses_asset_kinds_and_builds_facets_without_loader() {
+        assert_eq!(AssetKind::from_key("resourcepack").unwrap(), AssetKind::ResourcePack);
+        assert_eq!(AssetKind::from_key("shader").unwrap(), AssetKind::Shader);
+        assert!(AssetKind::from_key("mod").is_err());
+        assert_eq!(
+            build_asset_facets(AssetKind::ResourcePack, "26.4"),
+            r#"[["project_type:resourcepack"],["versions:26.4"]]"#
+        );
+        assert_eq!(
+            build_asset_facets(AssetKind::Shader, "26.4"),
+            r#"[["project_type:shader"],["versions:26.4"]]"#
+        );
+    }
+
+    #[tokio::test]
+    async fn asset_search_lists_most_downloaded_without_loader_filter() {
+        let server = MockServer::start().await;
+        Mock::given(method("GET"))
+            .and(path_regex("^/search$"))
+            .and(query_param("index", "downloads"))
+            .and(query_param(
+                "facets",
+                r#"[["project_type:resourcepack"],["versions:26.4"]]"#,
+            ))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                "hits": [{
+                    "project_id": "50dA9Sha",
+                    "slug": "fresh-animations",
+                    "title": "Fresh Animations",
+                    "description": "Animations fidèles",
+                    "author": "FreshLX",
+                    "icon_url": "https://cdn.modrinth.com/data/50dA9Sha/icon.png",
+                    "downloads": 123456,
+                    "categories": ["tweaks"],
+                    "versions": ["26.4"]
+                }],
+                "total_hits": 1,
+                "offset": 0,
+                "limit": 20
+            })))
+            .expect(1)
+            .mount(&server)
+            .await;
+
+        let api =
+            ModrinthClient::with_base_url(ModrinthClient::http_client().unwrap(), server.uri());
+        let result = search_assets(&api, AssetKind::ResourcePack, "  ", "26.4", 0, 20)
+            .await
+            .expect("recherche pack de textures");
+        assert_eq!(result.total_hits, 1);
+        assert_eq!(result.hits[0].title, "Fresh Animations");
+    }
+
+    #[tokio::test]
+    async fn installs_lists_and_removes_resource_pack_on_vanilla() {
+        let server = MockServer::start().await;
+        let body = b"resource-pack-zip".to_vec();
+        let mut payload = version_json(
+            "fresh",
+            "fresh-v1",
+            "FreshAnimations.zip",
+            &body,
+            &server.uri(),
+        );
+        payload[0]["loaders"] = serde_json::json!(["minecraft"]);
+        Mock::given(method("GET"))
+            .and(path_regex("^/project/fresh/version$"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(payload))
+            .mount(&server)
+            .await;
+        Mock::given(method("GET"))
+            .and(path_regex("^/project/fresh$"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                "title": "Fresh Animations"
+            })))
+            .mount(&server)
+            .await;
+        Mock::given(method("GET"))
+            .and(path_regex("^/files/FreshAnimations.zip$"))
+            .respond_with(ResponseTemplate::new(200).set_body_bytes(body.clone()))
+            .mount(&server)
+            .await;
+
+        let directory = tempfile::tempdir().expect("temp dir");
+        let paths = AppPaths::with_root(directory.path());
+        let api =
+            ModrinthClient::with_base_url(ModrinthClient::http_client().unwrap(), server.uri());
+        let report = install_asset(
+            &api,
+            &paths,
+            &profile(LoaderKind::Vanilla),
+            "fresh",
+            AssetKind::ResourcePack,
+        )
+        .await
+        .expect("installation pack de textures");
+        assert_eq!(report.installed.name, "Fresh Animations");
+        assert_eq!(report.installed.filename, "FreshAnimations.zip");
+        assert!(report.dependencies.is_empty());
+        let folder = paths
+            .instance_dir("profil-test")
+            .unwrap()
+            .join("resourcepacks");
+        assert!(folder.join("FreshAnimations.zip").is_file());
+        assert!(folder.join(".eclat-resourcepacks.json").is_file());
+        assert!(!folder.join(".eclat-mods.json").exists());
+        let listed = list_installed_assets(&paths, "profil-test", AssetKind::ResourcePack)
+            .expect("liste");
+        assert_eq!(listed.len(), 1);
+        assert!(listed[0].present);
+        assert_eq!(listed[0].size_bytes, body.len() as u64);
+        assert!(remove_asset(&paths, "profil-test", "fresh", AssetKind::ResourcePack)
+            .expect("suppression"));
+        assert!(!folder.join("FreshAnimations.zip").exists());
+        assert!(list_installed_assets(&paths, "profil-test", AssetKind::ResourcePack)
+            .expect("liste vide")
+            .is_empty());
+    }
+
+    #[tokio::test]
+    async fn installs_shader_into_shaderpacks_and_refuses_untracked_file() {
+        let server = MockServer::start().await;
+        let body = b"shader-zip".to_vec();
+        let mut payload = version_json(
+            "shader",
+            "shader-v1",
+            "shader.zip",
+            &body,
+            &server.uri(),
+        );
+        payload[0]["loaders"] = serde_json::json!(["iris", "optifine"]);
+        Mock::given(method("GET"))
+            .and(path_regex("^/project/shader/version$"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(payload))
+            .mount(&server)
+            .await;
+        Mock::given(method("GET"))
+            .and(path_regex("^/project/shader$"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                "title": "Shader Test"
+            })))
+            .mount(&server)
+            .await;
+        Mock::given(method("GET"))
+            .and(path_regex("^/files/shader.zip$"))
+            .respond_with(ResponseTemplate::new(200).set_body_bytes(body.clone()))
+            .mount(&server)
+            .await;
+
+        let directory = tempfile::tempdir().expect("temp dir");
+        let paths = AppPaths::with_root(directory.path());
+        let folder = paths
+            .instance_dir("profil-test")
+            .unwrap()
+            .join("shaderpacks");
+        std::fs::create_dir_all(&folder).unwrap();
+        std::fs::write(folder.join("shader.zip"), b"foreign").unwrap();
+        let api =
+            ModrinthClient::with_base_url(ModrinthClient::http_client().unwrap(), server.uri());
+        let error = install_asset(
+            &api,
+            &paths,
+            &profile(LoaderKind::Fabric),
+            "shader",
+            AssetKind::Shader,
+        )
+        .await
+        .expect_err("fichier inconnu");
+        assert!(matches!(error, EclatError::Validation(_)));
+        assert_eq!(std::fs::read(folder.join("shader.zip")).unwrap(), b"foreign");
+
+        std::fs::remove_file(folder.join("shader.zip")).unwrap();
+        let report = install_asset(
+            &api,
+            &paths,
+            &profile(LoaderKind::Fabric),
+            "shader",
+            AssetKind::Shader,
+        )
+        .await
+        .expect("installation shader");
+        assert_eq!(report.installed.name, "Shader Test");
+        assert!(folder.join("shader.zip").is_file());
+        assert!(folder.join(".eclat-shaders.json").is_file());
+        assert!(list_installed_assets(&paths, "profil-test", AssetKind::ResourcePack)
+            .expect("autre dossier")
+            .is_empty());
+    }
+
+    #[test]
+    fn refuses_asset_manifest_traversal() {
+        let directory = tempfile::tempdir().expect("temp dir");
+        let paths = AppPaths::with_root(directory.path());
+        let secret = directory.path().join("eclat.db");
+        std::fs::write(&secret, b"donnees").expect("secret");
+        let folder = assets_dir(&paths, "profil-test", AssetKind::Shader).expect("dossier");
+        let manifest = AssetManifest {
+            version: 1,
+            items: vec![InstalledMod {
+                project_id: "evil".to_string(),
+                version_id: "v1".to_string(),
+                name: "Evil".to_string(),
+                filename: "../../../eclat.db".to_string(),
+                sha1: "a".repeat(40),
+                installed_at: "2026-01-01T00:00:00Z".to_string(),
+                game_version: "26.4".to_string(),
+                loader: "iris".to_string(),
+                dependencies: Vec::new(),
+                size_bytes: 1,
+                present: true,
+            }],
+        };
+        std::fs::write(
+            asset_manifest_path(&folder, AssetKind::Shader),
+            serde_json::to_vec(&manifest).expect("json"),
+        )
+        .expect("manifest");
+        assert!(list_installed_assets(&paths, "profil-test", AssetKind::Shader).is_err());
+        assert!(remove_asset(&paths, "profil-test", "evil", AssetKind::Shader).is_err());
+        assert!(secret.is_file());
     }
 }

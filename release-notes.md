@@ -1,3 +1,15 @@
+## Éclat Launcher 0.7.0
+
+### Packs de textures et shaders Modrinth
+- Deux nouveaux onglets, **Packs de textures** et **Shaders** : sans recherche, les plus téléchargés sur Modrinth pour la version sélectionnée s'affichent ; la recherche classe par pertinence, comme pour les mods.
+- Chaque fichier principal est vérifié par SHA-1 avant d'être placé dans le dossier `resourcepacks` ou `shaderpacks` de la version sélectionnée.
+- Un manifeste local distinct (`.eclat-resourcepacks.json`, `.eclat-shaders.json`) suit les fichiers installés ; la liste permet de vérifier leur présence et de les supprimer.
+- Aucun loader n'est requis pour télécharger un pack de textures ou un shader. Pour les utiliser en jeu, Iris ou OptiFine est nécessaire pour les shaders.
+- Les commandes Tauri et l'aperçu navigateur prennent en charge ces deux types de ressources ; l'installation réelle reste réservée à l'application Windows.
+
+### Technique
+- Version 0.7.0.
+
 ## Éclat Launcher 0.6.0
 
 ### Premier démarrage et pseudo
