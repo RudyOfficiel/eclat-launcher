@@ -17,6 +17,8 @@ use crate::version::{Argument, VersionJson};
 pub struct LaunchProfile {
     pub id: String,
     pub name: String,
+    #[serde(default)]
+    pub player_name: Option<String>,
     pub mc_version: String,
     pub ram_mb: u32,
 }
@@ -71,7 +73,14 @@ pub fn build_launch_plan(
     settings: &LaunchSettings,
     java: &JavaInstallation,
 ) -> Result<LaunchPlan, EclatError> {
-    validate_username(&settings.local_username)?;
+    let username = profile
+        .player_name
+        .as_deref()
+        .map(str::trim)
+        .filter(|value| !value.is_empty())
+        .unwrap_or_else(|| settings.local_username.trim())
+        .to_string();
+    validate_username(&username)?;
     if version.main_class.trim().is_empty() {
         return Err(EclatError::Validation(
             "Cette version ne déclare pas de classe principale.".to_string(),
@@ -127,7 +136,7 @@ pub fn build_launch_plan(
         .as_ref()
         .map(|index| index.id.clone())
         .unwrap_or_else(|| version.assets.clone());
-    let username = settings.local_username.trim();
+    let username = username.as_str();
     let uuid = offline_uuid(username);
     let launcher_version = env!("CARGO_PKG_VERSION");
 
@@ -302,6 +311,14 @@ pub fn spawn(plan: &LaunchPlan) -> Result<Child, EclatError> {
         .stdin(Stdio::null())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped());
+    // Sans ce drapeau, Windows ouvre une fenêtre de console vide (souvent
+    // affichée comme un terminal PowerShell) pour java.exe, qui est un
+    // programme console même quand Minecraft s'ouvre dans sa propre fenêtre.
+    #[cfg(windows)]
+    {
+        use std::os::windows::process::CommandExt;
+        command.creation_flags(0x0800_0000);
+    }
     for (key, value) in &plan.env {
         command.env(key, value);
     }
@@ -602,6 +619,7 @@ mod tests {
         let profile = LaunchProfile {
             id: "00000000-0000-4000-8000-000000000001".to_string(),
             name: "Test".to_string(),
+            player_name: None,
             mc_version: "26.4".to_string(),
             ram_mb: 4096,
         };
@@ -656,5 +674,69 @@ mod tests {
         } else {
             assert!(!classpath.contains("natives-windows"));
         }
+    }
+
+    #[test]
+    fn uses_the_profile_player_name_for_the_game_identity() {
+        let directory = tempfile::tempdir().expect("temp dir");
+        let paths = AppPaths::with_root(directory.path());
+        let version = fixture();
+        let version_dir = paths.version_dir("26.4").expect("version dir");
+        std::fs::create_dir_all(&version_dir).expect("version dir");
+        std::fs::write(version_dir.join("26.4.jar"), b"client").expect("client jar");
+
+        let context = RuleContext::current();
+        for library in &version.libraries {
+            if !rules_allow(&library.rules, &context) {
+                continue;
+            }
+            if let Some(artifact) = library.resolved_artifact() {
+                let path = artifact_path(&artifact, library, None).expect("artifact path");
+                let destination = paths.libraries_dir().join(path);
+                std::fs::create_dir_all(destination.parent().expect("parent")).expect("dir");
+                std::fs::write(destination, b"library").expect("library");
+            }
+        }
+        let natives = paths.natives_dir("26.4").expect("natives");
+        std::fs::create_dir_all(&natives).expect("natives dir");
+        let log_configs = paths.log_configs_dir();
+        std::fs::create_dir_all(&log_configs).expect("logs dir");
+        std::fs::write(log_configs.join("client-1.21.2.xml"), b"<Configuration/>")
+            .expect("log config");
+
+        let java_path = directory.path().join("java");
+        std::fs::write(&java_path, b"fake").expect("java");
+        let java = JavaInstallation {
+            path: java_path,
+            version: "25.0.1".to_string(),
+            major: 25,
+            source: core_java::JavaSource::Managed,
+        };
+        let profile = LaunchProfile {
+            id: "00000000-0000-4000-8000-000000000001".to_string(),
+            name: "Survie".to_string(),
+            player_name: Some("Rudy_26".to_string()),
+            mc_version: "26.4".to_string(),
+            ram_mb: 4096,
+        };
+        let settings = LaunchSettings {
+            local_username: "Joueur".to_string(),
+            jvm_args: String::new(),
+            resolution_width: 1280,
+            resolution_height: 720,
+            fullscreen: false,
+        };
+
+        let plan = build_launch_plan(&paths, &version, &profile, &settings, &java)
+            .expect("launch plan");
+        assert!(plan.args.contains(&"Rudy_26".to_string()));
+        assert!(!plan.args.contains(&"Joueur".to_string()));
+        assert!(plan.args.contains(&offline_uuid("Rudy_26")));
+
+        let mut without_name = profile;
+        without_name.player_name = None;
+        let fallback = build_launch_plan(&paths, &version, &without_name, &settings, &java)
+            .expect("fallback plan");
+        assert!(fallback.args.contains(&"Joueur".to_string()));
     }
 }

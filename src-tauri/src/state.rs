@@ -66,8 +66,10 @@ impl JobManager {
 fn kill_process(pid: u32) {
     #[cfg(windows)]
     {
+        use std::os::windows::process::CommandExt;
         let _ = std::process::Command::new("taskkill")
             .args(["/PID", &pid.to_string(), "/T", "/F"])
+            .creation_flags(0x0800_0000)
             .output();
     }
     #[cfg(unix)]

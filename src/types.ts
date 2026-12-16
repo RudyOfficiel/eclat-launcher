@@ -36,6 +36,7 @@ export interface Settings {
 export interface Profile {
   id: string;
   name: string;
+  playerName: string | null;
   description: string;
   mcVersion: string;
   loader: LoaderKind;
@@ -51,6 +52,7 @@ export interface Profile {
 
 export interface NewProfile {
   name: string;
+  playerName?: string | null;
   description?: string | null;
   mcVersion: string;
   loader: LoaderKind;

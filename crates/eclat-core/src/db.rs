@@ -5,7 +5,7 @@ use rusqlite::Connection;
 
 use crate::error::EclatError;
 
-pub const SCHEMA_VERSION: i64 = 2;
+pub const SCHEMA_VERSION: i64 = 3;
 
 #[derive(Debug, Clone)]
 pub struct Database {
@@ -101,6 +101,17 @@ impl Database {
             )?;
         }
 
+        if version < 3 {
+            connection.execute_batch(
+                r#"
+                BEGIN;
+                ALTER TABLE profiles ADD COLUMN player_name TEXT;
+                PRAGMA user_version = 3;
+                COMMIT;
+                "#,
+            )?;
+        }
+
         Ok(())
     }
 }
@@ -137,6 +148,79 @@ mod tests {
             )
             .expect("versions table");
         assert_eq!(versions_table, 1);
+
+        let mut statement = connection
+            .prepare("PRAGMA table_info(profiles)")
+            .expect("table info");
+        let columns: Vec<String> = statement
+            .query_map([], |row| row.get::<_, String>(1))
+            .expect("columns")
+            .filter_map(Result::ok)
+            .collect();
+        assert!(columns.iter().any(|column| column == "player_name"));
+    }
+
+    #[test]
+    fn migrates_a_version_two_database_without_losing_profiles() {
+        let directory = tempfile::tempdir().expect("temp dir");
+        let path = directory.path().join("eclat.db");
+        {
+            let connection = Connection::open(&path).expect("open old db");
+            connection
+                .execute_batch(
+                    r#"
+                    CREATE TABLE settings (
+                        id INTEGER PRIMARY KEY CHECK (id = 1),
+                        data TEXT NOT NULL
+                    );
+                    CREATE TABLE profiles (
+                        id TEXT PRIMARY KEY NOT NULL,
+                        name TEXT NOT NULL,
+                        description TEXT NOT NULL DEFAULT '',
+                        mc_version TEXT NOT NULL,
+                        loader TEXT NOT NULL,
+                        loader_version TEXT,
+                        ram_mb INTEGER NOT NULL,
+                        game_dir TEXT NOT NULL,
+                        icon TEXT,
+                        cover TEXT,
+                        created_at TEXT NOT NULL,
+                        updated_at TEXT NOT NULL,
+                        last_played_at TEXT
+                    );
+                    CREATE TABLE versions (
+                        id TEXT PRIMARY KEY NOT NULL,
+                        version_type TEXT NOT NULL,
+                        java_component TEXT,
+                        java_major INTEGER,
+                        installed_at TEXT NOT NULL,
+                        last_verified_at TEXT
+                    );
+                    INSERT INTO profiles
+                        (id, name, description, mc_version, loader, ram_mb, game_dir, created_at, updated_at)
+                    VALUES
+                        ('00000000-0000-4000-8000-000000000001', 'Mon profil', '', '26.4', 'vanilla', 4096, 'instances/00000000-0000-4000-8000-000000000001', '2026-01-01T00:00:00Z', '2026-01-01T00:00:00Z');
+                    PRAGMA user_version = 2;
+                    "#,
+                )
+                .expect("old schema");
+        }
+
+        let db = Database::open(&path).expect("migrate");
+        let connection = db.connect().expect("connect");
+        let version: i64 = connection
+            .query_row("PRAGMA user_version", [], |row| row.get(0))
+            .expect("schema version");
+        assert_eq!(version, SCHEMA_VERSION);
+        let (name, player_name): (String, Option<String>) = connection
+            .query_row(
+                "SELECT name, player_name FROM profiles WHERE id = ?1",
+                ["00000000-0000-4000-8000-000000000001"],
+                |row| Ok((row.get(0)?, row.get(1)?)),
+            )
+            .expect("profile kept");
+        assert_eq!(name, "Mon profil");
+        assert_eq!(player_name, None);
     }
 
     #[test]

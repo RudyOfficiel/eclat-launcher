@@ -139,6 +139,7 @@ export function HomePage() {
   const installed = expectedVersionId
     ? installedVersions.some((version) => version.id === expectedVersionId)
     : false;
+  const playerName = profile?.playerName ?? settings.localUsername;
   const activeJob =
     Object.values(jobs).find(
       (job) => job.kind === "install" || job.kind === "launch",
@@ -248,7 +249,7 @@ export function HomePage() {
                 <StatusRow
                   icon={<LockKeyhole className="h-3.5 w-3.5" />}
                   label="Compte"
-                  value={`Local · ${settings.localUsername}`}
+                  value={`Local · ${playerName}`}
                   tone="muted"
                 />
               </ul>
@@ -272,6 +273,7 @@ export function HomePage() {
                   <Badge>
                     {profile ? loaderLabels[profile.loader] : "—"}
                   </Badge>
+                  <Badge variant="outline">Pseudo : {playerName}</Badge>
                   <Badge variant={installed ? "success" : "warning"}>
                     {installed ? "Version installée" : "Non installé"}
                   </Badge>
@@ -466,7 +468,7 @@ export function HomePage() {
         <FoundationCard
           icon={WifiOff}
           title="Compte local"
-          text="Pseudo hors ligne stable. La connexion Microsoft n'est pas encore disponible ; aucun jeton n'est stocké."
+          text="Chaque profil a son propre pseudo hors ligne, modifiable à tout moment. La connexion Microsoft n'est pas encore disponible ; aucun jeton n'est stocké."
         />
       </div>
 

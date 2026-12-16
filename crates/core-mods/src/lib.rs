@@ -752,6 +752,7 @@ mod tests {
         Profile {
             id: "profil-test".to_string(),
             name: "Test".to_string(),
+            player_name: None,
             description: String::new(),
             mc_version: "26.4".to_string(),
             loader,

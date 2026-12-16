@@ -43,6 +43,8 @@ impl LoaderKind {
 pub struct Profile {
     pub id: String,
     pub name: String,
+    #[serde(default)]
+    pub player_name: Option<String>,
     pub description: String,
     pub mc_version: String,
     pub loader: LoaderKind,
@@ -61,6 +63,7 @@ impl Profile {
         validate_id(&self.id)?;
         NewProfile {
             name: self.name.clone(),
+            player_name: self.player_name.clone(),
             description: Some(self.description.clone()),
             mc_version: self.mc_version.clone(),
             loader: self.loader,
@@ -81,6 +84,8 @@ impl Profile {
 #[serde(rename_all = "camelCase")]
 pub struct NewProfile {
     pub name: String,
+    #[serde(default)]
+    pub player_name: Option<String>,
     pub description: Option<String>,
     pub mc_version: String,
     pub loader: LoaderKind,
@@ -100,6 +105,9 @@ impl NewProfile {
             return Err(EclatError::Validation(
                 "Le nom du profil ne doit pas dépasser 64 caractères.".to_string(),
             ));
+        }
+        if let Some(player_name) = &self.player_name {
+            validate_player_name(player_name)?;
         }
         if self.mc_version.trim().is_empty() {
             return Err(EclatError::Validation(
@@ -130,6 +138,22 @@ impl NewProfile {
     }
 }
 
+/// Pseudo affiché dans Minecraft en mode local : mêmes règles que le pseudo
+/// hors ligne de Minecraft (3 à 16 lettres, chiffres ou tirets bas).
+pub fn validate_player_name(value: &str) -> Result<String, EclatError> {
+    let name = value.trim();
+    if !(3..=16).contains(&name.chars().count())
+        || !name
+            .chars()
+            .all(|character| character.is_ascii_alphanumeric() || character == '_')
+    {
+        return Err(EclatError::Validation(
+            "Le pseudo en jeu doit contenir 3 à 16 lettres, chiffres ou tirets bas.".to_string(),
+        ));
+    }
+    Ok(name.to_string())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -152,12 +176,34 @@ mod tests {
     fn rejects_blank_profile_name() {
         let profile = NewProfile {
             name: "   ".to_string(),
+            player_name: None,
             description: None,
             mc_version: "26.4".to_string(),
             loader: LoaderKind::Vanilla,
             loader_version: None,
             ram_mb: 4096,
         };
+        assert!(profile.validate().is_err());
+    }
+
+    #[test]
+    fn validates_the_player_name() {
+        let mut profile = NewProfile {
+            name: "Survie".to_string(),
+            player_name: Some("Rudy_26".to_string()),
+            description: None,
+            mc_version: "26.4".to_string(),
+            loader: LoaderKind::Vanilla,
+            loader_version: None,
+            ram_mb: 4096,
+        };
+        assert!(profile.validate().is_ok());
+        assert_eq!(validate_player_name("  Rudy_26 ").unwrap(), "Rudy_26");
+        assert!(validate_player_name("ab").is_err());
+        assert!(validate_player_name("nom trop long pour minecraft").is_err());
+        assert!(validate_player_name("Rudy!").is_err());
+
+        profile.player_name = Some("a b".to_string());
         assert!(profile.validate().is_err());
     }
 }

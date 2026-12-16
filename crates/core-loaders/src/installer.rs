@@ -362,6 +362,12 @@ async fn run_installer(
         .stdin(Stdio::null())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped());
+    // L'installateur Java est un programme console : sans ce drapeau, Windows
+    // ouvre une fenêtre de terminal vide pendant son exécution.
+    #[cfg(windows)]
+    {
+        command.creation_flags(0x0800_0000);
+    }
     let mut child = command.spawn().map_err(|error| {
         EclatError::Internal(format!(
             "Impossible de lancer l'installateur {label} avec Java ({} ) : {error}",

@@ -37,6 +37,7 @@ fn profile() -> Profile {
     Profile {
         id: "profil-test".to_string(),
         name: "Profil test".to_string(),
+        player_name: None,
         description: String::new(),
         mc_version: "test-version".to_string(),
         loader: LoaderKind::Fabric,

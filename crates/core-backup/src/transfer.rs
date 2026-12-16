@@ -608,6 +608,7 @@ mod tests {
         let profile = repo
             .create(NewProfile {
                 name: "Survie Fabric".to_string(),
+                player_name: Some("Rudy".to_string()),
                 description: Some("Monde principal".to_string()),
                 mc_version: "26.4".to_string(),
                 loader: LoaderKind::Fabric,
@@ -643,6 +644,7 @@ mod tests {
         target_repo
             .create(NewProfile {
                 name: "Mon profil".to_string(),
+                player_name: None,
                 description: None,
                 mc_version: "26.4".to_string(),
                 loader: LoaderKind::Vanilla,
@@ -660,6 +662,7 @@ mod tests {
 
         let imported = target_repo.get(&profile.id).expect("imported profile");
         assert_eq!(imported.name, "Survie Fabric");
+        assert_eq!(imported.player_name.as_deref(), Some("Rudy"));
         assert_eq!(imported.loader_version.as_deref(), Some("0.17.2"));
         assert_eq!(imported.ram_mb, 6144);
 
@@ -692,6 +695,7 @@ mod tests {
             .find(|item| item.name == "Survie Fabric (importé)")
             .expect("renamed copy");
         assert_ne!(copy.id, profile.id);
+        assert_eq!(copy.player_name.as_deref(), Some("Rudy"));
         let backups = crate::list_backups(&target_paths).expect("list backups after reimport");
         assert_eq!(backups.len(), 2);
         let copy_backup = backups

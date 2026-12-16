@@ -140,6 +140,7 @@ export function VersionsPage() {
     try {
       await updateProfile(activeProfile.id, {
         name: activeProfile.name,
+        playerName: activeProfile.playerName,
         description: activeProfile.description,
         mcVersion: version.id,
         loader: activeProfile.loader,

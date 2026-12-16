@@ -489,8 +489,8 @@ export function SettingsPage() {
           </Field>
 
           <Field
-            label="Pseudo local"
-            hint="3 à 16 lettres, chiffres ou tirets bas. Utilisé pour l'identité hors ligne ; ce n'est pas un compte Microsoft."
+            label="Pseudo par défaut"
+            hint="3 à 16 lettres, chiffres ou tirets bas. Sert aux profils sans pseudo (anciens profils). Chaque profil a son propre pseudo, modifiable dans Profils ou depuis la barre latérale."
           >
             <Input
               value={form.localUsername}

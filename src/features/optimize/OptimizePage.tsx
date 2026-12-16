@@ -123,6 +123,7 @@ export function OptimizePage() {
     try {
       await updateProfile(activeProfile.id, {
         name: activeProfile.name,
+        playerName: activeProfile.playerName,
         description: activeProfile.description,
         mcVersion: activeProfile.mcVersion,
         loader: activeProfile.loader,

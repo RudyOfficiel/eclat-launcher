@@ -549,6 +549,80 @@ textarea {
   );
 }
 
+/* --- Barre latérale adaptative --- */
+
+.sidebar {
+  min-height: 0;
+}
+
+@media (max-height: 780px) {
+  .sidebar-profile {
+    padding: 8px 12px;
+  }
+
+  .sidebar-profile-link {
+    padding: 8px;
+    gap: 10px;
+  }
+
+  .sidebar-avatar {
+    height: 32px;
+    width: 32px;
+    font-size: 12px;
+  }
+
+  .sidebar-group {
+    margin-top: 10px;
+  }
+
+  .sidebar-group:first-child {
+    margin-top: 2px;
+  }
+
+  .sidebar-group-label {
+    padding-bottom: 3px;
+  }
+
+  .sidebar-item {
+    padding-top: 6px;
+    padding-bottom: 6px;
+  }
+
+  .sidebar-note {
+    margin-top: 10px;
+    padding: 8px 10px;
+  }
+
+  .sidebar-footer {
+    padding-top: 8px;
+    padding-bottom: 10px;
+  }
+
+  .sidebar-credits {
+    margin-top: 8px;
+  }
+}
+
+@media (max-height: 620px) {
+  .sidebar-profile {
+    padding-top: 6px;
+    padding-bottom: 6px;
+  }
+
+  .sidebar-item {
+    padding-top: 5px;
+    padding-bottom: 5px;
+  }
+
+  .sidebar-group {
+    margin-top: 8px;
+  }
+
+  .sidebar-note {
+    display: none;
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,

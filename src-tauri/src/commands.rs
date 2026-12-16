@@ -132,6 +132,7 @@ pub fn update_profile(
     let repo = ProfileRepo::new(&state.db);
     let mut existing = repo.get(&id).map_err(CommandError::from)?;
     existing.name = profile.name;
+    existing.player_name = profile.player_name;
     existing.description = profile.description.unwrap_or_default();
     existing.mc_version = profile.mc_version;
     existing.loader = profile.loader;
@@ -501,6 +502,7 @@ pub async fn start_launch(
         let launch_profile = LaunchProfile {
             id: profile.id.clone(),
             name: profile.name.clone(),
+            player_name: profile.player_name.clone(),
             mc_version: profile.mc_version.clone(),
             ram_mb: profile.ram_mb,
         };

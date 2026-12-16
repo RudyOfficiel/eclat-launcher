@@ -5,7 +5,7 @@ use uuid::Uuid;
 
 use crate::model::{LoaderKind, NewProfile, Profile};
 
-const COLUMNS: &str = "id, name, description, mc_version, loader, loader_version, ram_mb, game_dir, icon, cover, created_at, updated_at, last_played_at";
+const COLUMNS: &str = "id, name, player_name, description, mc_version, loader, loader_version, ram_mb, game_dir, icon, cover, created_at, updated_at, last_played_at";
 
 pub struct ProfileRepo<'a> {
     db: &'a Database,
@@ -47,17 +47,23 @@ impl<'a> ProfileRepo<'a> {
         let id = Uuid::new_v4().to_string();
         let now = Utc::now().to_rfc3339();
         let name = input.name.trim().to_string();
+        let player_name = input
+            .player_name
+            .as_deref()
+            .map(str::trim)
+            .map(str::to_string);
         let description = input.description.unwrap_or_default().trim().to_string();
         let game_dir = format!("instances/{id}");
         let connection = self.db.connect()?;
         connection.execute(
             "INSERT INTO profiles
-             (id, name, description, mc_version, loader, loader_version, ram_mb, game_dir,
+             (id, name, player_name, description, mc_version, loader, loader_version, ram_mb, game_dir,
               icon, cover, created_at, updated_at, last_played_at)
-             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, NULL, NULL, ?9, ?9, NULL)",
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, NULL, NULL, ?10, ?10, NULL)",
             params![
                 &id,
                 &name,
+                player_name,
                 &description,
                 input.mc_version.trim(),
                 input.loader.as_str(),
@@ -74,15 +80,21 @@ impl<'a> ProfileRepo<'a> {
         profile.validate()?;
         let now = Utc::now().to_rfc3339();
         let connection = self.db.connect()?;
+        let player_name = profile
+            .player_name
+            .as_deref()
+            .map(str::trim)
+            .map(str::to_string);
         let changed = connection.execute(
             "UPDATE profiles
-             SET name = ?2, description = ?3, mc_version = ?4, loader = ?5,
-                 loader_version = ?6, ram_mb = ?7, game_dir = ?8, icon = ?9,
-                 cover = ?10, updated_at = ?11, last_played_at = ?12
+             SET name = ?2, player_name = ?3, description = ?4, mc_version = ?5, loader = ?6,
+                 loader_version = ?7, ram_mb = ?8, game_dir = ?9, icon = ?10,
+                 cover = ?11, updated_at = ?12, last_played_at = ?13
              WHERE id = ?1",
             params![
                 &profile.id,
                 profile.name.trim(),
+                player_name,
                 profile.description.trim(),
                 profile.mc_version.trim(),
                 profile.loader.as_str(),
@@ -119,6 +131,7 @@ impl<'a> ProfileRepo<'a> {
         }
         self.create(NewProfile {
             name,
+            player_name: source.player_name,
             description: Some(source.description),
             mc_version: source.mc_version,
             loader: source.loader,
@@ -132,14 +145,20 @@ impl<'a> ProfileRepo<'a> {
     pub fn insert_imported(&self, profile: &Profile) -> Result<(), EclatError> {
         profile.validate()?;
         let connection = self.db.connect()?;
+        let player_name = profile
+            .player_name
+            .as_deref()
+            .map(str::trim)
+            .map(str::to_string);
         connection.execute(
             "INSERT INTO profiles
-             (id, name, description, mc_version, loader, loader_version, ram_mb, game_dir,
+             (id, name, player_name, description, mc_version, loader, loader_version, ram_mb, game_dir,
               icon, cover, created_at, updated_at, last_played_at)
-             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13)",
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14)",
             params![
                 &profile.id,
                 profile.name.trim(),
+                player_name,
                 profile.description.trim(),
                 profile.mc_version.trim(),
                 profile.loader.as_str(),
@@ -176,6 +195,7 @@ impl<'a> ProfileRepo<'a> {
         }
         self.create(NewProfile {
             name: "Mon profil".to_string(),
+            player_name: None,
             description: Some("Profil Vanilla par défaut".to_string()),
             mc_version: "26.4".to_string(),
             loader: LoaderKind::Vanilla,
@@ -186,21 +206,22 @@ impl<'a> ProfileRepo<'a> {
 }
 
 fn map_profile(row: &Row<'_>) -> rusqlite::Result<Profile> {
-    let loader_value: String = row.get(4)?;
+    let loader_value: String = row.get(5)?;
     Ok(Profile {
         id: row.get(0)?,
         name: row.get(1)?,
-        description: row.get(2)?,
-        mc_version: row.get(3)?,
+        player_name: row.get(2)?,
+        description: row.get(3)?,
+        mc_version: row.get(4)?,
         loader: LoaderKind::from_str(&loader_value).unwrap_or_default(),
-        loader_version: row.get(5)?,
-        ram_mb: row.get(6)?,
-        game_dir: row.get(7)?,
-        icon: row.get(8)?,
-        cover: row.get(9)?,
-        created_at: row.get(10)?,
-        updated_at: row.get(11)?,
-        last_played_at: row.get(12)?,
+        loader_version: row.get(6)?,
+        ram_mb: row.get(7)?,
+        game_dir: row.get(8)?,
+        icon: row.get(9)?,
+        cover: row.get(10)?,
+        created_at: row.get(11)?,
+        updated_at: row.get(12)?,
+        last_played_at: row.get(13)?,
     })
 }
 
@@ -284,6 +305,7 @@ mod tests {
         let repo = ProfileRepo::new(&db);
         let result = repo.create(NewProfile {
             name: "".to_string(),
+            player_name: None,
             description: None,
             mc_version: "26.4".to_string(),
             loader: LoaderKind::Vanilla,
@@ -291,5 +313,42 @@ mod tests {
             ram_mb: 4096,
         });
         assert!(result.is_err());
+    }
+
+    #[test]
+    fn stores_and_updates_the_player_name() {
+        let (_directory, db) = setup();
+        let repo = ProfileRepo::new(&db);
+        let mut profile = repo
+            .create(NewProfile {
+                name: "Survie".to_string(),
+                player_name: Some("Rudy_26".to_string()),
+                description: None,
+                mc_version: "26.4".to_string(),
+                loader: LoaderKind::Vanilla,
+                loader_version: None,
+                ram_mb: 4096,
+            })
+            .expect("create");
+        assert_eq!(profile.player_name.as_deref(), Some("Rudy_26"));
+
+        profile.player_name = Some("AutreNom".to_string());
+        repo.update(&profile).expect("update");
+        let reloaded = repo.get(&profile.id).expect("get");
+        assert_eq!(reloaded.player_name.as_deref(), Some("AutreNom"));
+
+        let copy = repo.duplicate(&profile.id).expect("duplicate");
+        assert_eq!(copy.player_name.as_deref(), Some("AutreNom"));
+
+        let invalid = repo.create(NewProfile {
+            name: "Invalide".to_string(),
+            player_name: Some("x".to_string()),
+            description: None,
+            mc_version: "26.4".to_string(),
+            loader: LoaderKind::Vanilla,
+            loader_version: None,
+            ram_mb: 4096,
+        });
+        assert!(invalid.is_err());
     }
 }

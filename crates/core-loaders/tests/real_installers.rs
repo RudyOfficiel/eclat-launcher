@@ -18,6 +18,7 @@ fn profile(id: &str, loader: LoaderKind) -> Profile {
     Profile {
         id: id.to_string(),
         name: format!("Test {id}"),
+        player_name: None,
         description: String::new(),
         mc_version: "26.4".to_string(),
         loader,
@@ -93,6 +94,7 @@ async fn install_and_check(
         &LaunchProfile {
             id: profile.id.clone(),
             name: profile.name.clone(),
+            player_name: profile.player_name.clone(),
             mc_version: profile.mc_version.clone(),
             ram_mb: 4096,
         },

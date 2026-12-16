@@ -76,6 +76,7 @@ function mockCreateProfile(input: NewProfile): Profile {
   const profile: Profile = {
     id,
     name: input.name.trim(),
+    playerName: input.playerName?.trim() || null,
     description: input.description?.trim() ?? "",
     mcVersion: input.mcVersion.trim(),
     loader: input.loader,
@@ -99,6 +100,7 @@ function mockUpdateProfile(id: string, input: NewProfile): Profile {
   const updated: Profile = {
     ...profiles[index],
     name: input.name.trim(),
+    playerName: input.playerName?.trim() || null,
     description: input.description?.trim() ?? "",
     mcVersion: input.mcVersion.trim(),
     loader: input.loader,
@@ -268,7 +270,7 @@ export const ipc = {
 
   async appInfo(): Promise<AppInfo> {
     if (!isTauri) {
-      return { version: "0.4.1", platform: "web-preview" };
+      return { version: "0.4.2", platform: "web-preview" };
     }
     return invoke<AppInfo>("app_info");
   },

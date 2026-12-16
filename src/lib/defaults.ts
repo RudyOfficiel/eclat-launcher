@@ -5,6 +5,7 @@ export const DEFAULT_PROFILE_ID = "00000000-0000-4000-8000-000000000001";
 export const DEFAULT_PROFILE: Profile = {
   id: DEFAULT_PROFILE_ID,
   name: "Mon profil",
+  playerName: "Joueur",
   description: "Profil Vanilla par défaut",
   mcVersion: "26.4",
   loader: "vanilla",

@@ -136,7 +136,15 @@ pub fn probe_java(path: &Path) -> Option<JavaInstallation> {
     if !executable.is_file() {
         return None;
     }
-    let output = Command::new(&executable).arg("-version").output().ok()?;
+    let mut command = Command::new(&executable);
+    command.arg("-version");
+    // Évite l'ouverture d'une fenêtre de console pendant la détection de Java.
+    #[cfg(windows)]
+    {
+        use std::os::windows::process::CommandExt;
+        command.creation_flags(0x0800_0000);
+    }
+    let output = command.output().ok()?;
     let mut text = String::from_utf8_lossy(&output.stdout).to_string();
     text.push('\n');
     text.push_str(&String::from_utf8_lossy(&output.stderr));

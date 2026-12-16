@@ -57,6 +57,9 @@ function ProfileForm({
   const push = useToastStore((state) => state.push);
 
   const [name, setName] = useState(profile?.name ?? "");
+  const [playerName, setPlayerName] = useState(
+    profile?.playerName ?? settings.localUsername,
+  );
   const [description, setDescription] = useState(profile?.description ?? "");
   const [mcVersion, setMcVersion] = useState(
     profile?.mcVersion ?? installedVersions[0]?.id ?? "26.4",
@@ -77,12 +80,20 @@ function ProfileForm({
       setError("Le nom du profil est obligatoire.");
       return;
     }
+    const trimmedPlayerName = playerName.trim();
+    if (!/^[A-Za-z0-9_]{3,16}$/.test(trimmedPlayerName)) {
+      setError(
+        "Le pseudo en jeu doit contenir 3 à 16 lettres, chiffres ou tirets bas.",
+      );
+      return;
+    }
     if (!mcVersion.trim()) {
       setError("La version Minecraft est obligatoire.");
       return;
     }
     const input: NewProfile = {
       name: name.trim(),
+      playerName: trimmedPlayerName,
       description: description.trim() || null,
       mcVersion: mcVersion.trim(),
       loader,
@@ -115,19 +126,34 @@ function ProfileForm({
         {profile ? "Modifier le profil" : "Nouveau profil"}
       </DialogTitle>
       <DialogDescription className="mt-1.5 text-sm leading-relaxed">
-        Chaque profil garde son propre dossier de jeu, sa RAM et sa version.
+        Chaque profil garde son propre dossier de jeu, sa RAM, sa version et
+        son pseudo en jeu.
       </DialogDescription>
 
       <div className="mt-5 space-y-4">
-        <Field label="Nom du profil">
-          <Input
-            value={name}
-            onChange={(event) => setName(event.target.value)}
-            maxLength={64}
-            placeholder="Survie, Créatif, Moddé…"
-            autoFocus
-          />
-        </Field>
+        <div className="grid gap-4 sm:grid-cols-2">
+          <Field label="Nom du profil">
+            <Input
+              value={name}
+              onChange={(event) => setName(event.target.value)}
+              maxLength={64}
+              placeholder="Survie, Créatif, Moddé…"
+              autoFocus
+            />
+          </Field>
+
+          <Field
+            label="Pseudo en jeu"
+            hint="Le nom affiché dans Minecraft. Modifiable à tout moment."
+          >
+            <Input
+              value={playerName}
+              onChange={(event) => setPlayerName(event.target.value)}
+              maxLength={16}
+              placeholder="Rudy_26"
+            />
+          </Field>
+        </div>
 
         <Field label="Description" hint="Facultatif, 500 caractères maximum.">
           <Textarea
@@ -232,6 +258,7 @@ function ProfileForm({
 
 export function ProfilesPage() {
   const profiles = useAppStore((state) => state.profiles);
+  const settings = useAppStore((state) => state.settings);
   const activeProfile = useAppStore((state) => state.activeProfile);
   const installedVersions = useAppStore((state) => state.installedVersions);
   const setActiveProfile = useAppStore((state) => state.setActiveProfile);
@@ -342,7 +369,8 @@ export function ProfilesPage() {
           </div>
           <p className="mt-2 max-w-2xl text-sm leading-relaxed text-muted">
             Sépare tes mondes, versions et réglages. Chaque profil possède son
-            propre dossier dans <code className="text-text">instances/</code>.
+            propre dossier dans <code className="text-text">instances/</code> et
+            son propre pseudo en jeu, modifiable à tout moment.
           </p>
         </div>
         <Button variant="primary" onClick={() => setCreating(true)}>
@@ -420,6 +448,12 @@ export function ProfilesPage() {
                 </div>
 
                 <p className="mt-3 text-[11px] text-subtle">
+                  Pseudo en jeu :{" "}
+                  <span className="font-medium text-muted">
+                    {profile.playerName ?? settings.localUsername}
+                  </span>
+                </p>
+                <p className="mt-1 text-[11px] text-subtle">
                   Dernière partie : {formatDate(profile.lastPlayedAt)}
                 </p>
 

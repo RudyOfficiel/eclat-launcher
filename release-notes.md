@@ -1,6 +1,5 @@
-- Installeur Windows entièrement en français : accueil, choix du dossier, installation, fin et désinstallation.
-- Messages de l'installeur traduits et corrigés (application déjà ouverte, version déjà installée, WebView2).
-- Mise à jour intégrée : Éclat Launcher vérifie s'il existe une version plus récente, puis la télécharge et l'installe en un clic.
-- Téléchargement animé avec progression, pourcentage et confirmation avant l'installation.
-- Vérification manuelle dans Paramètres > Mises à jour, avec la version installée et l'état de la dernière vérification.
-- Profils, réglages et sauvegardes de mondes conservés pendant les mises à jour.
+- Plus de fenêtre de terminal vide (souvent affichée comme PowerShell) au lancement d'un profil : Java et les installateurs de loaders démarrent sans console visible.
+- Barre latérale adaptée aux petits écrans et aux fenêtres réduites : tous les onglets restent visibles, sans chevauchement ni coupure.
+- Fenêtre par défaut plus compacte (1240 × 720) pour tenir sur les écrans 1366 × 768 ; taille minimale abaissée à 1000 × 600.
+- Pseudo en jeu choisi à la création de chaque profil, avec un bouton crayon dans la barre latérale pour le changer à tout moment.
+- Chaque profil utilise son propre pseudo dans Minecraft (identité hors ligne) ; les anciens profils gardent le pseudo par défaut des réglages.
