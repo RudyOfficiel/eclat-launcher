@@ -7,13 +7,13 @@ use downloader::{DownloadProgress, DownloadTask, Downloader};
 use eclat_core::{
     db::Database,
     error::EclatError,
-    paths::{validate_relative_path, AppPaths},
+    paths::{validate_file_component, validate_relative_path, AppPaths},
     versions::{InstalledVersion, VersionStore},
 };
 use serde::{Deserialize, Serialize};
 use tokio_util::sync::CancellationToken;
 
-use crate::http_client;
+use crate::{http_client, is_valid_sha1_hex};
 use crate::manifest::{
     fetch_asset_index, fetch_manifest_from, fetch_version_json, find_version, ASSET_BASE_URL,
     VERSION_MANIFEST_URL,
@@ -125,6 +125,12 @@ pub async fn install_vanilla_from_urls(
         0,
     );
     let version = fetch_version_json(&client, summary).await?;
+    if version.id.trim() != version_id {
+        return Err(EclatError::Validation(format!(
+            "Le manifeste Mojang a renvoyé la version {} au lieu de {version_id}.",
+            version.id
+        )));
+    }
     let version_dir = paths.version_dir(version_id)?;
     tokio::fs::create_dir_all(&version_dir).await?;
     write_atomic(
@@ -147,7 +153,7 @@ pub async fn install_vanilla_from_urls(
         client_artifact,
         client_jar,
         "Client Minecraft",
-    )];
+    )?];
 
     let context = RuleContext::current();
     let os_key = os_key(&context);
@@ -163,7 +169,7 @@ pub async fn install_vanilla_from_urls(
                 &artifact,
                 paths.libraries_dir().join(path),
                 &format!("Bibliothèque {}", library.name),
-            ));
+            )?);
         }
         if library.is_native() {
             if let Some((artifact, classifier)) = library.resolved_native_artifact(os_key) {
@@ -173,7 +179,7 @@ pub async fn install_vanilla_from_urls(
                     &artifact,
                     destination.clone(),
                     &format!("Natives {}", library.name),
-                ));
+                )?);
                 let excludes = library
                     .extract
                     .as_ref()
@@ -198,6 +204,7 @@ pub async fn install_vanilla_from_urls(
         0,
         0,
     );
+    validate_file_component(asset_index.id.trim())?;
     let assets = fetch_asset_index(&client, asset_index).await?;
     let indexes_dir = paths.assets_dir().join("indexes");
     tokio::fs::create_dir_all(&indexes_dir).await?;
@@ -206,26 +213,39 @@ pub async fn install_vanilla_from_urls(
         &serde_json::to_vec(&assets)?,
     )
     .await?;
+    let mut seen_assets = HashSet::new();
     for object in assets.objects.values() {
-        if object.hash.len() < 2 {
+        if !is_valid_sha1_hex(&object.hash) {
+            return Err(EclatError::Validation(
+                "L'index des assets contient une empreinte SHA-1 invalide.".to_string(),
+            ));
+        }
+        let hash = object.hash.to_ascii_lowercase();
+        if !seen_assets.insert(hash.clone()) {
             continue;
         }
-        let prefix = &object.hash[..2];
+        let prefix = &hash[..2];
         tasks.push(DownloadTask {
-            url: format!("{asset_base_url}/{prefix}/{}", object.hash),
+            url: format!("{asset_base_url}/{prefix}/{hash}"),
             destination: paths
                 .assets_dir()
                 .join("objects")
                 .join(prefix)
-                .join(&object.hash),
-            sha1: Some(object.hash.clone()),
+                .join(&hash),
+            sha1: Some(hash.clone()),
             size: Some(object.size),
-            label: format!("Asset {}", &object.hash[..8.min(object.hash.len())]),
+            label: format!("Asset {}", &hash[..8]),
         });
     }
 
     if let Some(logging) = &version.logging {
         if let Some(client_logging) = &logging.client {
+            validate_file_component(client_logging.file.id.trim())?;
+            if !is_valid_sha1_hex(&client_logging.file.sha1) {
+                return Err(EclatError::Validation(
+                    "La configuration des logs a une empreinte SHA-1 invalide.".to_string(),
+                ));
+            }
             tasks.push(DownloadTask {
                 url: client_logging.file.url.clone(),
                 destination: paths.log_configs_dir().join(&client_logging.file.id),
@@ -236,7 +256,7 @@ pub async fn install_vanilla_from_urls(
         }
     }
 
-    let tasks = dedupe_tasks(tasks);
+    let tasks = dedupe_tasks(tasks)?;
     let total = tasks.len();
     let bytes_total: u64 = tasks.iter().filter_map(|task| task.size).sum();
     emit(
@@ -403,67 +423,211 @@ pub(crate) fn artifact_path(
     Ok(path)
 }
 
-fn task_from_artifact(artifact: &Artifact, destination: PathBuf, label: &str) -> DownloadTask {
-    DownloadTask {
+fn task_from_artifact(
+    artifact: &Artifact,
+    destination: PathBuf,
+    label: &str,
+) -> Result<DownloadTask, EclatError> {
+    downloader::validate_download_url(&artifact.url)?;
+    let Some(sha1) = artifact.sha1.as_deref() else {
+        return Err(EclatError::Validation(format!(
+            "Le fichier {label} n'a pas d'empreinte SHA-1 dans les métadonnées Mojang."
+        )));
+    };
+    if !is_valid_sha1_hex(sha1) {
+        return Err(EclatError::Validation(format!(
+            "Le fichier {label} a une empreinte SHA-1 invalide."
+        )));
+    }
+    Ok(DownloadTask {
         url: artifact.url.clone(),
         destination,
-        sha1: artifact.sha1.clone(),
+        sha1: Some(sha1.to_ascii_lowercase()),
         size: artifact.size,
         label: label.to_string(),
-    }
+    })
 }
 
-fn dedupe_tasks(tasks: Vec<DownloadTask>) -> Vec<DownloadTask> {
-    let mut seen = HashSet::new();
-    tasks
-        .into_iter()
-        .filter(|task| seen.insert(task.destination.clone()))
-        .collect()
+fn dedupe_tasks(tasks: Vec<DownloadTask>) -> Result<Vec<DownloadTask>, EclatError> {
+    let mut order: Vec<DownloadTask> = Vec::new();
+    let mut positions: std::collections::HashMap<PathBuf, usize> =
+        std::collections::HashMap::new();
+    for task in tasks {
+        if let Some(&index) = positions.get(&task.destination) {
+            let existing = &mut order[index];
+            match (&existing.sha1, &task.sha1) {
+                (Some(left), Some(right)) if !left.eq_ignore_ascii_case(right) => {
+                    return Err(EclatError::Validation(
+                        "Deux fichiers différents visent le même emplacement.".to_string(),
+                    ));
+                }
+                (None, Some(_)) => *existing = task,
+                _ => {}
+            }
+        } else {
+            positions.insert(task.destination.clone(), order.len());
+            order.push(task);
+        }
+    }
+    Ok(order)
 }
 
 async fn write_atomic(path: &Path, bytes: &[u8]) -> Result<(), EclatError> {
     let temporary = path.with_extension("json.tmp");
+    let backup = path.with_extension("json.bak");
     tokio::fs::write(&temporary, bytes).await?;
-    if path.exists() {
-        tokio::fs::remove_file(path).await?;
+    let _ = tokio::fs::remove_file(&backup).await;
+    let had_previous = path.exists();
+    if had_previous {
+        if tokio::fs::rename(path, &backup).await.is_err() {
+            let _ = tokio::fs::remove_file(&temporary).await;
+            return Err(EclatError::Internal(
+                "Le fichier n'a pas pu être enregistré.".to_string(),
+            ));
+        }
     }
-    tokio::fs::rename(&temporary, path).await?;
+    if tokio::fs::rename(&temporary, path).await.is_err() {
+        let _ = tokio::fs::remove_file(&temporary).await;
+        if had_previous {
+            let _ = tokio::fs::rename(&backup, path).await;
+        }
+        return Err(EclatError::Internal(
+            "Le fichier n'a pas pu être enregistré.".to_string(),
+        ));
+    }
+    let _ = tokio::fs::remove_file(&backup).await;
     Ok(())
 }
 
-fn extract_natives(jars: &[(PathBuf, Vec<String>)], destination: &Path) -> Result<(), EclatError> {
-    if destination.exists() {
-        std::fs::remove_dir_all(destination)?;
-    }
-    std::fs::create_dir_all(destination)?;
+const MAX_NATIVE_ENTRIES: usize = 20_000;
+const MAX_NATIVE_BYTES: u64 = 1024 * 1024 * 1024;
 
-    for (jar, excludes) in jars {
-        let file = std::fs::File::open(jar)?;
-        let mut archive = zip::ZipArchive::new(file)
-            .map_err(|error| EclatError::Internal(format!("Archive native illisible : {error}")))?;
-        for index in 0..archive.len() {
-            let mut entry = archive.by_index(index).map_err(|error| {
-                EclatError::Internal(format!("Archive native illisible : {error}"))
-            })?;
-            if entry.is_dir() {
-                continue;
+fn is_native_binary(name: &str) -> bool {
+    let lower = name.to_ascii_lowercase();
+    lower.ends_with(".dll") || lower.ends_with(".so") || lower.ends_with(".dylib")
+}
+
+fn extract_natives(jars: &[(PathBuf, Vec<String>)], destination: &Path) -> Result<(), EclatError> {
+    let parent = destination.parent().ok_or_else(|| {
+        EclatError::Internal("Dossier natifs invalide.".to_string())
+    })?;
+    let file_name = destination
+        .file_name()
+        .and_then(|value| value.to_str())
+        .unwrap_or("natives");
+    let temporary = parent.join(format!("{file_name}.extracting"));
+    let backup = parent.join(format!("{file_name}.old"));
+    let _ = std::fs::remove_dir_all(&temporary);
+    let _ = std::fs::remove_dir_all(&backup);
+    std::fs::create_dir_all(&temporary)?;
+
+    let result = (|| -> Result<(), EclatError> {
+        let mut total_bytes = 0u64;
+        for (jar, excludes) in jars {
+            let file = std::fs::File::open(jar)?;
+            let mut archive = zip::ZipArchive::new(file)
+                .map_err(|_| EclatError::Internal("Archive native illisible.".to_string()))?;
+            if archive.len() > MAX_NATIVE_ENTRIES {
+                return Err(EclatError::Validation(
+                    "Une archive native contient trop de fichiers.".to_string(),
+                ));
             }
-            let Some(relative) = entry.enclosed_name() else {
-                continue;
-            };
-            let name = relative.to_string_lossy().replace('\\', "/");
-            if name.starts_with("META-INF/")
-                || excludes.iter().any(|prefix| name.starts_with(prefix))
-            {
-                continue;
+            for index in 0..archive.len() {
+                let mut entry = archive.by_index(index).map_err(|_| {
+                    EclatError::Internal("Archive native illisible.".to_string())
+                })?;
+                if entry.is_dir() {
+                    continue;
+                }
+                if entry
+                    .unix_mode()
+                    .is_some_and(|mode| mode & 0o170000 == 0o120000)
+                {
+                    continue;
+                }
+                let Some(relative) = entry.enclosed_name() else {
+                    continue;
+                };
+                for component in relative.components() {
+                    let std::path::Component::Normal(value) = component else {
+                        return Err(EclatError::Validation(
+                            "Une archive native contient un chemin interdit.".to_string(),
+                        ));
+                    };
+                    let Some(text) = value.to_str() else {
+                        return Err(EclatError::Validation(
+                            "Une archive native contient un nom interdit.".to_string(),
+                        ));
+                    };
+                    validate_file_component(text)?;
+                }
+                let name = relative.to_string_lossy().replace('\\', "/");
+                if name.starts_with("META-INF/")
+                    || excludes.iter().any(|prefix| name.starts_with(prefix))
+                {
+                    continue;
+                }
+                let output = temporary.join(&relative);
+                if let Some(parent) = output.parent() {
+                    std::fs::create_dir_all(parent)?;
+                }
+                let mut target = std::fs::File::create(&output)?;
+                let mut buffer = [0u8; 64 * 1024];
+                loop {
+                    let read = std::io::Read::read(&mut entry, &mut buffer)
+                        .map_err(|_| EclatError::Internal("Archive native illisible.".to_string()))?;
+                    if read == 0 {
+                        break;
+                    }
+                    total_bytes = total_bytes.saturating_add(read as u64);
+                    if total_bytes > MAX_NATIVE_BYTES {
+                        return Err(EclatError::Validation(
+                            "Les bibliothèques natives dépassent la taille autorisée.".to_string(),
+                        ));
+                    }
+                    std::io::Write::write_all(&mut target, &buffer[..read])?;
+                }
+                drop(target);
+                // Certaines versions récentes cherchent les DLL dans
+                // natives/java : on y place aussi une copie à plat.
+                if is_native_binary(&name) && !name.starts_with("java/") {
+                    if let Some(file_name) = relative.file_name() {
+                        let flat_dir = temporary.join("java");
+                        std::fs::create_dir_all(&flat_dir)?;
+                        let _ = std::fs::copy(&output, flat_dir.join(file_name));
+                    }
+                }
             }
-            let output = destination.join(&relative);
-            if let Some(parent) = output.parent() {
-                std::fs::create_dir_all(parent)?;
-            }
-            let mut target = std::fs::File::create(&output)?;
-            std::io::copy(&mut entry, &mut target)?;
         }
+        Ok(())
+    })();
+    if let Err(error) = result {
+        let _ = std::fs::remove_dir_all(&temporary);
+        return Err(error);
+    }
+
+    let moved_old = if destination.exists() {
+        std::fs::rename(destination, &backup).map_err(|_| {
+            let _ = std::fs::remove_dir_all(&temporary);
+            EclatError::Internal(
+                "Les bibliothèques natives n'ont pas pu être remplacées.".to_string(),
+            )
+        })?;
+        true
+    } else {
+        false
+    };
+    if std::fs::rename(&temporary, destination).is_err() {
+        let _ = std::fs::remove_dir_all(&temporary);
+        if moved_old {
+            let _ = std::fs::rename(&backup, destination);
+        }
+        return Err(EclatError::Internal(
+            "Les bibliothèques natives n'ont pas pu être enregistrées.".to_string(),
+        ));
+    }
+    if moved_old {
+        let _ = std::fs::remove_dir_all(&backup);
     }
     Ok(())
 }

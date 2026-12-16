@@ -103,7 +103,10 @@ pub fn build_launch_plan(
     let game_dir = paths.instance_dir(&profile.id)?;
     std::fs::create_dir_all(&game_dir)?;
 
-    let context = RuleContext::current();
+    let context = RuleContext::current().with_feature(
+        "has_custom_resolution",
+        !settings.fullscreen && settings.resolution_width > 0 && settings.resolution_height > 0,
+    );
     let mut classpath_entries = vec![client_jar.clone()];
     for library in &version.libraries {
         if !rules_allow(&library.rules, &context) {
@@ -201,14 +204,7 @@ pub fn build_launch_plan(
 
     if let Some(arguments) = &version.arguments {
         for argument in evaluate_arguments(&arguments.jvm, &context, &substitutions)? {
-            if argument.starts_with("-Djava.library.path=") {
-                jvm_args.push(format!(
-                    "-Djava.library.path={}",
-                    natives_dir.to_string_lossy()
-                ));
-            } else {
-                jvm_args.push(argument);
-            }
+            jvm_args.push(argument);
         }
     } else {
         jvm_args.push(format!(
@@ -235,7 +231,20 @@ pub fn build_launch_plan(
         }
     }
 
-    jvm_args.extend(split_command_line(&settings.jvm_args));
+    for argument in split_command_line(&settings.jvm_args) {
+        let lower = argument.to_ascii_lowercase();
+        if matches!(
+            lower.as_str(),
+            "-cp" | "-classpath" | "--class-path" | "-djava.library.path"
+        ) || lower.starts_with("-djava.library.path=")
+        {
+            return Err(EclatError::Validation(
+                "Les arguments JVM personnalisés ne peuvent pas redéfinir le classpath ou java.library.path. Retire -cp, -classpath ou -Djava.library.path de Paramètres."
+                    .to_string(),
+            ));
+        }
+        jvm_args.push(argument);
+    }
 
     if !jvm_args
         .iter()
@@ -430,7 +439,7 @@ fn validate_username(username: &str) -> Result<(), EclatError> {
             .all(|character| character.is_ascii_alphanumeric() || character == '_')
     {
         return Err(EclatError::Validation(
-            "Le pseudo local doit contenir 3 à 16 lettres, chiffres ou tirets bas.".to_string(),
+            "Le pseudo en jeu doit contenir 3 à 16 lettres, chiffres ou tirets bas.".to_string(),
         ));
     }
     Ok(())
@@ -457,37 +466,44 @@ fn evaluate_arguments(
     Ok(values)
 }
 
+/// Remplace les placeholders `${nom}` en une seule passe : une valeur insérée
+/// (nom de profil, pseudo) n'est jamais réinterprétée comme un placeholder.
 fn substitute(value: &str, substitutions: &HashMap<String, String>) -> Result<String, EclatError> {
-    let mut result = value.to_string();
-    for (key, replacement) in substitutions {
-        result = result.replace(&format!("${{{key}}}"), replacement);
+    let mut result = String::with_capacity(value.len());
+    let mut rest = value;
+    while let Some(start) = rest.find("${") {
+        result.push_str(&rest[..start]);
+        let after = &rest[start + 2..];
+        let Some(end) = after.find('}') else {
+            return Err(EclatError::Validation(format!(
+                "Placeholder inconnu dans les arguments : {}",
+                &rest[start..]
+            )));
+        };
+        let key = &after[..end];
+        let Some(replacement) = substitutions.get(key) else {
+            return Err(EclatError::Validation(format!(
+                "Placeholder inconnu dans les arguments : ${{{key}}}"
+            )));
+        };
+        result.push_str(replacement);
+        rest = &after[end + 1..];
     }
-    if let Some(start) = result.find("${") {
-        let end = result[start..]
-            .find('}')
-            .map(|offset| start + offset + 1)
-            .unwrap_or(result.len());
-        return Err(EclatError::Validation(format!(
-            "Placeholder inconnu dans les arguments : {}",
-            &result[start..end]
-        )));
-    }
+    result.push_str(rest);
     Ok(result)
 }
 
+/// Découpe les arguments JVM personnalisés. Les antislashs restent littéraux
+/// (chemins Windows), sauf devant un guillemet double pour l'échapper.
 pub fn split_command_line(input: &str) -> Vec<String> {
     let mut arguments = Vec::new();
     let mut current = String::new();
     let mut quote: Option<char> = None;
-    let mut escaped = false;
-    for character in input.chars() {
-        if escaped {
-            current.push(character);
-            escaped = false;
-            continue;
-        }
-        if character == '\\' {
-            escaped = true;
+    let mut chars = input.chars().peekable();
+    while let Some(character) = chars.next() {
+        if character == '\\' && chars.peek() == Some(&'"') && quote != Some('\'') {
+            chars.next();
+            current.push('"');
             continue;
         }
         if let Some(active) = quote {
@@ -569,13 +585,74 @@ mod tests {
             split_command_line("-Xmx4G -Dfoo=\"bar baz\" '-Dqux=hello world'"),
             vec!["-Xmx4G", "-Dfoo=bar baz", "-Dqux=hello world"]
         );
+        assert_eq!(
+            split_command_line(r#"-Dfoo=C:\Users\test -Dbar="C:\Program Files\Java" -Dbaz=\"quoted\""#),
+            vec![
+                r"-Dfoo=C:\Users\test",
+                r"-Dbar=C:\Program Files\Java",
+                "-Dbaz=\"quoted\""
+            ]
+        );
     }
 
     #[test]
-    fn rejects_unknown_placeholders() {
+    fn rejects_unknown_placeholders_and_does_not_reinterpret_values() {
         let substitutions = HashMap::new();
         assert!(substitute("${unknown}", &substitutions).is_err());
         assert_eq!(substitute("hello", &substitutions).expect("plain"), "hello");
+
+        let substitutions = HashMap::from([
+            ("profile_name".to_string(), "${auth_player_name}".to_string()),
+            ("auth_player_name".to_string(), "Joueur".to_string()),
+        ]);
+        assert_eq!(
+            substitute("${profile_name}", &substitutions).expect("single pass"),
+            "${auth_player_name}"
+        );
+    }
+
+    #[test]
+    fn refuses_user_overrides_of_classpath_and_native_path() {
+        let directory = tempfile::tempdir().expect("temp dir");
+        let paths = AppPaths::with_root(directory.path());
+        let version = fixture();
+        let version_dir = paths.version_dir("26.4").expect("version dir");
+        std::fs::create_dir_all(&version_dir).expect("version dir");
+        std::fs::write(version_dir.join("26.4.jar"), b"client").expect("client jar");
+        let context = RuleContext::current();
+        for library in &version.libraries {
+            if !rules_allow(&library.rules, &context) {
+                continue;
+            }
+            if let Some(artifact) = library.resolved_artifact() {
+                let path = artifact_path(&artifact, library, None).expect("artifact path");
+                let destination = paths.libraries_dir().join(path);
+                std::fs::create_dir_all(destination.parent().expect("parent")).expect("dir");
+                std::fs::write(destination, b"library").expect("library");
+            }
+        }
+        std::fs::create_dir_all(paths.natives_dir("26.4").expect("natives")).expect("natives");
+        let profile = LaunchProfile {
+            id: "00000000-0000-4000-8000-000000000001".to_string(),
+            name: "Test".to_string(),
+            player_name: None,
+            mc_version: "26.4".to_string(),
+            ram_mb: 4096,
+        };
+        let settings = LaunchSettings {
+            local_username: "Joueur".to_string(),
+            jvm_args: "-cp evil.jar".to_string(),
+            resolution_width: 1280,
+            resolution_height: 720,
+            fullscreen: false,
+        };
+        let java = JavaInstallation {
+            path: directory.path().join("java"),
+            version: "25.0.1".to_string(),
+            major: 25,
+            source: core_java::JavaSource::Managed,
+        };
+        assert!(build_launch_plan(&paths, &version, &profile, &settings, &java).is_err());
     }
 
     #[test]
@@ -652,10 +729,10 @@ mod tests {
         assert!(plan.args.contains(&"--assetIndex".to_string()));
         assert!(plan.args.contains(&"36".to_string()));
         assert!(plan.args.contains(&"--fullscreen".to_string()));
-        assert!(plan
-            .args
-            .iter()
-            .any(|argument| argument == &format!("-Djava.library.path={}", natives.display())));
+        assert!(plan.args.iter().any(|argument| {
+            argument == &format!("-Djava.library.path={}", natives.join("java").display())
+        }));
+        assert!(!plan.args.contains(&"--width".to_string()));
         assert!(plan
             .args
             .iter()
@@ -732,6 +809,10 @@ mod tests {
         assert!(plan.args.contains(&"Rudy_26".to_string()));
         assert!(!plan.args.contains(&"Joueur".to_string()));
         assert!(plan.args.contains(&offline_uuid("Rudy_26")));
+        assert!(plan.args.contains(&"--width".to_string()));
+        assert!(plan.args.contains(&"1280".to_string()));
+        assert!(plan.args.contains(&"--height".to_string()));
+        assert!(plan.args.contains(&"720".to_string()));
 
         let mut without_name = profile;
         without_name.player_name = None;

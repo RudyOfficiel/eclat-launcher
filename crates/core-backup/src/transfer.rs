@@ -7,7 +7,7 @@
 
 use std::collections::{HashMap, HashSet};
 use std::fs::File;
-use std::io::{BufReader, BufWriter, Read, Write};
+use std::io::{BufReader, BufWriter, Write};
 use std::path::{Component, Path, PathBuf};
 
 use chrono::Local;
@@ -23,7 +23,11 @@ use uuid::Uuid;
 use zip::write::SimpleFileOptions;
 use zip::{CompressionMethod, ZipArchive, ZipWriter};
 
-use crate::{read_manifest, BackupManifest, APP_TAG, FORMAT_VERSION, MANIFEST_NAME};
+use crate::{
+    copy_limited, read_manifest, read_string_limited, replace_file, BackupManifest, APP_TAG,
+    FORMAT_VERSION, MANIFEST_NAME, MAX_BACKUP_ARCHIVE_BYTES, MAX_FULL_IMPORT_BACKUPS,
+    MAX_FULL_IMPORT_BYTES, MAX_JSON_BYTES,
+};
 
 pub const FULL_EXPORT_FORMAT: u32 = 1;
 pub const FULL_EXPORT_APP: &str = "eclat-launcher";
@@ -98,6 +102,26 @@ pub fn export_all_data(
     if destination.is_dir() {
         return Err(EclatError::Validation(
             "L'emplacement choisi est un dossier. Donne un nom de fichier terminé par .zip."
+                .to_string(),
+        ));
+    }
+    if !destination.is_absolute() {
+        return Err(EclatError::Validation(
+            "Choisis un emplacement complet pour la sauvegarde.".to_string(),
+        ));
+    }
+    if !destination
+        .extension()
+        .and_then(|value| value.to_str())
+        .is_some_and(|extension| extension.eq_ignore_ascii_case("zip"))
+    {
+        return Err(EclatError::Validation(
+            "Le nom du fichier de sauvegarde doit se terminer par .zip.".to_string(),
+        ));
+    }
+    if destination.starts_with(paths.root()) {
+        return Err(EclatError::Validation(
+            "Tu ne peux pas enregistrer l'export dans le dossier de données d'Éclat Launcher."
                 .to_string(),
         ));
     }
@@ -185,15 +209,10 @@ pub fn export_all_data(
         let _ = std::fs::remove_file(&part);
         return Err(error);
     }
-    if destination.exists() {
-        std::fs::remove_file(destination)?;
-    }
-    std::fs::rename(&part, destination).map_err(|error| {
+    if let Err(error) = replace_file(&part, destination) {
         let _ = std::fs::remove_file(&part);
-        EclatError::Internal(format!(
-            "La sauvegarde n'a pas pu être enregistrée : {error}"
-        ))
-    })?;
+        return Err(error);
+    }
 
     let size_bytes = std::fs::metadata(destination)?.len();
     Ok(FullExportReport {
@@ -208,11 +227,15 @@ fn read_json_entry<T: for<'de> Deserialize<'de>>(
     archive: &mut ZipArchive<BufReader<File>>,
     name: &str,
 ) -> Result<T, EclatError> {
-    let mut entry = archive.by_name(name).map_err(|_| {
+    let entry = archive.by_name(name).map_err(|_| {
         EclatError::Validation("Ce fichier n'est pas une sauvegarde Éclat Launcher.".to_string())
     })?;
-    let mut content = String::new();
-    entry.read_to_string(&mut content).map_err(|_| {
+    if entry.size() > MAX_JSON_BYTES {
+        return Err(EclatError::Validation(
+            "Cette sauvegarde Éclat Launcher est trop volumineuse.".to_string(),
+        ));
+    }
+    let content = read_string_limited(entry, MAX_JSON_BYTES).map_err(|_| {
         EclatError::Validation("Ce fichier n'est pas une sauvegarde Éclat Launcher.".to_string())
     })?;
     serde_json::from_str(&content).map_err(|_| {
@@ -244,12 +267,18 @@ pub fn import_all_data(
     let mut archive = ZipArchive::new(BufReader::new(file)).map_err(|_| {
         EclatError::Validation("Ce fichier n'est pas une sauvegarde Éclat Launcher.".to_string())
     })?;
+    if archive.len() > 25_000 {
+        return Err(EclatError::Validation(
+            "Cette sauvegarde contient trop de fichiers pour être importée.".to_string(),
+        ));
+    }
 
     // 1. Contrôle de tous les chemins avant d'écrire quoi que ce soit.
     let mut backup_entries: Vec<(String, String)> = Vec::new();
+    let mut declared_backup_bytes = 0u64;
     for index in 0..archive.len() {
-        let entry = archive.by_index(index).map_err(|error| {
-            EclatError::Validation(format!("Cette sauvegarde est illisible : {error}"))
+        let entry = archive.by_index(index).map_err(|_| {
+            EclatError::Validation("Cette sauvegarde est illisible ou abîmée.".to_string())
         })?;
         let Some(relative) = entry.enclosed_name() else {
             return Err(EclatError::Validation(
@@ -277,26 +306,52 @@ pub fn import_all_data(
                 }
             }
         }
-        if components.first().map(String::as_str) == Some(BACKUPS_DIR) {
-            if entry.is_dir() {
-                if components.len() > 3 {
-                    return Err(EclatError::Validation(
-                        "La sauvegarde contient un chemin interdit.".to_string(),
-                    ));
-                }
-                continue;
-            }
-            if components.len() != 3 {
+        if entry.is_dir() {
+            if components.first().map(String::as_str) == Some(BACKUPS_DIR) && components.len() > 3 {
                 return Err(EclatError::Validation(
                     "La sauvegarde contient un chemin interdit.".to_string(),
                 ));
             }
+            continue;
+        }
+        let known_root_file = components.len() == 1
+            && matches!(
+                components[0].as_str(),
+                FULL_EXPORT_MANIFEST | PROFILES_ENTRY | SETTINGS_ENTRY
+            );
+        if known_root_file {
+            continue;
+        }
+        if components.first().map(String::as_str) == Some(BACKUPS_DIR) && components.len() == 3 {
             validate_id(&components[1])?;
             validate_file_component(&components[2])?;
-            if components[2].to_ascii_lowercase().ends_with(".zip") {
+            if components[2].len() > 4
+                && components[2][components[2].len() - 4..].eq_ignore_ascii_case(".zip")
+            {
+                if backup_entries.len() >= MAX_FULL_IMPORT_BACKUPS {
+                    return Err(EclatError::Validation(
+                        "Cette sauvegarde contient trop de sauvegardes de mondes.".to_string(),
+                    ));
+                }
+                if entry.size() > MAX_BACKUP_ARCHIVE_BYTES {
+                    return Err(EclatError::Validation(
+                        "Une sauvegarde de monde contenue dans l'archive est trop volumineuse."
+                            .to_string(),
+                    ));
+                }
+                declared_backup_bytes = declared_backup_bytes.saturating_add(entry.size());
+                if declared_backup_bytes > MAX_FULL_IMPORT_BYTES {
+                    return Err(EclatError::Validation(
+                        "Cette archive dépasse la taille maximale autorisée.".to_string(),
+                    ));
+                }
                 backup_entries.push((components[1].clone(), components[2].clone()));
+                continue;
             }
         }
+        return Err(EclatError::Validation(
+            "La sauvegarde contient un fichier inconnu ou interdit.".to_string(),
+        ));
     }
 
     // 2. Manifeste, profils et réglages sont lus et validés avant toute écriture.
@@ -308,7 +363,7 @@ pub fn import_all_data(
     }
     if manifest.format > FULL_EXPORT_FORMAT {
         return Err(EclatError::Validation(
-            "Cette sauvegarde a été créée par une version plus récente d'Éclat Launcher. Mets à jour le launcher puis réessaie.".to_string(),
+            "Cette sauvegarde a été créée par une version plus récente d'Éclat Launcher. Mets à jour le lanceur puis réessaie.".to_string(),
         ));
     }
 
@@ -316,6 +371,13 @@ pub fn import_all_data(
     if imported_profiles.len() > 500 {
         return Err(EclatError::Validation(
             "Cette sauvegarde contient trop de profils pour être importée.".to_string(),
+        ));
+    }
+    if manifest.profile_count != imported_profiles.len()
+        || manifest.backup_count != backup_entries.len()
+    {
+        return Err(EclatError::Validation(
+            "Le contenu de cette sauvegarde ne correspond pas à son manifeste.".to_string(),
         ));
     }
     for profile in &imported_profiles {
@@ -389,14 +451,14 @@ pub fn import_all_data(
     }
 
     // 4. Réglages : on garde le thème, les sons, le pseudo, etc. Le chemin Java
-    // n'est conservé que s'il existe sur ce PC.
+    // et les arguments JVM de l'archive ne sont JAMAIS appliqués : une archive
+    // piégée pourrait sinon imposer un exécutable ou un -javaagent au prochain
+    // lancement. Les valeurs locales sont conservées.
     let current_settings = SettingsStore::new(db).load()?;
     let mut settings = imported_settings;
-    if let Some(java_path) = settings.java_path.as_deref() {
-        if !Path::new(java_path).is_file() {
-            settings.java_path = None;
-        }
-    }
+    settings.java_path = current_settings.java_path.clone();
+    settings.jvm_args = current_settings.jvm_args.clone();
+    settings.telemetry = false;
     let mapped_active = settings
         .active_profile_id
         .as_ref()
@@ -410,84 +472,127 @@ pub fn import_all_data(
             .or_else(|| prepared.first().map(|profile| profile.id.clone())),
     };
 
-    // 5. Insertion des profils.
-    for profile in &prepared {
-        repo.insert_imported(profile)?;
-    }
+    // 5 à 7. Insertion, copies et réglages : en cas d'échec, on retire ce qui
+    // vient d'être ajouté pour ne pas laisser un import à moitié fait.
+    let mut inserted_ids: Vec<String> = Vec::new();
+    let mut copied_backups: Vec<PathBuf> = Vec::new();
+    let mut copied_bytes = 0u64;
+    let outcome = (|| -> Result<(usize, usize), EclatError> {
+        for profile in &prepared {
+            repo.insert_imported(profile)?;
+            inserted_ids.push(profile.id.clone());
+        }
 
-    // 6. Sauvegardes de mondes : recopiées sous le bon profil. En cas de
-    // doublon de profil, le manifeste interne de la sauvegarde est mis à jour.
-    let mut backups_restored = 0usize;
-    let mut backups_skipped = 0usize;
-    for (original_id, file_name) in &backup_entries {
-        let Some(new_id) = id_map.get(original_id) else {
-            backups_skipped += 1;
-            continue;
-        };
-        let entry_name = format!("{BACKUPS_DIR}/{original_id}/{file_name}");
-        let mut entry = match archive.by_name(&entry_name) {
-            Ok(entry) => entry,
-            Err(_) => {
+        let mut backups_restored = 0usize;
+        let mut backups_skipped = 0usize;
+        for (original_id, file_name) in &backup_entries {
+            let Some(new_id) = id_map.get(original_id) else {
                 backups_skipped += 1;
                 continue;
-            }
-        };
-        let directory = paths.backups_dir().join(new_id);
-        std::fs::create_dir_all(&directory)?;
-        let temp_path = directory.join(format!("{file_name}.part"));
-        let result = (|| -> Result<bool, EclatError> {
-            {
-                let mut output = File::create(&temp_path)?;
-                std::io::copy(&mut entry, &mut output)?;
-            }
-            let manifest = match read_manifest(&temp_path) {
-                Ok(manifest) if manifest.app == APP_TAG && manifest.format == FORMAT_VERSION => {
-                    manifest
-                }
-                _ => return Ok(false),
             };
-            let profile_name = profile_names
-                .get(original_id)
-                .cloned()
-                .unwrap_or(manifest.profile_name.clone());
-            let needs_retag =
-                manifest.profile_id != *new_id || manifest.profile_name != profile_name;
-            let ready_path = if needs_retag {
-                let retag_path = directory.join(format!("{file_name}.retag.part"));
-                let result = retag_backup(&temp_path, &retag_path, new_id, &profile_name);
-                if let Err(error) = result {
-                    let _ = std::fs::remove_file(&retag_path);
+            let entry_name = format!("{BACKUPS_DIR}/{original_id}/{file_name}");
+            let mut entry = match archive.by_name(&entry_name) {
+                Ok(entry) => entry,
+                Err(_) => {
+                    backups_skipped += 1;
+                    continue;
+                }
+            };
+            let directory = paths.backups_dir().join(new_id);
+            std::fs::create_dir_all(&directory)?;
+            let temp_path = directory.join(format!("{file_name}.part"));
+            let result = (|| -> Result<Option<PathBuf>, EclatError> {
+                if entry.size() > MAX_BACKUP_ARCHIVE_BYTES {
+                    return Err(EclatError::Validation(
+                        "Une sauvegarde de monde contenue dans l'archive est trop volumineuse."
+                            .to_string(),
+                    ));
+                }
+                {
+                    let mut output = File::create(&temp_path)?;
+                    copy_limited(
+                        &mut entry,
+                        &mut output,
+                        MAX_BACKUP_ARCHIVE_BYTES,
+                        MAX_FULL_IMPORT_BYTES,
+                        &mut copied_bytes,
+                    )?;
+                    output.flush()?;
+                }
+                let manifest = match read_manifest(&temp_path) {
+                    Ok(manifest)
+                        if manifest.app == APP_TAG
+                            && manifest.format == FORMAT_VERSION
+                            && manifest.profile_id == *original_id =>
+                    {
+                        manifest
+                    }
+                    _ => return Ok(None),
+                };
+                let profile_name = profile_names
+                    .get(original_id)
+                    .cloned()
+                    .unwrap_or(manifest.profile_name.clone());
+                let needs_retag =
+                    manifest.profile_id != *new_id || manifest.profile_name != profile_name;
+                let ready_path = if needs_retag {
+                    let retag_path = directory.join(format!("{file_name}.retag.part"));
+                    let result = retag_backup(
+                        &temp_path,
+                        &retag_path,
+                        new_id,
+                        &profile_name,
+                    );
+                    if let Err(error) = result {
+                        let _ = std::fs::remove_file(&retag_path);
+                        return Err(error);
+                    }
+                    let _ = std::fs::remove_file(&temp_path);
+                    retag_path
+                } else {
+                    temp_path.clone()
+                };
+                let final_path = unique_destination(&directory, file_name);
+                std::fs::rename(&ready_path, &final_path).map_err(|_| {
+                    let _ = std::fs::remove_file(&ready_path);
+                    EclatError::Validation(
+                        "Une sauvegarde de monde n'a pas pu être copiée.".to_string(),
+                    )
+                })?;
+                Ok(Some(final_path))
+            })();
+            match result {
+                Ok(Some(final_path)) => {
+                    copied_backups.push(final_path);
+                    backups_restored += 1;
+                }
+                Ok(None) => {
+                    let _ = std::fs::remove_file(&temp_path);
+                    backups_skipped += 1;
+                }
+                Err(error) => {
+                    let _ = std::fs::remove_file(&temp_path);
                     return Err(error);
                 }
-                let _ = std::fs::remove_file(&temp_path);
-                retag_path
-            } else {
-                temp_path.clone()
-            };
-            let final_path = unique_destination(&directory, file_name);
-            std::fs::rename(&ready_path, &final_path).map_err(|error| {
-                let _ = std::fs::remove_file(&ready_path);
-                EclatError::Internal(format!(
-                    "Une sauvegarde de monde n'a pas pu être copiée : {error}"
-                ))
-            })?;
-            Ok(true)
-        })();
-        match result {
-            Ok(true) => backups_restored += 1,
-            Ok(false) => {
-                let _ = std::fs::remove_file(&temp_path);
-                backups_skipped += 1;
-            }
-            Err(error) => {
-                let _ = std::fs::remove_file(&temp_path);
-                return Err(error);
             }
         }
-    }
 
-    // 7. Réglages appliqués en dernier, une fois les profils présents.
-    SettingsStore::new(db).save(&settings)?;
+        SettingsStore::new(db).save(&settings)?;
+        Ok((backups_restored, backups_skipped))
+    })();
+
+    let (backups_restored, backups_skipped) = match outcome {
+        Ok(result) => result,
+        Err(error) => {
+            for path in &copied_backups {
+                let _ = std::fs::remove_file(path);
+            }
+            for id in &inserted_ids {
+                let _ = repo.delete(id);
+            }
+            return Err(error);
+        }
+    };
 
     Ok(FullImportReport {
         profiles_added: prepared.len(),
@@ -535,14 +640,20 @@ fn retag_backup(
 
     let source_file = File::open(source)?;
     let mut archive = ZipArchive::new(BufReader::new(source_file))
-        .map_err(|error| EclatError::Internal(format!("Sauvegarde illisible : {error}")))?;
+        .map_err(|_| EclatError::Validation("Sauvegarde illisible ou abîmée.".to_string()))?;
+    if archive.len() > 20_000 {
+        return Err(EclatError::Validation(
+            "Cette sauvegarde contient trop de fichiers.".to_string(),
+        ));
+    }
     let output = File::create(destination)?;
     let mut writer = ZipWriter::new(BufWriter::new(output));
+    let mut total_bytes = 0u64;
 
     for index in 0..archive.len() {
         let mut entry = archive
             .by_index(index)
-            .map_err(|error| EclatError::Internal(format!("Sauvegarde illisible : {error}")))?;
+            .map_err(|_| EclatError::Validation("Sauvegarde illisible ou abîmée.".to_string()))?;
         let Some(relative) = entry.enclosed_name() else {
             return Err(EclatError::Validation(
                 "La sauvegarde contient un chemin interdit.".to_string(),
@@ -552,28 +663,46 @@ fn retag_backup(
         if name == MANIFEST_NAME {
             writer
                 .start_file(MANIFEST_NAME, options(CompressionMethod::Deflated))
-                .map_err(|error| {
-                    EclatError::Internal(format!("Sauvegarde non écrite : {error}"))
-                })?;
+                .map_err(|_| EclatError::Internal("Sauvegarde non écrite.".to_string()))?;
             writer.write_all(&serde_json::to_vec_pretty(&updated)?)?;
         } else if entry.is_dir() {
+            if !crate::is_allowed_restore_path(&relative) {
+                return Err(EclatError::Validation(
+                    "La sauvegarde contient un dossier interdit.".to_string(),
+                ));
+            }
+            crate::validate_restore_components(&relative)?;
             writer
                 .add_directory(
                     format!("{}/", name.trim_end_matches('/')),
                     options(CompressionMethod::Deflated),
                 )
-                .map_err(|error| {
-                    EclatError::Internal(format!("Sauvegarde non écrite : {error}"))
-                })?;
+                .map_err(|_| EclatError::Internal("Sauvegarde non écrite.".to_string()))?;
         } else {
+            if !crate::is_allowed_restore_path(&relative) {
+                return Err(EclatError::Validation(
+                    "La sauvegarde contient un fichier interdit.".to_string(),
+                ));
+            }
+            crate::validate_restore_components(&relative)?;
+            if entry
+                .unix_mode()
+                .is_some_and(|mode| mode & 0o170000 == 0o120000)
+            {
+                return Err(EclatError::Validation(
+                    "La sauvegarde contient un lien symbolique interdit.".to_string(),
+                ));
+            }
             writer
                 .start_file(name, options(CompressionMethod::Deflated))
-                .map_err(|error| {
-                    EclatError::Internal(format!("Sauvegarde non écrite : {error}"))
-                })?;
-            std::io::copy(&mut entry, &mut writer).map_err(|error| {
-                EclatError::Internal(format!("Sauvegarde non écrite : {error}"))
-            })?;
+                .map_err(|_| EclatError::Internal("Sauvegarde non écrite.".to_string()))?;
+            copy_limited(
+                &mut entry,
+                &mut writer,
+                MAX_BACKUP_ARCHIVE_BYTES,
+                MAX_FULL_IMPORT_BYTES,
+                &mut total_bytes,
+            )?;
         }
     }
     let mut buffer = writer
@@ -625,12 +754,14 @@ mod tests {
         settings.sounds = false;
         settings.local_username = "Rudy".to_string();
         settings.java_path = Some("C:\\Java\\java.exe".to_string());
+        settings.jvm_args = "-javaagent:piege.jar".to_string();
         settings.active_profile_id = Some(profile.id.clone());
         SettingsStore::new(&source_db)
             .save(&settings)
             .expect("save settings");
 
-        let archive_path = source_dir.path().join("eclat-sauvegarde.zip");
+        let export_dir = tempfile::tempdir().expect("export dir");
+        let archive_path = export_dir.path().join("eclat-sauvegarde.zip");
         let export = export_all_data(&source_paths, &source_db, &archive_path).expect("export");
         assert_eq!(export.profiles, 1);
         assert_eq!(export.backups, 1);
@@ -671,6 +802,7 @@ mod tests {
         assert!(!target_settings.sounds);
         assert_eq!(target_settings.local_username, "Rudy");
         assert_eq!(target_settings.java_path, None);
+        assert_eq!(target_settings.jvm_args, "");
         assert_eq!(
             target_settings.active_profile_id.as_deref(),
             Some(profile.id.as_str())
@@ -749,5 +881,16 @@ mod tests {
         let missing = import_all_data(&paths, &db, &directory.path().join("absent.zip"))
             .expect_err("missing");
         assert!(missing.to_string().contains("introuvable"));
+    }
+
+    #[test]
+    fn refuses_export_inside_app_data_and_without_zip_extension() {
+        let directory = tempfile::tempdir().expect("temp dir");
+        let paths = AppPaths::with_root(directory.path());
+        let db = Database::open(directory.path().join("eclat.db")).expect("db");
+        let inside = directory.path().join("eclat.db.zip");
+        assert!(export_all_data(&paths, &db, &inside).is_err());
+        let plain = std::env::temp_dir().join("eclat-export-sans-extension");
+        assert!(export_all_data(&paths, &db, &plain).is_err());
     }
 }

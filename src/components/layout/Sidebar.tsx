@@ -85,7 +85,7 @@ export function Sidebar() {
   const [renameError, setRenameError] = useState<string | null>(null);
   const [renameBusy, setRenameBusy] = useState(false);
 
-  const initial = (profile?.name ?? "É").charAt(0).toUpperCase();
+  const initial = (Array.from((profile?.name ?? "É").trim())[0] ?? "É").toUpperCase();
   const playerName = profile?.playerName ?? settings.localUsername;
 
   function openRename() {
@@ -138,7 +138,7 @@ export function Sidebar() {
           <div className="sidebar-profile-card group flex items-center rounded-xl border border-line bg-panel/60 transition-all duration-200 hover:border-line-strong hover:bg-panel">
             <Link
               to="/profiles"
-              className="sidebar-profile-link flex min-w-0 flex-1 items-center gap-3 p-2.5"
+              className="sidebar-profile-link flex min-w-0 flex-1 items-center gap-3 rounded-xl p-2.5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/60"
             >
               <div className="sidebar-avatar grid h-9 w-9 shrink-0 place-items-center rounded-xl bg-gradient-to-br from-accent to-[#e5761a] font-display text-sm font-bold text-accent-contrast shadow-lg transition-transform duration-300 group-hover:scale-105 group-hover:rotate-3">
                 {initial}
@@ -157,7 +157,7 @@ export function Sidebar() {
                       <span className="truncate">{playerName}</span>
                     </>
                   ) : (
-                    "Aucun profil"
+                    "Crée un profil pour jouer"
                   )}
                 </p>
               </div>
@@ -191,7 +191,7 @@ export function Sidebar() {
                       end={item.end}
                       className={({ isActive }) =>
                         cn(
-                          "sidebar-item group relative flex items-center gap-3 rounded-xl px-3 py-2.5 text-[13px] font-medium transition-colors duration-200",
+                          "sidebar-item group relative flex items-center gap-3 rounded-xl px-3 py-2.5 text-[13px] font-medium transition-colors duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/60",
                           isActive
                             ? "bg-accent-soft text-accent"
                             : "text-muted hover:bg-white/[0.04] hover:text-text",
@@ -233,7 +233,7 @@ export function Sidebar() {
             to="/settings"
             className={({ isActive }) =>
               cn(
-                "sidebar-item group relative flex items-center gap-3 rounded-xl px-3 py-2.5 text-[13px] font-medium transition-colors duration-200",
+                "sidebar-item group relative flex items-center gap-3 rounded-xl px-3 py-2.5 text-[13px] font-medium transition-colors duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/60",
                 isActive
                   ? "bg-accent-soft text-accent"
                   : "text-muted hover:bg-white/[0.04] hover:text-text",
@@ -262,7 +262,7 @@ export function Sidebar() {
               Créé par{" "}
               <span className="font-semibold text-muted">Rudy</span>
             </span>
-            <span className="text-[10px] text-subtle">v0.4.2</span>
+            <span className="text-[10px] text-subtle">v0.4.3</span>
           </div>
         </div>
       </aside>
@@ -293,12 +293,17 @@ export function Sidebar() {
                   onChange={(event) => setPseudo(event.target.value)}
                   maxLength={16}
                   placeholder="Rudy_26"
+                  aria-invalid={renameError ? true : undefined}
                   autoFocus
                 />
               </Field>
 
               {renameError && (
-                <p className="rounded-xl border border-danger/20 bg-danger/10 px-3 py-2.5 text-[12px] text-danger">
+                <p
+                  role="alert"
+                  aria-live="assertive"
+                  className="rounded-xl border border-danger/20 bg-danger/10 px-3 py-2.5 text-[12px] text-danger"
+                >
                   {renameError}
                 </p>
               )}

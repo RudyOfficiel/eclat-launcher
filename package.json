@@ -1,7 +1,8 @@
 {
   "name": "eclat-launcher",
   "private": true,
-  "version": "0.4.2",
+  "version": "0.4.3",
+  "license": "MIT",
   "description": "Éclat Launcher — launcher Minecraft Java Edition moderne",
   "type": "module",
   "scripts": {

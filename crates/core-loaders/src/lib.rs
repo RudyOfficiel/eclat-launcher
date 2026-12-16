@@ -53,7 +53,7 @@ pub fn profile_version_ids(paths: &AppPaths, profile: &Profile) -> Vec<String> {
         }
         if let Ok(Some(marker)) = read_loader_marker(paths, &profile.id) {
             let version_id = marker.version_id.trim();
-            if !version_id.is_empty() {
+            if marker.profile_id == profile.id && !version_id.is_empty() {
                 versions.push(version_id.to_string());
             }
         }
@@ -88,10 +88,15 @@ pub fn read_loader_marker(
     if !path.is_file() {
         return Ok(None);
     }
+    if std::fs::metadata(&path)?.len() > 64 * 1024 {
+        return Err(EclatError::Internal(
+            "Marqueur de loader illisible.".to_string(),
+        ));
+    }
     let bytes = std::fs::read(&path)?;
     serde_json::from_slice(&bytes)
         .map(Some)
-        .map_err(|error| EclatError::Internal(format!("Marqueur de loader illisible : {error}")))
+        .map_err(|_| EclatError::Internal("Marqueur de loader illisible.".to_string()))
 }
 
 pub(crate) fn write_loader_marker(
@@ -111,13 +116,25 @@ pub(crate) fn write_loader_marker(
     let path = marker_path(paths, &profile.id)?;
     std::fs::create_dir_all(paths.versions_dir())?;
     let bytes = serde_json::to_vec_pretty(&marker)
-        .map_err(|error| EclatError::Internal(format!("Marqueur illisible : {error}")))?;
+        .map_err(|_| EclatError::Internal("Marqueur illisible.".to_string()))?;
     let temporary = path.with_extension("json.tmp");
+    let backup = path.with_extension("json.bak");
     std::fs::write(&temporary, bytes)?;
-    if path.exists() {
-        std::fs::remove_file(&path)?;
+    let _ = std::fs::remove_file(&backup);
+    let had_previous = path.exists();
+    if had_previous {
+        std::fs::rename(&path, &backup)?;
     }
-    std::fs::rename(&temporary, &path)?;
+    if std::fs::rename(&temporary, &path).is_err() {
+        let _ = std::fs::remove_file(&temporary);
+        if had_previous {
+            let _ = std::fs::rename(&backup, &path);
+        }
+        return Err(EclatError::Internal(
+            "Le marqueur de loader n'a pas pu être enregistré.".to_string(),
+        ));
+    }
+    let _ = std::fs::remove_file(&backup);
     Ok(())
 }
 
@@ -160,7 +177,8 @@ pub fn loader_version_id_for_profile(
                         .to_string(),
                 )
             })?;
-            if marker.mc_version != profile.mc_version.trim()
+            if marker.profile_id != profile.id
+                || marker.mc_version != profile.mc_version.trim()
                 || marker.loader != profile.loader.as_str()
             {
                 return Err(EclatError::NotFound(
@@ -253,6 +271,29 @@ mod tests {
         changed.mc_version = "26.5".to_string();
         let error = loader_version_id_for_profile(&paths, &changed).expect_err("mismatch");
         assert!(error.to_string().contains("a changé"));
+    }
+
+    #[test]
+    fn refuses_a_marker_written_for_another_profile() {
+        let directory = tempfile::tempdir().expect("temp dir");
+        let paths = AppPaths::with_root(directory.path());
+        let profile = profile(LoaderKind::Fabric, None);
+        let version_id = loader_version_id(&profile, "0.17.2");
+        let version_dir = paths.version_dir(&version_id).expect("version dir");
+        std::fs::create_dir_all(&version_dir).expect("dir");
+        std::fs::write(version_dir.join(format!("{version_id}.json")), b"{}").expect("json");
+        let path = marker_path(&paths, &profile.id).expect("marker path");
+        let foreign = LoaderMarker {
+            profile_id: "autre-profil".to_string(),
+            mc_version: "26.4".to_string(),
+            loader: "fabric".to_string(),
+            loader_version: "0.17.2".to_string(),
+            version_id: version_id.clone(),
+        };
+        std::fs::write(path, serde_json::to_vec(&foreign).expect("json")).expect("marker");
+
+        assert!(loader_version_id_for_profile(&paths, &profile).is_err());
+        assert_eq!(profile_version_ids(&paths, &profile), vec!["26.4"]);
     }
 
     #[test]

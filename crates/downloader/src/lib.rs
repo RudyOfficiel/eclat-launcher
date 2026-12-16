@@ -6,10 +6,31 @@ use std::time::Duration;
 use eclat_core::error::EclatError;
 use futures::stream::{self, StreamExt};
 use sha1::{Digest, Sha1};
-use tokio::io::AsyncWriteExt;
+use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio_util::sync::CancellationToken;
 
-pub const USER_AGENT: &str = "EclatLauncher/0.1.0 (Minecraft Java launcher)";
+pub const USER_AGENT: &str =
+    "EclatLauncher/0.4.3 (+https://github.com/RudyOfficiel/eclat-launcher)";
+
+/// Plafond de sécurité pour un téléchargement dont la taille n'est pas annoncée.
+pub const MAX_DOWNLOAD_BYTES: u64 = 4 * 1024 * 1024 * 1024;
+
+/// Refuse les URL qui ne sont pas en HTTPS, sauf les serveurs de test locaux.
+pub fn validate_download_url(url: &str) -> Result<(), EclatError> {
+    let parsed = reqwest::Url::parse(url).map_err(|_| {
+        EclatError::Validation("L'adresse de téléchargement est invalide.".to_string())
+    })?;
+    if parsed.scheme() == "https" {
+        return Ok(());
+    }
+    let host = parsed.host_str().unwrap_or_default();
+    if parsed.scheme() == "http" && matches!(host, "127.0.0.1" | "localhost" | "[::1]") {
+        return Ok(());
+    }
+    Err(EclatError::Validation(
+        "L'adresse de téléchargement n'est pas sécurisée (HTTPS requis).".to_string(),
+    ))
+}
 
 #[derive(Debug, Clone)]
 pub struct DownloadTask {
@@ -41,6 +62,15 @@ impl Downloader {
             .user_agent(USER_AGENT)
             .connect_timeout(Duration::from_secs(20))
             .timeout(Duration::from_secs(300))
+            .redirect(reqwest::redirect::Policy::custom(|attempt| {
+                if attempt.previous().len() >= 8 {
+                    attempt.error("trop de redirections")
+                } else if validate_download_url(attempt.url().as_str()).is_err() {
+                    attempt.error("redirection non sécurisée")
+                } else {
+                    attempt.follow()
+                }
+            }))
             .build()
             .map_err(|error| EclatError::Internal(format!("Client HTTP invalide : {error}")))?;
         Ok(Self {
@@ -69,14 +99,21 @@ impl Downloader {
             current_label: std::sync::Mutex::new(String::new()),
         });
 
+        let cancel_siblings = cancel.clone();
         let results = stream::iter(tasks)
             .map(|task| {
                 let client = self.client.clone();
                 let cancel = cancel.clone();
                 let state = Arc::clone(&state);
                 let on_progress = Arc::clone(&on_progress);
+                let cancel_siblings = cancel_siblings.clone();
                 async move {
                     let result = download_one(&client, &task, &cancel, &state, &on_progress).await;
+                    if let Err(error) = &result {
+                        if !matches!(error, EclatError::Cancelled(_)) {
+                            cancel_siblings.cancel();
+                        }
+                    }
                     if result.is_ok() {
                         state.completed_files.fetch_add(1, Ordering::Relaxed);
                         emit(&state, &on_progress);
@@ -88,8 +125,20 @@ impl Downloader {
             .collect::<Vec<Result<(), EclatError>>>()
             .await;
 
+        let mut cancelled_error: Option<EclatError> = None;
         for result in results {
-            result?;
+            if let Err(error) = result {
+                if matches!(error, EclatError::Cancelled(_)) {
+                    if cancelled_error.is_none() {
+                        cancelled_error = Some(error);
+                    }
+                } else {
+                    return Err(error);
+                }
+            }
+        }
+        if let Some(error) = cancelled_error {
+            return Err(error);
         }
         Ok(())
     }
@@ -125,6 +174,7 @@ async fn download_one(
     state: &Arc<ProgressState>,
     on_progress: &Arc<dyn Fn(DownloadProgress) + Send + Sync>,
 ) -> Result<(), EclatError> {
+    validate_download_url(&task.url)?;
     if cancel.is_cancelled() {
         return Err(EclatError::Cancelled("Téléchargement annulé.".to_string()));
     }
@@ -149,6 +199,13 @@ async fn download_one(
     }
 
     let part = part_path(&task.destination);
+    if let Some(expected) = task.size {
+        if let Ok(metadata) = tokio::fs::metadata(&part).await {
+            if metadata.len() > expected {
+                let _ = tokio::fs::remove_file(&part).await;
+            }
+        }
+    }
     let mut last_error: Option<EclatError> = None;
 
     for attempt in 0..3u32 {
@@ -226,6 +283,35 @@ async fn download_attempt(
     }
 
     let append = status == reqwest::StatusCode::PARTIAL_CONTENT && resume_from > 0;
+    if status == reqwest::StatusCode::PARTIAL_CONTENT {
+        let header = response
+            .headers()
+            .get(reqwest::header::CONTENT_RANGE)
+            .and_then(|value| value.to_str().ok());
+        let Some(start) = header.and_then(content_range_start) else {
+            let _ = tokio::fs::remove_file(part).await;
+            return Err(EclatError::Internal(
+                "Le serveur a renvoyé une plage de téléchargement invalide.".to_string(),
+            ));
+        };
+        if start != resume_from {
+            let _ = tokio::fs::remove_file(part).await;
+            return Err(EclatError::Internal(
+                "La reprise du téléchargement ne correspond pas au fichier attendu.".to_string(),
+            ));
+        }
+    }
+    let max_bytes = task.size.unwrap_or(MAX_DOWNLOAD_BYTES);
+    if let Some(length) = response.content_length() {
+        let already = if append { resume_from } else { 0 };
+        if already.saturating_add(length) > max_bytes {
+            let _ = tokio::fs::remove_file(part).await;
+            return Err(EclatError::Validation(format!(
+                "Le fichier {} dépasse la taille autorisée.",
+                task.label
+            )));
+        }
+    }
     let mut file = if append {
         tokio::fs::OpenOptions::new()
             .append(true)
@@ -240,10 +326,19 @@ async fn download_attempt(
 
     while let Some(chunk) = stream.next().await {
         if cancel.is_cancelled() {
-            file.flush().await?;
+            drop(file);
+            let _ = tokio::fs::remove_file(part).await;
             return Err(EclatError::Cancelled("Téléchargement annulé.".to_string()));
         }
         let chunk = chunk.map_err(|error| EclatError::Internal(format!("Réseau : {error}")))?;
+        if downloaded.saturating_add(chunk.len() as u64) > max_bytes {
+            drop(file);
+            let _ = tokio::fs::remove_file(part).await;
+            return Err(EclatError::Validation(format!(
+                "Le fichier {} dépasse la taille autorisée.",
+                task.label
+            )));
+        }
         file.write_all(&chunk).await?;
         downloaded += chunk.len() as u64;
         state
@@ -257,6 +352,7 @@ async fn download_attempt(
 
     if let Some(expected_size) = task.size {
         if downloaded != expected_size {
+            let _ = tokio::fs::remove_file(part).await;
             return Err(EclatError::Validation(format!(
                 "Taille incorrecte pour {} : {} au lieu de {}.",
                 task.label, downloaded, expected_size
@@ -267,10 +363,24 @@ async fn download_attempt(
     Ok(())
 }
 
+fn content_range_start(header: &str) -> Option<u64> {
+    let value = header.trim().strip_prefix("bytes ")?;
+    let (range, _) = value.split_once('/')?;
+    let (start, _) = range.split_once('-')?;
+    start.trim().parse::<u64>().ok()
+}
+
 async fn verify_file(path: &Path, expected: &str) -> Result<bool, EclatError> {
-    let bytes = tokio::fs::read(path).await?;
+    let mut file = tokio::fs::File::open(path).await?;
     let mut hasher = Sha1::new();
-    hasher.update(&bytes);
+    let mut buffer = vec![0u8; 64 * 1024];
+    loop {
+        let read = file.read(&mut buffer).await?;
+        if read == 0 {
+            break;
+        }
+        hasher.update(&buffer[..read]);
+    }
     Ok(hex::encode(hasher.finalize()).eq_ignore_ascii_case(expected))
 }
 

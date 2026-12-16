@@ -10,6 +10,12 @@ const RELEASE_GONE_MESSAGE: &str =
     "La mise à jour n'est plus disponible sur GitHub. Réessaie dans un instant.";
 const SIGNATURE_MESSAGE: &str =
     "La signature de la mise à jour n'est pas valide. Télécharge la nouvelle version depuis la page GitHub d'Éclat Launcher.";
+const RATE_LIMIT_MESSAGE: &str =
+    "GitHub limite temporairement les demandes de mise à jour. Patiente quelques minutes, puis réessaie.";
+const SERVER_MESSAGE: &str =
+    "GitHub rencontre un problème temporaire. Réessaie la mise à jour dans quelques minutes.";
+const SECURE_CONNECTION_MESSAGE: &str =
+    "La connexion sécurisée avec GitHub n'a pas pu être établie. Vérifie ta connexion, la date et l'heure de ton PC, puis réessaie.";
 const DISK_MESSAGE: &str =
     "Pas assez d'espace disque pour télécharger la mise à jour. Libère de la place, puis réessaie.";
 const PERMISSION_MESSAGE: &str =
@@ -34,12 +40,36 @@ pub fn friendly_update_error(raw: &str, installing: bool) -> String {
         &[
             "minisign",
             "signature",
-            "base64",
+            "signedversionmismatch",
+            "signed version",
+            "does not specify the version",
+            "requiresignedversion",
             "could not be decoded",
-            "verify",
+            "invalid base64",
         ],
     ) {
         return SIGNATURE_MESSAGE.to_string();
+    }
+
+    if contains_any(
+        &lower,
+        &["certificate", "tls", "ssl", "handshake", "invalid peer"]
+    ) {
+        return SECURE_CONNECTION_MESSAGE.to_string();
+    }
+
+    if contains_any(
+        &lower,
+        &["403", "429", "rate limit", "too many requests", "forbidden"]
+    ) {
+        return RATE_LIMIT_MESSAGE.to_string();
+    }
+
+    if contains_any(
+        &lower,
+        &["500", "502", "503", "504", "bad gateway", "service unavailable", "internal server error"]
+    ) {
+        return SERVER_MESSAGE.to_string();
     }
 
     if contains_any(
@@ -145,6 +175,25 @@ mod tests {
         assert!(signature.contains("signature"), "{signature}");
         let access = friendly_update_error("Access is denied. (os error 5)", true);
         assert!(access.contains("Windows a refusé l'accès"), "{access}");
+    }
+
+    #[test]
+    fn does_not_call_every_verify_error_a_signature_error() {
+        let tls = friendly_update_error(
+            "error sending request: invalid peer certificate: UnknownIssuer (verify failed)",
+            false,
+        );
+        assert!(tls.contains("connexion sécurisée"), "{tls}");
+        assert!(!tls.contains("signature"), "{tls}");
+        let mismatch = friendly_update_error(
+            "SignedVersionMismatch { signed: \"0.4.1\", announced: \"0.4.3\" }",
+            true,
+        );
+        assert!(mismatch.contains("signature"), "{mismatch}");
+        let limited = friendly_update_error("HTTP status 403 Forbidden", false);
+        assert!(limited.contains("limite temporairement"), "{limited}");
+        let server = friendly_update_error("HTTP status 503 Service Unavailable", false);
+        assert!(server.contains("problème temporaire"), "{server}");
     }
 
     #[test]

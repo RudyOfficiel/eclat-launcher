@@ -1,5 +1,6 @@
+import { useEffect, useState } from "react";
 import type { ReactNode } from "react";
-import { Minus, Moon, Square, Sun, X } from "lucide-react";
+import { Copy, Minus, Moon, Square, Sun, X } from "lucide-react";
 import { isTauri } from "../../lib/ipc";
 import { useAppStore } from "../../stores/app";
 import { useToastStore } from "../../stores/toasts";
@@ -52,6 +53,36 @@ export function TitleBar() {
   const updateSettings = useAppStore((state) => state.updateSettings);
   const push = useToastStore((state) => state.push);
   const theme = settings.theme;
+  const [maximized, setMaximized] = useState(false);
+
+  useEffect(() => {
+    if (!isTauri) return;
+    let cancelled = false;
+    let unlisten: (() => void) | undefined;
+    void (async () => {
+      try {
+        const { getCurrentWindow } = await import("@tauri-apps/api/window");
+        const window = getCurrentWindow();
+        if (cancelled) return;
+        setMaximized(await window.isMaximized());
+        const off = await window.onResized(async () => {
+          try {
+            setMaximized(await window.isMaximized());
+          } catch {
+            // La fenêtre peut être fermée pendant la lecture de son état.
+          }
+        });
+        if (cancelled) off();
+        else unlisten = off;
+      } catch {
+        // Sans accès à la fenêtre, le bouton garde son libellé par défaut.
+      }
+    })();
+    return () => {
+      cancelled = true;
+      unlisten?.();
+    };
+  }, []);
 
   async function toggleTheme() {
     const next = theme === "dark" ? "light" : "dark";
@@ -72,8 +103,8 @@ export function TitleBar() {
         data-tauri-drag-region
         className="flex h-full min-w-0 flex-1 items-center gap-3 px-4"
       >
-        <LogoMark className="h-6 w-6 transition-transform duration-500 hover:rotate-45" />
-        <div className="flex items-baseline gap-2">
+        <LogoMark className="pointer-events-none h-6 w-6" />
+        <div className="pointer-events-none flex select-none items-baseline gap-2">
           <span className="font-display text-[13px] font-semibold tracking-[0.18em] text-text">
             ÉCLAT
           </span>
@@ -112,10 +143,14 @@ export function TitleBar() {
               <Minus className="h-4 w-4" />
             </WindowButton>
             <WindowButton
-              label="Agrandir"
+              label={maximized ? "Restaurer" : "Agrandir"}
               onClick={() => void windowAction("toggleMaximize")}
             >
-              <Square className="h-3.5 w-3.5" />
+              {maximized ? (
+                <Copy className="h-3.5 w-3.5" />
+              ) : (
+                <Square className="h-3.5 w-3.5" />
+              )}
             </WindowButton>
             <WindowButton
               label="Fermer"

@@ -60,6 +60,18 @@ impl<'a> VersionStore<'a> {
         java_component: Option<&str>,
         java_major: Option<u32>,
     ) -> Result<InstalledVersion, EclatError> {
+        crate::paths::validate_file_component(id)?;
+        if version_type.trim().is_empty()
+            || version_type.chars().count() > 32
+            || version_type.chars().any(|character| character.is_control())
+        {
+            return Err(EclatError::Validation(
+                "Le type de version est invalide.".to_string(),
+            ));
+        }
+        if let Some(component) = java_component {
+            crate::paths::validate_file_component(component)?;
+        }
         let now = Utc::now().to_rfc3339();
         let connection = self.db.connect()?;
         connection.execute(
@@ -88,10 +100,15 @@ impl<'a> VersionStore<'a> {
     pub fn touch_verified(&self, id: &str) -> Result<(), EclatError> {
         let now = Utc::now().to_rfc3339();
         let connection = self.db.connect()?;
-        connection.execute(
+        let changed = connection.execute(
             "UPDATE versions SET last_verified_at = ?2 WHERE id = ?1",
             params![id, now],
         )?;
+        if changed == 0 {
+            return Err(EclatError::NotFound(
+                "Cette version n'est pas installée.".to_string(),
+            ));
+        }
         Ok(())
     }
 
@@ -148,7 +165,7 @@ fn map_version(row: &rusqlite::Row<'_>) -> rusqlite::Result<InstalledVersion> {
         id: row.get(0)?,
         version_type: row.get(1)?,
         java_component: row.get(2)?,
-        java_major: java_major.map(|value| value as u32),
+        java_major: java_major.and_then(|value| u32::try_from(value).ok()),
         installed_at: row.get(4)?,
         last_verified_at: row.get(5)?,
     })

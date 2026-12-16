@@ -43,7 +43,9 @@ export const useAppStore = create<AppStore>((set, get) => ({
   installedVersions: [],
 
   bootstrap: async () => {
-    set({ bootError: null });
+    // Un nouvel essai repasse par l'écran de démarrage : l'interface vide ne
+    // doit pas apparaître pendant le chargement.
+    set({ bootError: null, ready: false });
     try {
       const [settings, profiles, installedVersions] = await Promise.all([
         ipc.getSettings(),
@@ -57,7 +59,12 @@ export const useAppStore = create<AppStore>((set, get) => ({
       let nextSettings = settings;
       if (active && settings.activeProfileId !== active.id) {
         nextSettings = { ...settings, activeProfileId: active.id };
-        await ipc.saveSettings(nextSettings);
+        try {
+          nextSettings = await ipc.saveSettings(nextSettings);
+        } catch (error) {
+          // Le profil choisi reste utilisable même si l'écriture a échoué.
+          set({ saveError: errorMessage(error) });
+        }
       }
       set({
         ready: true,
@@ -85,7 +92,21 @@ export const useAppStore = create<AppStore>((set, get) => ({
       profiles.find((profile) => profile.id === settings.activeProfileId) ??
       profiles[0] ??
       null;
-    set({ profiles, activeProfile: active });
+    const activeId = active?.id ?? null;
+    if ((settings.activeProfileId ?? null) === activeId) {
+      set({ profiles, activeProfile: active });
+      return;
+    }
+    const nextSettings = { ...settings, activeProfileId: activeId };
+    // On met l'état local à jour tout de suite, puis on tente d'enregistrer le
+    // choix ; un échec d'écriture ne doit pas bloquer le rafraîchissement.
+    set({ profiles, activeProfile: active, settings: nextSettings });
+    try {
+      const saved = await ipc.saveSettings(nextSettings);
+      set({ settings: saved });
+    } catch {
+      // Le prochain démarrage corrigera le réglage si nécessaire.
+    }
   },
 
   refreshInstalledVersions: async () => {
@@ -123,7 +144,9 @@ export const useAppStore = create<AppStore>((set, get) => ({
 
   setActiveProfile: async (id) => {
     const profile = get().profiles.find((item) => item.id === id) ?? null;
-    if (!profile) return;
+    if (!profile) {
+      throw new Error("Ce profil n'existe plus. Rafraîchis la liste des profils.");
+    }
     const previous = get().settings;
     const next = { ...previous, activeProfileId: id };
     set({ activeProfile: profile, settings: next, saveError: null, saving: true });
@@ -131,21 +154,31 @@ export const useAppStore = create<AppStore>((set, get) => ({
       const saved = await ipc.setActiveProfile(id);
       set({ settings: saved, saving: false });
     } catch (error) {
+      const message = errorMessage(error);
       set({
         settings: previous,
         activeProfile:
           get().profiles.find(
             (item) => item.id === previous.activeProfileId,
           ) ?? null,
-        saveError: errorMessage(error),
+        saveError: message,
         saving: false,
       });
+      // L'erreur doit remonter : l'appelant ne doit pas annoncer un faux succès.
+      throw error;
     }
   },
 
   createProfile: async (input) => {
     const profile = await ipc.createProfile(input);
     await get().refreshProfiles();
+    // Le nouveau profil devient le profil actif. Si l'activation échoue, le
+    // profil reste créé et l'erreur est affichée par le bandeau saveError.
+    try {
+      await get().setActiveProfile(profile.id);
+    } catch {
+      // setActiveProfile a déjà remis l'ancien profil actif et signalé l'erreur.
+    }
     return profile;
   },
 
@@ -157,11 +190,25 @@ export const useAppStore = create<AppStore>((set, get) => ({
 
   deleteProfile: async (id) => {
     const report = await ipc.deleteProfile(id);
-    const settings = await ipc.getSettings();
-    applyTheme(settings.theme, settings.animations, settings.accent);
-    set({ settings });
-    await get().refreshProfiles();
-    await get().refreshInstalledVersions();
+    // Une fois la suppression réussie, les étapes de rafraîchissement ne
+    // doivent pas transformer le résultat en « Suppression impossible ».
+    try {
+      const settings = await ipc.getSettings();
+      applyTheme(settings.theme, settings.animations, settings.accent);
+      set({ settings });
+    } catch {
+      // L'état local sera resynchronisé au prochain démarrage.
+    }
+    try {
+      await get().refreshProfiles();
+    } catch {
+      // La liste sera rechargée plus tard.
+    }
+    try {
+      await get().refreshInstalledVersions();
+    } catch {
+      // Les versions seront rechargées plus tard.
+    }
     return report;
   },
 

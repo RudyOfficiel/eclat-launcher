@@ -60,27 +60,48 @@ fn encode_segment(value: &str) -> String {
     encoded
 }
 
+const MAX_METADATA_BYTES: u64 = 8 * 1024 * 1024;
+
 async fn fetch_text(client: &reqwest::Client, url: &str) -> Result<String, EclatError> {
-    let response = client
-        .get(url)
-        .send()
-        .await
-        .map_err(|error| EclatError::Internal(format!("Réseau : {error}")))?;
+    downloader::validate_download_url(url)?;
+    let mut response = client.get(url).send().await.map_err(|_| {
+        EclatError::Internal(
+            "Réseau : impossible de joindre le serveur de métadonnées.".to_string(),
+        )
+    })?;
     let status = response.status();
     if status == reqwest::StatusCode::NOT_FOUND {
-        return Err(EclatError::NotFound(format!(
-            "Le serveur de métadonnées n'a pas de réponse pour {url}."
-        )));
+        return Err(EclatError::NotFound(
+            "Le serveur de métadonnées n'a pas de réponse pour cette demande.".to_string(),
+        ));
     }
     if !status.is_success() {
         return Err(EclatError::Internal(format!(
-            "Le serveur de métadonnées a répondu {} pour {url}.",
+            "Le serveur de métadonnées a répondu {} pour cette demande.",
             status.as_u16()
         )));
     }
-    response.text().await.map_err(|error| {
-        EclatError::Internal(format!("Réponse de métadonnées illisible : {error}"))
-    })
+    if response
+        .content_length()
+        .is_some_and(|length| length > MAX_METADATA_BYTES)
+    {
+        return Err(EclatError::Validation(
+            "La réponse du serveur de métadonnées est trop volumineuse.".to_string(),
+        ));
+    }
+    let mut bytes = Vec::new();
+    while let Some(chunk) = response.chunk().await.map_err(|_| {
+        EclatError::Internal("Réponse de métadonnées interrompue.".to_string())
+    })? {
+        if bytes.len() as u64 + chunk.len() as u64 > MAX_METADATA_BYTES {
+            return Err(EclatError::Validation(
+                "La réponse du serveur de métadonnées est trop volumineuse.".to_string(),
+            ));
+        }
+        bytes.extend_from_slice(&chunk);
+    }
+    String::from_utf8(bytes)
+        .map_err(|_| EclatError::Internal("Réponse de métadonnées illisible.".to_string()))
 }
 
 pub async fn fetch_json(
@@ -88,9 +109,8 @@ pub async fn fetch_json(
     url: &str,
 ) -> Result<serde_json::Value, EclatError> {
     let text = fetch_text(client, url).await?;
-    serde_json::from_str(&text).map_err(|error| {
-        EclatError::Internal(format!("Réponse de métadonnées illisible : {error}"))
-    })
+    serde_json::from_str(&text)
+        .map_err(|_| EclatError::Internal("Réponse de métadonnées illisible.".to_string()))
 }
 
 fn maven_metadata_url(loader: LoaderKind, base_url: Option<&str>) -> Result<String, EclatError> {

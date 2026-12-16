@@ -4,10 +4,12 @@ export function ProgressBar({
   value,
   className,
   tone = "accent",
+  label = "Progression",
 }: {
   value: number;
   className?: string;
   tone?: "accent" | "success" | "danger";
+  label?: string;
 }) {
   const toneClass =
     tone === "success"
@@ -22,6 +24,7 @@ export function ProgressBar({
         className,
       )}
       role="progressbar"
+      aria-label={label}
       aria-valuemin={0}
       aria-valuemax={100}
       aria-valuenow={Math.round(value)}

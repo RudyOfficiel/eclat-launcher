@@ -49,12 +49,14 @@ export function AppShell({ children }: { children: ReactNode }) {
           role="alert"
           className="animate-eclat-toast fixed bottom-5 left-1/2 z-[120] flex -translate-x-1/2 items-center gap-3 rounded-xl border border-danger/30 bg-panel px-4 py-3 text-sm text-text shadow-2xl"
         >
-          <span className="max-w-[60vw] truncate">{saveError}</span>
+          <span className="max-w-[60vw] truncate" title={saveError}>
+            {saveError}
+          </span>
           <button
             type="button"
             aria-label="Fermer l'alerte"
             onClick={clearSaveError}
-            className="grid h-6 w-6 place-items-center rounded-md text-subtle hover:bg-white/5 hover:text-text"
+            className="grid h-6 w-6 place-items-center rounded-md text-subtle hover:bg-white/5 hover:text-text focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/60"
           >
             <X className="h-4 w-4" />
           </button>

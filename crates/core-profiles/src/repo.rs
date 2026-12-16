@@ -125,10 +125,27 @@ impl<'a> ProfileRepo<'a> {
 
     pub fn duplicate(&self, id: &str) -> Result<Profile, EclatError> {
         let source = self.get(id)?;
-        let mut name = format!("{} (copie)", source.name.trim());
-        if name.chars().count() > 64 {
-            name = name.chars().take(64).collect();
-        }
+        let used: std::collections::HashSet<String> = self
+            .list()?
+            .into_iter()
+            .map(|profile| profile.name.trim().to_lowercase())
+            .collect();
+        let original = source.name.trim();
+        let mut counter = 1usize;
+        let name = loop {
+            let suffix = if counter == 1 {
+                " (copie)".to_string()
+            } else {
+                format!(" (copie {counter})")
+            };
+            let max_base = 64usize.saturating_sub(suffix.chars().count());
+            let base: String = original.chars().take(max_base).collect();
+            let candidate = format!("{}{suffix}", base.trim_end());
+            if !used.contains(&candidate.to_lowercase()) {
+                break candidate;
+            }
+            counter += 1;
+        };
         self.create(NewProfile {
             name,
             player_name: source.player_name,
@@ -297,6 +314,30 @@ mod tests {
         repo.touch_last_played(&copy.id).expect("touch");
         let reloaded = repo.get(&copy.id).expect("get");
         assert!(reloaded.last_played_at.is_some());
+    }
+
+    #[test]
+    fn duplicate_of_a_long_name_gets_a_unique_valid_name() {
+        let (_directory, db) = setup();
+        let repo = ProfileRepo::new(&db);
+        let long_name = "a".repeat(64);
+        let source = repo
+            .create(NewProfile {
+                name: long_name.clone(),
+                player_name: None,
+                description: None,
+                mc_version: "26.4".to_string(),
+                loader: LoaderKind::Vanilla,
+                loader_version: None,
+                ram_mb: 4096,
+            })
+            .expect("create");
+        let first = repo.duplicate(&source.id).expect("first copy");
+        let second = repo.duplicate(&source.id).expect("second copy");
+        assert!(first.name.chars().count() <= 64);
+        assert!(second.name.chars().count() <= 64);
+        assert_ne!(first.name, source.name);
+        assert_ne!(first.name, second.name);
     }
 
     #[test]

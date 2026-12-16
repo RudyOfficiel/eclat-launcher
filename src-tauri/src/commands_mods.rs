@@ -4,7 +4,7 @@ use core_mods::{
     InstalledMod, ModSearchResult, ModrinthClient,
 };
 use core_profiles::{model::LoaderKind, repo::ProfileRepo};
-use eclat_core::error::CommandError;
+use eclat_core::error::{CommandError, EclatError};
 use tauri::State;
 
 use crate::state::AppState;
@@ -12,6 +12,12 @@ use crate::state::AppState;
 fn api() -> Result<ModrinthClient, CommandError> {
     let client = ModrinthClient::http_client().map_err(CommandError::from)?;
     Ok(ModrinthClient::new(client))
+}
+
+fn interrupted() -> CommandError {
+    CommandError::from(EclatError::Internal(
+        "L'opération sur les mods a été interrompue. Réessaie.".to_string(),
+    ))
 }
 
 #[tauri::command]
@@ -23,7 +29,7 @@ pub async fn search_mods(
     limit: Option<u32>,
 ) -> Result<ModSearchResult, CommandError> {
     let loader = LoaderKind::from_str(&loader).ok_or_else(|| {
-        CommandError::from(eclat_core::error::EclatError::Validation(
+        CommandError::from(EclatError::Validation(
             "Ce chargeur est inconnu.".to_string(),
         ))
     })?;
@@ -46,9 +52,13 @@ pub async fn install_mod(
     profile_id: String,
     project_id: String,
 ) -> Result<InstallReport, CommandError> {
+    state
+        .ensure_no_active_job(&profile_id)
+        .map_err(CommandError::from)?;
     let profile = ProfileRepo::new(&state.db)
         .get(&profile_id)
         .map_err(CommandError::from)?;
+    let _guard = state.try_data_lock().map_err(CommandError::from)?;
     let api = api()?;
     install_modrinth_mod(&api, &state.paths, &profile, &project_id)
         .await
@@ -56,18 +66,38 @@ pub async fn install_mod(
 }
 
 #[tauri::command]
-pub fn list_installed_mods(
+pub async fn list_installed_mods(
     state: State<'_, AppState>,
     profile_id: String,
 ) -> Result<Vec<InstalledMod>, CommandError> {
-    list_mods(&state.paths, &profile_id).map_err(CommandError::from)
+    ProfileRepo::new(&state.db)
+        .get(&profile_id)
+        .map_err(CommandError::from)?;
+    let paths = state.paths.clone();
+    tauri::async_runtime::spawn_blocking(move || list_mods(&paths, &profile_id))
+        .await
+        .map_err(|_| interrupted())?
+        .map_err(CommandError::from)
 }
 
 #[tauri::command]
-pub fn remove_mod(
+pub async fn remove_mod(
     state: State<'_, AppState>,
     profile_id: String,
     project_id: String,
 ) -> Result<bool, CommandError> {
-    remove_installed_mod(&state.paths, &profile_id, &project_id).map_err(CommandError::from)
+    state
+        .ensure_no_active_job(&profile_id)
+        .map_err(CommandError::from)?;
+    ProfileRepo::new(&state.db)
+        .get(&profile_id)
+        .map_err(CommandError::from)?;
+    let _guard = state.try_data_lock().map_err(CommandError::from)?;
+    let paths = state.paths.clone();
+    tauri::async_runtime::spawn_blocking(move || {
+        remove_installed_mod(&paths, &profile_id, &project_id)
+    })
+    .await
+    .map_err(|_| interrupted())?
+    .map_err(CommandError::from)
 }

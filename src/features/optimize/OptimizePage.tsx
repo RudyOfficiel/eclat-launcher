@@ -163,7 +163,8 @@ export function OptimizePage() {
       push({
         tone: "success",
         title: "Arguments copiés",
-        message: "Colle-les dans Paramètres → Avancé → Arguments JVM.",
+        message:
+          "Colle-les dans Paramètres → Java (active le mode avancé) → Arguments JVM.",
       });
     } catch (err) {
       push({
@@ -187,11 +188,13 @@ export function OptimizePage() {
             <h1 className="font-display text-2xl font-semibold tracking-tight">
               Optimisation
             </h1>
-            <Badge variant="accent">Mesures réelles</Badge>
+            <Badge variant="accent">
+              {isTauri ? "Mesures réelles" : "Aperçu navigateur"}
+            </Badge>
           </div>
           <p className="mt-2 max-w-2xl text-sm leading-relaxed text-muted">
-            Analyse du matériel réel et choix de la mémoire allouée à Minecraft.
-            Les presets ne changent que la RAM et les arguments Java, jamais les
+            Analyse du matériel et choix de la mémoire allouée à Minecraft. Les
+            presets ne changent que la RAM et les arguments Java, jamais les
             réglages graphiques du jeu.
           </p>
         </div>
@@ -224,7 +227,7 @@ export function OptimizePage() {
       )}
 
       {error && !loading && (
-        <Card className="border-danger/25 bg-danger/5 p-5">
+        <Card className="border-danger/25 bg-danger/5 p-5" role="alert">
           <p className="text-sm font-medium text-danger">
             La détection du matériel a échoué.
           </p>
@@ -398,11 +401,12 @@ export function OptimizePage() {
                   key={preset.id}
                   type="button"
                   aria-pressed={active}
+                  aria-label={`Preset ${preset.label}, ${preset.ramMb} Mo de RAM`}
                   onClick={() => setSelected(preset)}
                   className={
                     active
-                      ? "rounded-2xl border border-accent/40 bg-accent-soft p-4 text-left transition-colors"
-                      : "rounded-2xl border border-line bg-bg/35 p-4 text-left transition-colors hover:border-line-strong hover:bg-panel-strong"
+                      ? "rounded-2xl border border-accent/40 bg-accent-soft p-4 text-left transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/60"
+                      : "rounded-2xl border border-line bg-bg/35 p-4 text-left transition-colors hover:border-line-strong hover:bg-panel-strong focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/60"
                   }
                 >
                   <div className="flex items-center justify-between gap-2">
@@ -433,7 +437,7 @@ export function OptimizePage() {
           <p className="mt-3 text-[11px] leading-relaxed text-subtle">
             « Appliquer au profil » modifie seulement la RAM du profil actif
             {activeProfile ? ` « ${activeProfile.name} »` : ""}. Les arguments
-            Java se copient vers Paramètres → Avancé.
+            Java se copient vers Paramètres → Java (mode avancé).
           </p>
         </Card>
       )}

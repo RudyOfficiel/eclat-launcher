@@ -142,7 +142,9 @@ pub fn validate_file_component(value: &str) -> Result<(), EclatError> {
         || value == ".."
         || value.contains('/')
         || value.contains('\\')
-        || value.chars().any(|character| character.is_control())
+        || value.chars().any(|character| {
+            character.is_control() || matches!(character, '<' | '>' | ':' | '"' | '|' | '?' | '*')
+        })
     {
         return Err(EclatError::Validation(
             "Le nom de dossier contient des caractères interdits.".to_string(),
@@ -250,5 +252,13 @@ mod tests {
         assert!(validate_relative_path("C:/Windows/escape.jar").is_err());
         assert!(validate_relative_path("org//lib.jar").is_err());
         assert!(validate_relative_path("org/./lib.jar").is_err());
+    }
+
+    #[test]
+    fn rejects_windows_forbidden_characters_and_ads() {
+        for value in ["evil:stream", "a*b", "a?b", "a\"b", "a<b", "a>b", "a|b"] {
+            assert!(validate_file_component(value).is_err(), "{value}");
+        }
+        assert!(validate_file_component("mod-1.0+build.jar").is_ok());
     }
 }

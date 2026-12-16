@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { FileText, RefreshCw, Trash2 } from "lucide-react";
 import { motion } from "motion/react";
 import { Badge } from "../../components/ui/Badge";
@@ -10,10 +10,13 @@ import { useJobsStore } from "../../stores/jobs";
 export function LogsPage() {
   const liveLogs = useJobsStore((state) => state.logs);
   const clearLogs = useJobsStore((state) => state.clearLogs);
+  const jobs = useJobsStore((state) => state.jobs);
+  const launchActive = Object.values(jobs).some((job) => job.kind === "launch");
   const [fileLogs, setFileLogs] = useState<string[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [reloadKey, setReloadKey] = useState(0);
+  const previousLaunch = useRef(launchActive);
 
   useEffect(() => {
     let cancelled = false;
@@ -35,7 +38,19 @@ export function LogsPage() {
     };
   }, [reloadKey]);
 
-  const lines = liveLogs.length > 0 ? liveLogs : fileLogs;
+  // À la fin d'un lancement, relire latest.log pour afficher le journal complet
+  // au lieu de l'ancien contenu ou d'un tampon en direct obsolète.
+  useEffect(() => {
+    if (previousLaunch.current && !launchActive) {
+      setReloadKey((value) => value + 1);
+    }
+    previousLaunch.current = launchActive;
+  }, [launchActive]);
+
+  const showLive = launchActive;
+  const lines = showLive ? liveLogs : fileLogs;
+  const showFileLoading = loading && !showLive;
+  const showFileError = error !== null && !showLive;
 
   return (
     <motion.div
@@ -50,7 +65,7 @@ export function LogsPage() {
             <h1 className="font-display text-2xl font-semibold tracking-tight">
               Journaux
             </h1>
-            {liveLogs.length > 0 && <Badge variant="success">En direct</Badge>}
+            {showLive && <Badge variant="success">En direct</Badge>}
           </div>
           <p className="mt-2 max-w-2xl text-sm leading-relaxed text-muted">
             Sortie de Minecraft et du lanceur. Le journal reste sur ce PC et
@@ -58,7 +73,7 @@ export function LogsPage() {
           </p>
         </div>
         <div className="flex gap-2">
-          {liveLogs.length > 0 && (
+          {showLive && liveLogs.length > 0 && (
             <Button variant="ghost" size="sm" onClick={clearLogs}>
               <Trash2 className="h-3.5 w-3.5" />
               Effacer l'affichage
@@ -91,14 +106,14 @@ export function LogsPage() {
         <div className="flex items-center justify-between gap-3 border-b border-line px-4 py-3">
           <div className="flex items-center gap-2 text-[12px] text-muted">
             <FileText className="h-4 w-4 text-subtle" />
-            latest.log
+            {showLive ? "Sortie du jeu en direct" : "latest.log"}
           </div>
           <span className="text-[11px] text-subtle">
             {lines.length} ligne{lines.length > 1 ? "s" : ""}
           </span>
         </div>
 
-        {loading ? (
+        {showFileLoading ? (
           <div className="space-y-2 p-4">
             {Array.from({ length: 8 }).map((_, index) => (
               <div
@@ -107,8 +122,8 @@ export function LogsPage() {
               />
             ))}
           </div>
-        ) : error ? (
-          <div className="p-6 text-center">
+        ) : showFileError ? (
+          <div className="p-6 text-center" role="alert">
             <p className="text-sm font-medium text-danger">
               Le journal n'a pas pu être lu.
             </p>
@@ -117,10 +132,13 @@ export function LogsPage() {
         ) : lines.length === 0 ? (
           <div className="flex flex-col items-center justify-center px-4 py-14 text-center">
             <FileText className="h-6 w-6 text-subtle" />
-            <p className="mt-3 text-sm font-medium">Aucun journal</p>
+            <p className="mt-3 text-sm font-medium">
+              {showLive ? "En attente du journal…" : "Aucun journal"}
+            </p>
             <p className="mt-1 max-w-sm text-xs leading-relaxed text-subtle">
-              Lance Minecraft une première fois. La sortie du jeu apparaîtra ici
-              et sera écrite dans latest.log.
+              {showLive
+                ? "La sortie de Minecraft s'affichera ici dès les premières lignes."
+                : "Lance Minecraft une première fois. La sortie du jeu apparaîtra ici et sera écrite dans latest.log."}
             </p>
           </div>
         ) : (

@@ -48,13 +48,16 @@ export function UpdateDialog() {
 
   const notes = updateNotesLines(info.notes);
   const busy =
-    installPhase === "downloading" || installPhase === "installing";
+    installPhase === "downloading" ||
+    installPhase === "verifying" ||
+    installPhase === "installing";
   const percent = Math.max(
     0,
     Math.min(100, Math.round(progress.percent)),
   );
   const showProgress =
     installPhase === "downloading" ||
+    installPhase === "verifying" ||
     installPhase === "installing" ||
     installPhase === "ready";
   const preview = !isTauri;
@@ -62,20 +65,26 @@ export function UpdateDialog() {
   const phaseTitle =
     installPhase === "downloading"
       ? "Téléchargement en cours…"
-      : installPhase === "installing"
-        ? "Installation en cours…"
-        : installPhase === "ready"
-          ? "Mise à jour prête"
-          : "Prêt à télécharger";
+      : installPhase === "verifying"
+        ? "Vérification de la signature…"
+        : installPhase === "installing"
+          ? "Installation en cours…"
+          : installPhase === "ready"
+            ? "Mise à jour prête"
+            : "Prêt à télécharger";
 
   const phaseDescription =
     installPhase === "downloading"
       ? "Reste sur cette fenêtre : le launcher vérifie la mise à jour puis l'installe tout seul."
-      : installPhase === "installing"
-        ? `Le launcher va se fermer quelques secondes, installer la version ${info.version}, puis redémarrer tout seul.`
-        : installPhase === "ready"
-          ? "Le redémarrage est simulé dans l'aperçu navigateur."
-          : "Le téléchargement et l'installation se font ici, sans quitter le launcher.";
+      : installPhase === "verifying"
+        ? "Le launcher contrôle que la mise à jour est authentique avant de l'installer."
+        : installPhase === "installing"
+          ? `Le launcher va se fermer quelques secondes, installer la version ${info.version}, puis redémarrer tout seul.`
+          : installPhase === "ready"
+            ? "Le redémarrage est simulé dans l'aperçu navigateur."
+            : preview
+              ? "Dans l'aperçu navigateur, le téléchargement et l'installation sont simulés. Dans l'application Windows, tout se fait ici, sans quitter le launcher."
+              : "Le téléchargement et l'installation se font ici, sans quitter le launcher.";
 
   return (
     <Dialog
@@ -133,7 +142,11 @@ export function UpdateDialog() {
 
             <div className="update-stage mt-4 rounded-2xl border border-accent/15 bg-bg/45 px-4 py-5">
               {installPhase === "error" ? (
-                <div className="flex flex-col items-center text-center">
+                <div
+                  role="alert"
+                  aria-live="assertive"
+                  className="flex flex-col items-center text-center"
+                >
                   <div className="relative grid h-16 w-16 place-items-center rounded-full border border-danger/25 bg-danger/10 text-danger">
                     <CircleAlert className="h-7 w-7" />
                   </div>
@@ -148,6 +161,12 @@ export function UpdateDialog() {
                     Tu peux réessayer ou télécharger l'installeur depuis
                     GitHub.
                   </p>
+                  {runningJobs > 0 && (
+                    <p className="mt-2 text-[11px] text-warning">
+                      Attends la fin de la partie ou de l'installation en cours
+                      avant de réessayer.
+                    </p>
+                  )}
                 </div>
               ) : (
                 <div className="flex flex-col items-center text-center">
@@ -248,7 +267,8 @@ export function UpdateDialog() {
                         <span className="font-display text-xl font-semibold tabular-nums">
                           {percent}%
                         </span>
-                      ) : installPhase === "installing" ? (
+                      ) : installPhase === "installing" ||
+                        installPhase === "verifying" ? (
                         <Loader2 className="h-7 w-7 animate-spin" />
                       ) : installPhase === "ready" ? (
                         <Check className="h-8 w-8" strokeWidth={2.5} />
@@ -272,7 +292,11 @@ export function UpdateDialog() {
                     <div className="mt-4 w-full max-w-[400px]">
                       <div
                         role="progressbar"
-                        aria-label="Progression du téléchargement de la mise à jour"
+                        aria-label={
+                          installPhase === "downloading"
+                            ? "Progression du téléchargement de la mise à jour"
+                            : "Progression de l'installation de la mise à jour"
+                        }
                         aria-valuemin={0}
                         aria-valuemax={100}
                         aria-valuenow={percent}
@@ -360,6 +384,7 @@ export function UpdateDialog() {
                     <Button
                       variant="primary"
                       size="sm"
+                      disabled={runningJobs > 0}
                       onClick={() => void install()}
                     >
                       <RefreshCw className="h-3.5 w-3.5" />

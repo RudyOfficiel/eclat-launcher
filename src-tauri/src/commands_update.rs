@@ -4,11 +4,14 @@ use serde::Serialize;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::Mutex;
 use std::time::{Duration, Instant};
-use tauri::{AppHandle, Emitter};
+use tauri::{AppHandle, Emitter, State};
 use tauri_plugin_opener::OpenerExt;
 use tauri_plugin_updater::{Error as UpdateError, UpdaterExt};
 
+use crate::state::AppState;
+
 const RELEASES_URL: &str = "https://github.com/RudyOfficiel/eclat-launcher/releases/latest";
+const UPDATE_TIMEOUT: Duration = Duration::from_secs(120);
 
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -37,7 +40,9 @@ fn update_command_error(raw: String, installing: bool) -> CommandError {
 #[tauri::command]
 pub async fn check_update(app: AppHandle) -> Result<Option<UpdateInfo>, CommandError> {
     let updater = app
-        .updater()
+        .updater_builder()
+        .timeout(UPDATE_TIMEOUT)
+        .build()
         .map_err(|error| update_command_error(error.to_string(), false))?;
     match updater.check().await {
         Ok(Some(update)) => Ok(Some(UpdateInfo {
@@ -57,9 +62,16 @@ pub async fn check_update(app: AppHandle) -> Result<Option<UpdateInfo>, CommandE
 /// Sous Windows, le plugin ferme le launcher et l'installateur le redémarre
 /// tout seul à la fin (mode passif, sans clic).
 #[tauri::command]
-pub async fn install_update(app: AppHandle) -> Result<(), CommandError> {
+pub async fn install_update(
+    app: AppHandle,
+    state: State<'_, AppState>,
+) -> Result<(), CommandError> {
+    state.ensure_no_active_jobs().map_err(CommandError::from)?;
+    let _update_guard = state.try_update_lock().map_err(CommandError::from)?;
     let updater = app
-        .updater()
+        .updater_builder()
+        .timeout(UPDATE_TIMEOUT)
+        .build()
         .map_err(|error| update_command_error(error.to_string(), true))?;
     let update = match updater.check().await {
         Ok(Some(update)) => update,
@@ -117,11 +129,15 @@ pub async fn install_update(app: AppHandle) -> Result<(), CommandError> {
                 }
             },
             move || {
-                let _ = finish_app.emit("update://installing", ());
+                // Appelé juste avant le contrôle de la signature.
+                let _ = finish_app.emit("update://verifying", ());
             },
         )
         .await
         .map_err(|error| update_command_error(error.to_string(), true))?;
+    // Si le processus n'a pas encore été fermé par l'installateur, l'interface
+    // passe à l'étape d'installation (signature déjà vérifiée par le plugin).
+    let _ = app.emit("update://installing", ());
 
     Ok(())
 }

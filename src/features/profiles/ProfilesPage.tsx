@@ -37,10 +37,22 @@ import {
 
 function formatDate(value: string | null): string {
   if (!value) return "Jamais lancé";
-  return new Intl.DateTimeFormat("fr-FR", {
-    dateStyle: "medium",
-    timeStyle: "short",
-  }).format(new Date(value));
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return "—";
+  try {
+    return new Intl.DateTimeFormat("fr-FR", {
+      dateStyle: "medium",
+      timeStyle: "short",
+    }).format(date);
+  } catch {
+    return "—";
+  }
+}
+
+/** Première lettre sûre, même pour un emoji ou un caractère hors BMP. */
+function initialOf(name: string | undefined): string {
+  const first = Array.from((name ?? "").trim())[0] ?? "É";
+  return first.toUpperCase();
 }
 
 function ProfileForm({
@@ -91,13 +103,32 @@ function ProfileForm({
       setError("La version Minecraft est obligatoire.");
       return;
     }
+    // On conserve la version de loader existante quand le chargeur et la
+    // version Minecraft n'ont pas changé ; sinon elle ne correspondrait plus
+    // à aucune version installée. Même logique pour le pseudo.
+    const sameLoaderAndVersion =
+      profile !== null &&
+      profile.loader === loader &&
+      profile.mcVersion.trim() === mcVersion.trim();
+    const keepPlayerName =
+      profile !== null &&
+      trimmedPlayerName ===
+        (profile.playerName ?? settings.localUsername).trim();
     const input: NewProfile = {
       name: name.trim(),
-      playerName: trimmedPlayerName,
+      playerName:
+        keepPlayerName && profile?.playerName === null
+          ? null
+          : trimmedPlayerName,
       description: description.trim() || null,
       mcVersion: mcVersion.trim(),
       loader,
-      loaderVersion: null,
+      loaderVersion:
+        loader === "vanilla"
+          ? null
+          : sameLoaderAndVersion
+            ? (profile?.loaderVersion ?? null)
+            : null,
       ramMb,
     };
     setBusy(true);
@@ -138,6 +169,7 @@ function ProfileForm({
               onChange={(event) => setName(event.target.value)}
               maxLength={64}
               placeholder="Survie, Créatif, Moddé…"
+              aria-invalid={error ? true : undefined}
               autoFocus
             />
           </Field>
@@ -151,6 +183,7 @@ function ProfileForm({
               onChange={(event) => setPlayerName(event.target.value)}
               maxLength={16}
               placeholder="Rudy_26"
+              aria-invalid={error ? true : undefined}
             />
           </Field>
         </div>
@@ -221,22 +254,27 @@ function ProfileForm({
         )}
 
         <Field
-          label={`RAM allouée · ${ramMb} Mo`}
-          hint="Entre 1 Go et 16 Go. 4 Go suffisent pour Vanilla."
+          label={`RAM allouée · ${(ramMb / 1024).toLocaleString("fr-FR", { maximumFractionDigits: 1 })} Go (${ramMb} Mo)`}
+          hint="Entre 1 Go et 64 Go. 4 Go suffisent pour Vanilla."
         >
           <input
             type="range"
             min={1024}
-            max={16384}
+            max={65536}
             step={512}
             value={ramMb}
             onChange={(event) => setRamMb(Number(event.target.value))}
+            aria-label={`RAM allouée : ${ramMb} Mo`}
             className="h-2 w-full cursor-pointer accent-accent"
           />
         </Field>
 
         {error && (
-          <p className="rounded-xl border border-danger/20 bg-danger/10 px-3 py-2.5 text-[12px] text-danger">
+          <p
+            role="alert"
+            aria-live="assertive"
+            className="rounded-xl border border-danger/20 bg-danger/10 px-3 py-2.5 text-[12px] text-danger"
+          >
             {error}
           </p>
         )}
@@ -270,10 +308,19 @@ export function ProfilesPage() {
   const [creating, setCreating] = useState(false);
   const [editing, setEditing] = useState<Profile | null>(null);
   const [deleting, setDeleting] = useState<Profile | null>(null);
-  const [busyId, setBusyId] = useState<string | null>(null);
+  const [busyIds, setBusyIds] = useState<Set<string>>(() => new Set());
+
+  function markBusy(id: string, busy: boolean) {
+    setBusyIds((previous) => {
+      const next = new Set(previous);
+      if (busy) next.add(id);
+      else next.delete(id);
+      return next;
+    });
+  }
 
   async function activate(profile: Profile): Promise<boolean> {
-    setBusyId(profile.id);
+    markBusy(profile.id, true);
     try {
       await setActiveProfile(profile.id);
       push({
@@ -290,7 +337,7 @@ export function ProfilesPage() {
       });
       return false;
     } finally {
-      setBusyId(null);
+      markBusy(profile.id, false);
     }
   }
 
@@ -301,7 +348,7 @@ export function ProfilesPage() {
   }
 
   async function duplicate(profile: Profile) {
-    setBusyId(profile.id);
+    markBusy(profile.id, true);
     try {
       const copy = await duplicateProfile(profile.id);
       push({
@@ -316,15 +363,16 @@ export function ProfilesPage() {
         message: errorMessage(error),
       });
     } finally {
-      setBusyId(null);
+      markBusy(profile.id, false);
     }
   }
 
   async function confirmDelete() {
     if (!deleting) return;
-    setBusyId(deleting.id);
+    const deletingId = deleting.id;
+    markBusy(deletingId, true);
     try {
-      const report = await deleteProfile(deleting.id);
+      const report = await deleteProfile(deletingId);
       const removed: string[] = [];
       if (report.removedInstance) removed.push("dossier de jeu (mondes, mods, options)");
       if (report.removedBackups) removed.push("sauvegardes");
@@ -349,7 +397,7 @@ export function ProfilesPage() {
         message: errorMessage(error),
       });
     } finally {
-      setBusyId(null);
+      markBusy(deletingId, false);
     }
   }
 
@@ -403,7 +451,7 @@ export function ProfilesPage() {
               installedVersions.some(
                 (version) => version.id === expectedVersionId,
               );
-            const busy = busyId === profile.id;
+            const busy = busyIds.has(profile.id);
             return (
               <Card
                 key={profile.id}
@@ -418,7 +466,7 @@ export function ProfilesPage() {
                 )}
                 <div className="flex items-start gap-3">
                   <div className="grid h-11 w-11 shrink-0 place-items-center rounded-2xl border border-white/10 bg-gradient-to-br from-accent to-[#e5761a] font-display text-base font-bold text-accent-contrast shadow-lg">
-                    {profile.name.charAt(0).toUpperCase()}
+                    {initialOf(profile.name)}
                   </div>
                   <div className="min-w-0 flex-1">
                     <div className="flex flex-wrap items-center gap-1.5">
@@ -537,10 +585,11 @@ export function ProfilesPage() {
       <Dialog
         open={deleting !== null}
         onOpenChange={(open) => {
+          if (!open && deleting && busyIds.has(deleting.id)) return;
           if (!open) setDeleting(null);
         }}
       >
-        <DialogContent>
+        <DialogContent hideClose={deleting ? busyIds.has(deleting.id) : false}>
           <div className="flex items-center gap-2.5">
             <span className="grid h-9 w-9 place-items-center rounded-xl border border-danger/25 bg-danger/10 text-danger">
               <TriangleAlert className="h-4 w-4" />
@@ -558,14 +607,18 @@ export function ProfilesPage() {
           </DialogDescription>
           <DialogActions>
             <DialogClose asChild>
-              <Button variant="secondary" size="sm">
+              <Button
+                variant="secondary"
+                size="sm"
+                disabled={deleting ? busyIds.has(deleting.id) : false}
+              >
                 Annuler
               </Button>
             </DialogClose>
             <Button
               variant="danger"
               size="sm"
-              disabled={busyId === deleting?.id}
+              disabled={deleting ? busyIds.has(deleting.id) : false}
               onClick={() => void confirmDelete()}
             >
               <Trash2 className="h-3.5 w-3.5" />

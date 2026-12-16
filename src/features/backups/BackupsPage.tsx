@@ -29,6 +29,7 @@ import {
 } from "../../lib/ipcBackup";
 import { errorMessage, isTauri } from "../../lib/ipc";
 import { useAppStore } from "../../stores/app";
+import { useJobsStore } from "../../stores/jobs";
 import { useToastStore } from "../../stores/toasts";
 
 const kindLabels: Record<BackupKind, string> = {
@@ -72,6 +73,8 @@ type Confirmation = {
 export function BackupsPage() {
   const activeProfile = useAppStore((state) => state.activeProfile);
   const push = useToastStore((state) => state.push);
+  const jobs = useJobsStore((state) => state.jobs);
+  const jobsActive = Object.keys(jobs).length > 0;
 
   const [backups, setBackups] = useState<BackupInfo[]>([]);
   const [loading, setLoading] = useState(true);
@@ -79,6 +82,7 @@ export function BackupsPage() {
   const [creating, setCreating] = useState(false);
   const [busyId, setBusyId] = useState<string | null>(null);
   const [confirmation, setConfirmation] = useState<Confirmation | null>(null);
+  const anyBusy = creating || busyId !== null;
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -102,7 +106,7 @@ export function BackupsPage() {
     : [];
 
   async function createBackup() {
-    if (!activeProfile) return;
+    if (!activeProfile || anyBusy || jobsActive) return;
     setCreating(true);
     setError(null);
     try {
@@ -123,7 +127,7 @@ export function BackupsPage() {
   }
 
   async function runConfirmation() {
-    if (!confirmation) return;
+    if (!confirmation || anyBusy || jobsActive) return;
     const { action, backup } = confirmation;
     setBusyId(backup.id);
     setError(null);
@@ -179,7 +183,7 @@ export function BackupsPage() {
           </div>
           <p className="mt-2 max-w-2xl text-sm leading-relaxed text-muted">
             Archive zip des mondes et des réglages de l'instance. Avant chaque
-            restauration, le launcher protège l'état actuel.
+            restauration, le lanceur protège l'état actuel.
           </p>
         </div>
         <div className="flex flex-wrap gap-2">
@@ -198,7 +202,7 @@ export function BackupsPage() {
             variant="primary"
             size="md"
             onClick={() => void createBackup()}
-            disabled={!isTauri || !activeProfile || creating}
+            disabled={!isTauri || !activeProfile || anyBusy || jobsActive}
           >
             {creating ? (
               <Loader2 className="h-4 w-4 animate-spin" />
@@ -218,8 +222,17 @@ export function BackupsPage() {
         </Card>
       )}
 
+      {jobsActive && (
+        <Card className="border-warning/25 bg-warning/5 p-4">
+          <p className="text-[12.5px] leading-relaxed text-warning">
+            Une partie ou une installation est en cours. Attends la fin avant de
+            créer, restaurer ou supprimer une sauvegarde.
+          </p>
+        </Card>
+      )}
+
       {error && (
-        <Card className="border-danger/25 bg-danger/5 p-4">
+        <Card className="border-danger/25 bg-danger/5 p-4" role="alert">
           <div className="flex items-start gap-2.5">
             <CircleAlert className="mt-0.5 h-4 w-4 shrink-0 text-danger" />
             <p className="text-[12.5px] leading-relaxed text-danger">{error}</p>
@@ -325,7 +338,8 @@ export function BackupsPage() {
                       onClick={() =>
                         setConfirmation({ action: "restore", backup })
                       }
-                      disabled={!isTauri || busy}
+                      disabled={!isTauri || anyBusy || jobsActive || busy}
+                      aria-label={`Restaurer ${backup.fileName}`}
                     >
                       {busy ? (
                         <Loader2 className="h-3.5 w-3.5 animate-spin" />
@@ -338,7 +352,7 @@ export function BackupsPage() {
                       variant="ghost"
                       size="sm"
                       onClick={() => setConfirmation({ action: "delete", backup })}
-                      disabled={!isTauri || busy}
+                      disabled={!isTauri || anyBusy || jobsActive || busy}
                       aria-label={`Supprimer ${backup.fileName}`}
                     >
                       <Trash2 className="h-3.5 w-3.5" />
@@ -354,7 +368,7 @@ export function BackupsPage() {
       <Dialog
         open={confirmation !== null}
         onOpenChange={(open) => {
-          if (!open) setConfirmation(null);
+          if (!open && !anyBusy) setConfirmation(null);
         }}
       >
         <DialogContent>
@@ -365,10 +379,12 @@ export function BackupsPage() {
                 Restaurer cette sauvegarde ?
               </DialogTitle>
               <DialogDescription className="mt-2 text-sm leading-relaxed">
-                Les mondes et réglages actuels de «{" "}
-                {confirmation.backup.profileName} » seront remplacés par ceux de{" "}
-                {formatDate(confirmation.backup.createdAt)}. Une sauvegarde de
-                sécurité sera créée avant l'opération.
+                Les fichiers présents dans la sauvegarde du{" "}
+                {formatDate(confirmation.backup.createdAt)} écraseront les
+                versions actuelles de « {confirmation.backup.profileName} »
+                (mondes, réglages, packs de ressources et shaders). Les fichiers
+                absents de la sauvegarde sont conservés. Une sauvegarde de
+                sécurité est créée avant l'opération.
               </DialogDescription>
             </>
           ) : (
@@ -385,12 +401,14 @@ export function BackupsPage() {
           )}
           <DialogActions>
             <DialogClose asChild>
-              <Button variant="ghost">Annuler</Button>
+              <Button variant="ghost" disabled={anyBusy}>
+                Annuler
+              </Button>
             </DialogClose>
             <Button
               variant={confirmation?.action === "delete" ? "danger" : "primary"}
               onClick={() => void runConfirmation()}
-              disabled={busyId !== null}
+              disabled={anyBusy || jobsActive}
             >
               {busyId !== null && <Loader2 className="h-4 w-4 animate-spin" />}
               {confirmation?.action === "delete" ? "Supprimer" : "Restaurer"}

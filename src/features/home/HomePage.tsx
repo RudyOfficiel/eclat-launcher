@@ -28,7 +28,6 @@ import {
   DialogDescription,
   DialogTitle,
 } from "../../components/ui/Dialog";
-import { ProgressBar } from "../../components/ui/ProgressBar";
 import { isTauri } from "../../lib/ipc";
 import { useAppStore } from "../../stores/app";
 import { useJobsStore } from "../../stores/jobs";
@@ -44,13 +43,49 @@ const stages = [
   { key: "starting", label: "Démarrage", icon: Rocket },
 ] as const;
 
-function stageIndex(stage: string): number {
+const stageLabels: Record<string, string> = {
+  preparing: "Préparation",
+  downloading: "Téléchargement",
+  extracting: "Extraction",
+  verifying: "Vérification",
+  done: "Terminé",
+  java: "Java",
+  starting: "Démarrage",
+  launching: "Lancement",
+  installing: "Installation",
+};
+
+function stageIndex(stage: string, kind: "install" | "launch"): number {
   if (stage === "preparing") return 0;
   if (stage === "downloading" || stage === "extracting") return 1;
   if (stage === "verifying" || stage === "done") return 2;
   if (stage === "java") return 3;
-  if (stage === "starting") return 4;
+  if (stage === "starting" || stage === "launching") return 4;
+  if (kind === "launch") return -1;
   return -1;
+}
+
+/**
+ * Étapes déjà terminées. Un lancement ne passe pas par le téléchargement ni
+ * la vérification : ces étapes restent neutres au lieu d'être cochées à tort.
+ */
+function stepIsDone(
+  index: number,
+  currentStage: number,
+  kind: "install" | "launch" | null,
+): boolean {
+  if (kind === null || currentStage < 0) return false;
+  if (kind === "launch") {
+    const launchOrder = [0, 3, 4];
+    const currentPosition = launchOrder.indexOf(currentStage);
+    const stepPosition = launchOrder.indexOf(index);
+    return (
+      currentPosition >= 0 &&
+      stepPosition >= 0 &&
+      stepPosition < currentPosition
+    );
+  }
+  return currentStage > index;
 }
 
 function formatBytes(value: number): string {
@@ -66,10 +101,16 @@ function formatBytes(value: number): string {
 }
 
 function formatDate(value: string): string {
-  return new Intl.DateTimeFormat("fr-FR", {
-    dateStyle: "short",
-    timeStyle: "short",
-  }).format(new Date(value));
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return "—";
+  try {
+    return new Intl.DateTimeFormat("fr-FR", {
+      dateStyle: "short",
+      timeStyle: "short",
+    }).format(date);
+  } catch {
+    return "—";
+  }
 }
 
 function StatusRow({
@@ -130,6 +171,7 @@ export function HomePage() {
   const cancel = useJobsStore((state) => state.cancel);
   const jobs = useJobsStore((state) => state.jobs);
   const finished = useJobsStore((state) => state.finished);
+  const jobsError = useJobsStore((state) => state.error);
   const push = useToastStore((state) => state.push);
 
   const [dialog, setDialog] = useState<"install" | "browser" | null>(null);
@@ -144,8 +186,10 @@ export function HomePage() {
     Object.values(jobs).find(
       (job) => job.kind === "install" || job.kind === "launch",
     ) ?? null;
-  const currentStage = activeJob ? stageIndex(activeJob.stage) : -1;
-  const initial = (profile?.name ?? "É").charAt(0).toUpperCase();
+  const currentStage = activeJob
+    ? stageIndex(activeJob.stage, activeJob.kind)
+    : -1;
+  const initial = (Array.from((profile?.name ?? "É").trim())[0] ?? "É").toUpperCase();
 
   async function handlePlay() {
     if (!profile) {
@@ -206,6 +250,13 @@ export function HomePage() {
       transition={{ duration: 0.35, ease: [0.22, 1, 0.36, 1] }}
       className="space-y-6"
     >
+      {jobsError && (
+        <Card className="border-danger/25 bg-danger/5 p-4">
+          <p role="alert" className="text-[12.5px] leading-relaxed text-danger">
+            {jobsError}
+          </p>
+        </Card>
+      )}
       <section className="relative overflow-hidden rounded-[26px] border border-line-strong shadow-[var(--shadow-panel)]">
         <img
           src="/backgrounds/hero.jpg"
@@ -224,7 +275,7 @@ export function HomePage() {
               </h1>
               <p className="mt-3 max-w-lg text-sm leading-relaxed text-muted">
                 {isTauri
-                  ? "Le moteur est branché : manifestes Mojang, téléchargements vérifiés, Java, loaders Fabric, Quilt, Forge et NeoForge, mods Modrinth et sauvegardes."
+                  ? "Le moteur est prêt : téléchargements vérifiés, Java automatique, loaders Fabric, Quilt, Forge et NeoForge, mods Modrinth et sauvegardes."
                   : "Aperçu navigateur : l'interface est complète, mais l'installation et le lancement réels nécessitent l'application Windows."}
               </p>
             </div>
@@ -243,7 +294,7 @@ export function HomePage() {
                 <StatusRow
                   icon={<Clock3 className="h-3.5 w-3.5" />}
                   label="Moteur"
-                  value={installed ? "Prêt" : "Installation requise"}
+                  value={installed ? "Prêt" : "Non installé"}
                   tone={installed ? "success" : "warning"}
                 />
                 <StatusRow
@@ -329,7 +380,7 @@ export function HomePage() {
               <p className="mt-1 text-xs text-muted">
                 {activeJob
                   ? "Progression réelle de la tâche en cours."
-                  : "Le pipeline réel du moteur d'installation."}
+                  : "Les étapes réelles de l'installation et du lancement."}
               </p>
             </div>
             <Badge variant="outline">Moteur</Badge>
@@ -337,7 +388,11 @@ export function HomePage() {
           <ol className="mt-5 grid grid-cols-1 gap-2.5 sm:grid-cols-5">
             {stages.map((stage, index) => {
               const active = index === currentStage;
-              const done = currentStage > index;
+              const done = stepIsDone(
+                index,
+                currentStage,
+                activeJob?.kind ?? null,
+              );
               return (
                 <li
                   key={stage.key}
@@ -393,15 +448,29 @@ export function HomePage() {
                   {Math.round(activeJob.percent)} %
                 </span>
               </div>
-              <ProgressBar value={activeJob.percent} className="mt-2.5" />
+              <div
+                role="progressbar"
+                aria-label={`Progression de la tâche : ${stageLabels[activeJob.stage] ?? activeJob.stage}`}
+                aria-valuemin={0}
+                aria-valuemax={100}
+                aria-valuenow={Math.round(activeJob.percent)}
+                className="mt-2.5 h-2 overflow-hidden rounded-full bg-panel-strong"
+              >
+                <div
+                  className="progress-shimmer h-full rounded-full bg-gradient-to-r from-accent to-[#ffca63] transition-[width] duration-300 ease-out"
+                  style={{
+                    width: `${Math.max(0, Math.min(100, activeJob.percent))}%`,
+                  }}
+                />
+              </div>
               <div className="mt-2 flex justify-between text-[11px] text-subtle">
-                <span>{activeJob.stage}</span>
+                <span>{stageLabels[activeJob.stage] ?? activeJob.stage}</span>
                 <span>
                   {activeJob.bytesTotal > 0
                     ? `${formatBytes(activeJob.bytesDownloaded)} / ${formatBytes(activeJob.bytesTotal)}`
                     : activeJob.total > 0
                       ? `${activeJob.current} / ${activeJob.total} fichiers`
-                      : "Préparation"}
+                      : "En cours"}
                 </span>
               </div>
             </div>
@@ -458,7 +527,7 @@ export function HomePage() {
         <FoundationCard
           icon={Boxes}
           title="Moteur Vanilla"
-          text="Manifestes Mojang, bibliothèques, assets et natives extraites. Le Java requis est préparé automatiquement."
+          text="Téléchargement officiel depuis Mojang, bibliothèques, ressources et composants natifs extraits. Le Java requis est préparé automatiquement."
         />
         <FoundationCard
           icon={ShieldCheck}

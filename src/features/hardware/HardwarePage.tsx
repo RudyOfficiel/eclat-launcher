@@ -40,16 +40,24 @@ export function HardwarePage() {
   const [paused, setPaused] = useState(false);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [cpuReady, setCpuReady] = useState(false);
+  const [reloadKey, setReloadKey] = useState(0);
 
   useEffect(() => {
     if (paused) return;
     let cancelled = false;
     let timer: number | undefined;
+    let samples = 0;
+    setCpuReady(false);
 
     const tick = async () => {
       try {
         const data = await systemIpc.getUsage();
         if (cancelled) return;
+        samples += 1;
+        // La première mesure du processeur sert seulement de référence :
+        // elle vaut souvent 0 et ne doit pas être présentée comme réelle.
+        if (samples >= 2) setCpuReady(true);
         setSnapshot(data);
         setError(null);
       } catch (err) {
@@ -67,9 +75,11 @@ export function HardwarePage() {
       cancelled = true;
       if (timer !== undefined) window.clearTimeout(timer);
     };
-  }, [paused]);
+  }, [paused, reloadKey]);
 
-  const cpu = snapshot?.cpuPercent ?? null;
+  const cpuRaw = snapshot?.cpuPercent ?? null;
+  const cpu = cpuReady ? cpuRaw : null;
+  const cpuPending = cpuRaw !== null && (!cpuReady || loading);
   const used = snapshot?.usedRamMb ?? null;
   const total = snapshot?.totalRamMb ?? null;
   const ramPercent = used !== null && total ? (used / total) * 100 : null;
@@ -124,7 +134,7 @@ export function HardwarePage() {
       )}
 
       {error && (
-        <Card className="border-danger/25 bg-danger/5 p-4">
+        <Card className="border-danger/25 bg-danger/5 p-4" role="alert">
           <p className="text-sm font-medium text-danger">La mesure a échoué.</p>
           <p className="mt-1 text-[12.5px] leading-relaxed text-muted">{error}</p>
           <Button
@@ -134,6 +144,7 @@ export function HardwarePage() {
               setError(null);
               setPaused(false);
               setLoading(true);
+              setReloadKey((value) => value + 1);
             }}
           >
             <RefreshCw className="h-3.5 w-3.5" />
@@ -166,10 +177,15 @@ export function HardwarePage() {
             className="mt-4"
             value={cpu ?? 0}
             tone={(cpu ?? 0) >= 85 ? "danger" : "accent"}
+            label="Utilisation du processeur"
           />
           {cpu === null && (
             <p className="mt-3 text-[11.5px] leading-relaxed text-subtle">
-              {loading ? "Première mesure en cours…" : "Mesure indisponible."}
+              {cpuPending
+                ? "Première mesure en cours…"
+                : paused
+                  ? "Mesure en pause."
+                  : "Mesure indisponible."}
             </p>
           )}
         </Card>
@@ -197,6 +213,7 @@ export function HardwarePage() {
             className="mt-4"
             value={ramPercent ?? 0}
             tone={(ramPercent ?? 0) >= 85 ? "danger" : "accent"}
+            label="Utilisation de la mémoire"
           />
         </Card>
       </div>

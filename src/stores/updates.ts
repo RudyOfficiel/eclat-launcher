@@ -19,11 +19,19 @@ const REAL_DELAY_MS = 3500;
 export type UpdateInstallPhase =
   | "idle"
   | "downloading"
+  | "verifying"
   | "installing"
   | "ready"
   | "error";
 
 let autoTimer: number | null = null;
+let listenersPromise: Promise<void> | null = null;
+
+function isBusyPhase(phase: UpdateInstallPhase): boolean {
+  return (
+    phase === "downloading" || phase === "verifying" || phase === "installing"
+  );
+}
 
 function readLastCheck(): string | null {
   if (!isTauri || typeof window === "undefined") return null;
@@ -85,30 +93,48 @@ export const useUpdatesStore = create<UpdatesStore>((set, get) => ({
 
   ensureListeners: async () => {
     if (get().listening) return;
-    set({ listening: true });
-    try {
-      await subscribeUpdateEvents((event) => {
-        if (event.type === "progress") {
-          set((state) =>
-            state.installPhase === "downloading" ||
-            state.installPhase === "installing"
-              ? { progress: event.progress }
-              : state,
-          );
-          return;
-        }
-        set((state) => ({
-          installPhase: "installing",
-          progress: {
-            downloaded: state.progress.total || state.progress.downloaded,
-            total: state.progress.total,
-            percent: 100,
-          },
-        }));
-      });
-    } catch (error) {
-      set({ listening: false, lastError: errorMessage(error) });
-    }
+    if (listenersPromise) return listenersPromise;
+    listenersPromise = (async () => {
+      set({ listening: true, lastError: null });
+      try {
+        await subscribeUpdateEvents((event) => {
+          if (event.type === "progress") {
+            set((state) =>
+              isBusyPhase(state.installPhase)
+                ? { progress: event.progress }
+                : state,
+            );
+            return;
+          }
+          if (event.type === "verifying") {
+            set((state) => ({
+              installPhase: "verifying",
+              progress: {
+                downloaded: state.progress.total || state.progress.downloaded,
+                total: state.progress.total,
+                percent: 100,
+              },
+            }));
+            return;
+          }
+          set((state) => ({
+            installPhase: "installing",
+            progress: {
+              downloaded: state.progress.total || state.progress.downloaded,
+              total: state.progress.total,
+              percent: 100,
+            },
+          }));
+        });
+      } catch (error) {
+        // subscribeUpdateEvents retire déjà les écouteurs partiels en cas
+        // d'échec : une nouvelle tentative repart proprement.
+        set({ listening: false, lastError: errorMessage(error) });
+      } finally {
+        listenersPromise = null;
+      }
+    })();
+    return listenersPromise;
   },
 
   autoCheck: async () => {
@@ -118,12 +144,7 @@ export const useUpdatesStore = create<UpdatesStore>((set, get) => ({
     }
     if (!useAppStore.getState().settings.checkUpdates) return;
     const state = get();
-    if (
-      state.checking ||
-      state.info ||
-      state.installPhase === "downloading" ||
-      state.installPhase === "installing"
-    ) {
+    if (state.checking || state.info || isBusyPhase(state.installPhase)) {
       return;
     }
     if (isTauri && state.lastCheckedAt) {
@@ -143,11 +164,7 @@ export const useUpdatesStore = create<UpdatesStore>((set, get) => ({
 
   check: async (manual = false) => {
     const state = get();
-    if (
-      state.checking ||
-      state.installPhase === "downloading" ||
-      state.installPhase === "installing"
-    ) {
+    if (state.checking || isBusyPhase(state.installPhase)) {
       return;
     }
     set({ checking: true, lastError: null });
@@ -206,10 +223,7 @@ export const useUpdatesStore = create<UpdatesStore>((set, get) => ({
 
   setDialogOpen: (open) => {
     const state = get();
-    if (
-      !open &&
-      (state.installPhase === "downloading" || state.installPhase === "installing")
-    ) {
+    if (!open && isBusyPhase(state.installPhase)) {
       return;
     }
     set({ dialogOpen: open });
@@ -219,11 +233,7 @@ export const useUpdatesStore = create<UpdatesStore>((set, get) => ({
 
   install: async () => {
     const state = get();
-    if (
-      !state.info ||
-      state.installPhase === "downloading" ||
-      state.installPhase === "installing"
-    ) {
+    if (!state.info || isBusyPhase(state.installPhase)) {
       return;
     }
     if (Object.keys(useJobsStore.getState().jobs).length > 0) {
@@ -235,6 +245,16 @@ export const useUpdatesStore = create<UpdatesStore>((set, get) => ({
       return;
     }
     await get().ensureListeners();
+    if (!get().listening) {
+      set({
+        installPhase: "error",
+        installError:
+          get().lastError ??
+          "Le suivi de la mise à jour n'a pas pu être préparé. Réessaie.",
+        dialogOpen: true,
+      });
+      return;
+    }
     set({
       installPhase: "downloading",
       installError: null,
@@ -262,9 +282,12 @@ export const useUpdatesStore = create<UpdatesStore>((set, get) => ({
     try {
       await openReleasesPage();
     } catch (error) {
-      set({
-        installPhase: "error",
-        installError: errorMessage(error),
+      // Un échec d'ouverture du navigateur ne doit pas effacer l'erreur de
+      // mise à jour en cours ni faire croire que l'installation a échoué.
+      useToastStore.getState().push({
+        tone: "error",
+        title: "Ouverture du navigateur impossible",
+        message: errorMessage(error),
       });
     }
   },

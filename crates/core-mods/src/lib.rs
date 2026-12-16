@@ -6,7 +6,9 @@
 //! inconnu n'est jamais écrasé silencieusement.
 
 use std::collections::{HashSet, VecDeque};
+use std::io::Read;
 use std::path::{Path, PathBuf};
+use std::sync::Mutex;
 
 use core_profiles::model::{LoaderKind, Profile};
 use downloader::{DownloadTask, Downloader};
@@ -21,6 +23,92 @@ pub const DEFAULT_API_BASE: &str = "https://api.modrinth.com/v2";
 pub const MANIFEST_FILE: &str = ".eclat-mods.json";
 const MANIFEST_VERSION: u32 = 1;
 const MAX_DEPENDENCY_DEPTH: usize = 12;
+const MAX_MANIFEST_BYTES: u64 = 4 * 1024 * 1024;
+const MAX_API_RESPONSE_BYTES: u64 = 8 * 1024 * 1024;
+const MAX_MOD_BYTES: u64 = 512 * 1024 * 1024;
+static MANIFEST_LOCK: Mutex<()> = Mutex::new(());
+
+fn lock_manifest() -> std::sync::MutexGuard<'static, ()> {
+    MANIFEST_LOCK
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner())
+}
+
+fn validate_modrinth_id(value: &str) -> Result<(), EclatError> {
+    let value = value.trim();
+    if value.is_empty()
+        || value.len() > 64
+        || !value
+            .chars()
+            .all(|character| character.is_ascii_alphanumeric() || matches!(character, '-' | '_'))
+    {
+        return Err(EclatError::Validation(
+            "L'identifiant Modrinth est invalide.".to_string(),
+        ));
+    }
+    Ok(())
+}
+
+fn is_allowed_icon_url(url: &str) -> bool {
+    reqwest::Url::parse(url).is_ok_and(|parsed| {
+        parsed.scheme() == "https"
+            && matches!(
+                parsed.host_str(),
+                Some("cdn.modrinth.com") | Some("cdn-raw.modrinth.com")
+            )
+    })
+}
+
+fn validate_mod_download_url(url: &str) -> Result<(), EclatError> {
+    let parsed = reqwest::Url::parse(url).map_err(|_| {
+        EclatError::Validation("L'adresse du fichier du mod est invalide.".to_string())
+    })?;
+    if parsed.scheme() == "https"
+        && matches!(
+            parsed.host_str(),
+            Some("cdn.modrinth.com") | Some("cdn-raw.modrinth.com") | Some("api.modrinth.com")
+        )
+    {
+        return Ok(());
+    }
+    let host = parsed.host_str().unwrap_or_default();
+    if matches!(parsed.scheme(), "http" | "https")
+        && matches!(host, "127.0.0.1" | "localhost" | "[::1]")
+    {
+        return Ok(());
+    }
+    Err(EclatError::Validation(
+        "L'adresse du fichier du mod n'est pas sécurisée.".to_string(),
+    ))
+}
+
+async fn read_json_limited<T: for<'de> Deserialize<'de>>(
+    mut response: reqwest::Response,
+) -> Result<T, EclatError> {
+    if response
+        .content_length()
+        .is_some_and(|length| length > MAX_API_RESPONSE_BYTES)
+    {
+        return Err(EclatError::Validation(
+            "La réponse de Modrinth est trop volumineuse.".to_string(),
+        ));
+    }
+    let mut bytes = Vec::new();
+    while let Some(chunk) = response
+        .chunk()
+        .await
+        .map_err(|_| EclatError::Internal("Réseau Modrinth : réponse interrompue.".to_string()))?
+    {
+        if bytes.len() as u64 + chunk.len() as u64 > MAX_API_RESPONSE_BYTES {
+            return Err(EclatError::Validation(
+                "La réponse de Modrinth est trop volumineuse.".to_string(),
+            ));
+        }
+        bytes.extend_from_slice(&chunk);
+    }
+    serde_json::from_slice(&bytes)
+        .map_err(|_| EclatError::Internal("Réponse Modrinth illisible.".to_string()))
+}
 
 /// Client Modrinth. `base_url` permet de tester contre un serveur simulé.
 #[derive(Clone)]
@@ -64,7 +152,7 @@ impl ModrinthClient {
             .header(reqwest::header::ACCEPT, "application/json")
             .send()
             .await
-            .map_err(|error| EclatError::Internal(format!("Réseau Modrinth : {error}")))?;
+            .map_err(|_| EclatError::Internal("Réseau Modrinth : impossible de joindre le serveur.".to_string()))?;
         let status = response.status();
         if !status.is_success() {
             return Err(EclatError::Internal(format!(
@@ -72,10 +160,7 @@ impl ModrinthClient {
                 status.as_u16()
             )));
         }
-        response
-            .json::<T>()
-            .await
-            .map_err(|error| EclatError::Internal(format!("Réponse Modrinth illisible : {error}")))
+        read_json_limited(response).await
     }
 }
 
@@ -290,10 +375,7 @@ pub async fn search_mods(
             status.as_u16()
         )));
     }
-    let raw: RawSearchResult = response
-        .json()
-        .await
-        .map_err(|error| EclatError::Internal(format!("Réponse Modrinth illisible : {error}")))?;
+    let raw: RawSearchResult = read_json_limited(response).await?;
     Ok(ModSearchResult {
         hits: raw
             .hits
@@ -304,7 +386,7 @@ pub async fn search_mods(
                 title: hit.title,
                 description: hit.description,
                 author: hit.author,
-                icon_url: hit.icon_url,
+                icon_url: hit.icon_url.filter(|url| is_allowed_icon_url(url)),
                 downloads: hit.downloads,
                 categories: hit.categories,
                 versions: hit.versions,
@@ -335,31 +417,94 @@ fn read_manifest(mods: &Path) -> Result<ModManifest, EclatError> {
             mods: Vec::new(),
         });
     }
-    let bytes = std::fs::read(&path)?;
-    let mut manifest: ModManifest = serde_json::from_slice(&bytes).map_err(|error| {
+    if std::fs::metadata(&path)?.len() > MAX_MANIFEST_BYTES {
+        return Err(EclatError::Validation(format!(
+            "Le fichier {MANIFEST_FILE} est trop volumineux. Répare-le ou supprime-le."
+        )));
+    }
+    let mut content = String::new();
+    std::fs::File::open(&path)?.read_to_string(&mut content).map_err(|_| {
         EclatError::Validation(format!(
-            "Le fichier {MANIFEST_FILE} est illisible : {error}. Répare-le ou supprime-le."
+            "Le fichier {MANIFEST_FILE} est illisible. Répare-le ou supprime-le."
         ))
     })?;
+    let mut manifest: ModManifest = serde_json::from_str(&content).map_err(|_| {
+        EclatError::Validation(format!(
+            "Le fichier {MANIFEST_FILE} est illisible. Répare-le ou supprime-le."
+        ))
+    })?;
+    for entry in &manifest.mods {
+        ensure_filename(&entry.filename).map_err(|_| {
+            EclatError::Validation(format!(
+                "Le fichier {MANIFEST_FILE} contient un nom de fichier interdit."
+            ))
+        })?;
+        if entry.project_id.trim().is_empty()
+            || entry.project_id.chars().count() > 128
+            || entry.version_id.trim().is_empty()
+            || entry.version_id.chars().count() > 128
+            || entry.project_id.chars().any(char::is_control)
+            || entry.version_id.chars().any(char::is_control)
+            || entry.name.chars().count() > 256
+            || entry.name.chars().any(char::is_control)
+            || entry.sha1.len() != 40
+            || !entry.sha1.chars().all(|character| character.is_ascii_hexdigit())
+        {
+            return Err(EclatError::Validation(format!(
+                "Le fichier {MANIFEST_FILE} contient une entrée invalide."
+            )));
+        }
+    }
     manifest.version = MANIFEST_VERSION;
     Ok(manifest)
 }
 
 fn write_manifest(mods: &Path, manifest: &ModManifest) -> Result<(), EclatError> {
     let path = manifest_path(mods);
-    let temporary = path.with_extension("json.tmp");
+    let temporary = mods.join(format!(".eclat-mods.json.tmp-{}", std::process::id()));
     let bytes = serde_json::to_vec_pretty(manifest)?;
     std::fs::write(&temporary, bytes)?;
-    std::fs::rename(&temporary, &path)?;
+    if path.exists() {
+        std::fs::remove_file(&path)?;
+    }
+    std::fs::rename(&temporary, &path).map_err(|_| {
+        let _ = std::fs::remove_file(&temporary);
+        EclatError::Internal(
+            "Le manifeste des mods n'a pas pu être enregistré.".to_string(),
+        )
+    })?;
     Ok(())
 }
 
 fn sha1_file(path: &Path) -> Result<String, EclatError> {
     use sha1::{Digest, Sha1};
-    let bytes = std::fs::read(path)?;
+    let mut file = std::fs::File::open(path)?;
     let mut hasher = Sha1::new();
-    hasher.update(&bytes);
+    let mut buffer = [0u8; 64 * 1024];
+    loop {
+        let read = file.read(&mut buffer)?;
+        if read == 0 {
+            break;
+        }
+        hasher.update(&buffer[..read]);
+    }
     Ok(hex::encode(hasher.finalize()))
+}
+
+fn required_sha1(file: &RawFile) -> Result<&str, EclatError> {
+    let Some(sha1) = file.hashes.sha1.as_deref().map(str::trim) else {
+        return Err(EclatError::Validation(format!(
+            "Modrinth ne fournit pas d'empreinte SHA-1 pour {}. Installation refusée par sécurité.",
+            file.filename
+        )));
+    };
+    if sha1.len() != 40 || !sha1.chars().all(|character| character.is_ascii_hexdigit()) {
+        return Err(EclatError::Validation(format!(
+            "L'empreinte SHA-1 de {} est invalide. Installation refusée.",
+            file.filename
+        )));
+    }
+    Ok(sha1)
 }
 
 fn pick_file(version: &RawVersion) -> Result<&RawFile, EclatError> {
@@ -389,6 +534,7 @@ async fn fetch_versions(
     loader: &str,
     mc_version: &str,
 ) -> Result<Vec<RawVersion>, EclatError> {
+    validate_modrinth_id(project)?;
     let url = format!("{}/project/{project}/version", api.base_url());
     let loaders = serde_json::to_string(&[loader]).unwrap_or_else(|_| "[]".to_string());
     let games = serde_json::to_string(&[mc_version]).unwrap_or_else(|_| "[]".to_string());
@@ -412,18 +558,17 @@ async fn fetch_versions(
             status.as_u16()
         )));
     }
-    response
-        .json::<Vec<RawVersion>>()
-        .await
-        .map_err(|error| EclatError::Internal(format!("Réponse Modrinth illisible : {error}")))
+    read_json_limited(response).await
 }
 
 async fn fetch_version(api: &ModrinthClient, version_id: &str) -> Result<RawVersion, EclatError> {
+    validate_modrinth_id(version_id)?;
     api.get_json::<RawVersion>(&format!("{}/version/{version_id}", api.base_url()))
         .await
 }
 
 async fn project_title(api: &ModrinthClient, project: &str) -> Option<String> {
+    validate_modrinth_id(project).ok()?;
     let project = api
         .get_json::<RawProject>(&format!("{}/project/{project}", api.base_url()))
         .await
@@ -440,15 +585,17 @@ async fn project_title(api: &ModrinthClient, project: &str) -> Option<String> {
 async fn download_mod_file(
     destination: &Path,
     file: &RawFile,
+    expected_sha1: &str,
     label: &str,
 ) -> Result<u64, EclatError> {
+    validate_mod_download_url(&file.url)?;
     let downloader = Downloader::new(1)?;
     downloader
         .download_all(
             vec![DownloadTask {
                 url: file.url.clone(),
                 destination: destination.to_path_buf(),
-                sha1: file.hashes.sha1.clone(),
+                sha1: Some(expected_sha1.to_string()),
                 size: if file.size > 0 { Some(file.size) } else { None },
                 label: label.to_string(),
             }],
@@ -459,12 +606,18 @@ async fn download_mod_file(
     let size = std::fs::metadata(destination)
         .map(|metadata| metadata.len())
         .unwrap_or(file.size);
+    if size > MAX_MOD_BYTES {
+        let _ = std::fs::remove_file(destination);
+        return Err(EclatError::Validation(
+            "Le fichier du mod dépasse la taille maximale autorisée.".to_string(),
+        ));
+    }
     Ok(size)
 }
 
 fn ensure_filename(filename: &str) -> Result<(), EclatError> {
     validate_file_component(filename)?;
-    if filename.starts_with('.') {
+    if filename.starts_with('.') || filename == MANIFEST_FILE {
         return Err(EclatError::Validation(
             "Le fichier du mod porte un nom interdit.".to_string(),
         ));
@@ -481,13 +634,12 @@ pub async fn install_mod(
 ) -> Result<InstallReport, EclatError> {
     let loader = loader_key(profile.loader)?;
     let project_id = project_id.trim();
-    if project_id.is_empty() {
-        return Err(EclatError::Validation(
-            "Le projet Modrinth est vide.".to_string(),
-        ));
-    }
+    validate_modrinth_id(project_id)?;
     let mods = mods_dir(paths, &profile.id)?;
-    let mut manifest = read_manifest(&mods)?;
+    {
+        let _guard = lock_manifest();
+        let _ = read_manifest(&mods)?;
+    }
 
     let versions = fetch_versions(api, project_id, loader, &profile.mc_version).await?;
     let root_version = versions.into_iter().next().ok_or_else(|| {
@@ -518,59 +670,21 @@ pub async fn install_mod(
     let mut first = true;
 
     while let Some((version, depth)) = queue.pop_front() {
-        let file = pick_file(&version)?;
+        validate_modrinth_id(&version.project_id)?;
+        if !version.id.trim().is_empty() {
+            validate_modrinth_id(&version.id)?;
+        }
+        let file = pick_file(&version)?.clone();
         ensure_filename(&file.filename)?;
+        let expected_sha1 = required_sha1(&file)?.to_ascii_lowercase();
+        validate_mod_download_url(&file.url)?;
+        if file.size > MAX_MOD_BYTES {
+            return Err(EclatError::Validation(format!(
+                "Le fichier {} dépasse la taille maximale autorisée.",
+                file.filename
+            )));
+        }
         let destination = mods.join(&file.filename);
-        let expected_sha1 = file.hashes.sha1.clone().unwrap_or_default();
-        let previous = manifest
-            .mods
-            .iter()
-            .find(|entry| entry.project_id == version.project_id)
-            .cloned();
-
-        // Une mise à jour peut changer le nom du fichier : l'ancien est retiré
-        // pour ne pas laisser deux versions du même mod dans le dossier.
-        if let Some(previous) = &previous {
-            if previous.filename != file.filename {
-                let old_file = mods.join(&previous.filename);
-                if old_file.is_file() {
-                    std::fs::remove_file(&old_file)?;
-                }
-            }
-        }
-
-        if destination.exists() {
-            let same_content = previous
-                .as_ref()
-                .map(|entry| entry.sha1.eq_ignore_ascii_case(&expected_sha1))
-                .unwrap_or(false);
-            if !same_content {
-                let known = previous.is_some();
-                if !known {
-                    return Err(EclatError::Validation(format!(
-                        "Le fichier {} existe déjà et n'a pas été installé par Éclat. Renomme-le ou supprime-le avant d'installer ce mod.",
-                        file.filename
-                    )));
-                }
-                std::fs::remove_file(&destination)?;
-            }
-        }
-
-        if !destination.exists() {
-            let label = format!("{} ({})", version.project_id, file.filename);
-            download_mod_file(&destination, file, &label).await?;
-        }
-
-        if !expected_sha1.is_empty() {
-            let actual = sha1_file(&destination)?;
-            if !actual.eq_ignore_ascii_case(&expected_sha1) {
-                let _ = std::fs::remove_file(&destination);
-                return Err(EclatError::Validation(format!(
-                    "Le fichier {} ne correspond pas à l'empreinte SHA-1 de Modrinth.",
-                    file.filename
-                )));
-            }
-        }
 
         let title = if first {
             root_title
@@ -591,31 +705,143 @@ pub async fn install_mod(
             .filter_map(|dependency| dependency.project_id.clone())
             .collect();
 
-        let entry = InstalledMod {
+        let mut entry = InstalledMod {
             project_id: version.project_id.clone(),
             version_id: version.id.clone(),
             name: title,
             filename: file.filename.clone(),
-            sha1: if expected_sha1.is_empty() {
-                sha1_file(&destination)?
-            } else {
-                expected_sha1
-            },
+            sha1: expected_sha1.clone(),
             installed_at: chrono::Utc::now().to_rfc3339(),
             game_version: profile.mc_version.clone(),
             loader: loader.to_string(),
             dependencies: dependencies.clone(),
-            size_bytes: std::fs::metadata(&destination)
-                .map(|metadata| metadata.len())
-                .unwrap_or(0),
+            size_bytes: 0,
             present: true,
         };
 
-        manifest
-            .mods
-            .retain(|existing| existing.project_id != entry.project_id);
-        manifest.mods.push(entry.clone());
-        write_manifest(&mods, &manifest)?;
+        let previous_snapshot = {
+            let _guard = lock_manifest();
+            let manifest = read_manifest(&mods)?;
+            manifest
+                .mods
+                .into_iter()
+                .find(|item| item.project_id == version.project_id)
+        };
+        let same_content = destination.is_file()
+            && sha1_file(&destination)
+                .map(|hash| hash.eq_ignore_ascii_case(&expected_sha1))
+                .unwrap_or(false);
+
+        if same_content {
+            let _guard = lock_manifest();
+            let mut manifest = read_manifest(&mods)?;
+            let previous = manifest
+                .mods
+                .iter()
+                .find(|item| item.project_id == version.project_id)
+                .cloned();
+            entry.size_bytes = std::fs::metadata(&destination)
+                .map(|metadata| metadata.len())
+                .unwrap_or(0);
+            manifest
+                .mods
+                .retain(|existing| existing.project_id != entry.project_id);
+            manifest.mods.push(entry.clone());
+            write_manifest(&mods, &manifest)?;
+            if let Some(previous) = previous {
+                if previous.filename != file.filename {
+                    let old_file = mods.join(&previous.filename);
+                    if old_file.is_file() {
+                        std::fs::remove_file(&old_file)?;
+                    }
+                }
+            }
+        } else {
+            if destination.exists() {
+                let known_same_name = previous_snapshot
+                    .as_ref()
+                    .is_some_and(|item| item.filename == file.filename);
+                if !known_same_name {
+                    return Err(EclatError::Validation(format!(
+                        "Le fichier {} existe déjà et n'a pas été installé par Éclat. Renomme-le ou supprime-le avant d'installer ce mod.",
+                        file.filename
+                    )));
+                }
+            }
+            // Téléchargement dans un fichier temporaire : le fichier actuel du
+            // mod reste intact tant que le nouveau n'est pas vérifié.
+            let temporary = mods.join(format!(
+                ".eclat-download-{}-{}.part",
+                std::process::id(),
+                file.filename
+            ));
+            let _ = std::fs::remove_file(&temporary);
+            let label = format!("{} ({})", version.project_id, file.filename);
+            if let Err(error) = download_mod_file(&temporary, &file, &expected_sha1, &label).await {
+                let _ = std::fs::remove_file(&temporary);
+                return Err(error);
+            }
+            let actual = match sha1_file(&temporary) {
+                Ok(value) => value,
+                Err(error) => {
+                    let _ = std::fs::remove_file(&temporary);
+                    return Err(error);
+                }
+            };
+            if !actual.eq_ignore_ascii_case(&expected_sha1) {
+                let _ = std::fs::remove_file(&temporary);
+                return Err(EclatError::Validation(format!(
+                    "Le fichier {} ne correspond pas à l'empreinte SHA-1 de Modrinth.",
+                    file.filename
+                )));
+            }
+
+            let _guard = lock_manifest();
+            let mut manifest = read_manifest(&mods)?;
+            let previous = manifest
+                .mods
+                .iter()
+                .find(|item| item.project_id == version.project_id)
+                .cloned();
+            if destination.exists() {
+                let same = sha1_file(&destination)
+                    .map(|hash| hash.eq_ignore_ascii_case(&expected_sha1))
+                    .unwrap_or(false);
+                let known_same_name = previous
+                    .as_ref()
+                    .is_some_and(|item| item.filename == file.filename);
+                if !same && !known_same_name {
+                    let _ = std::fs::remove_file(&temporary);
+                    return Err(EclatError::Validation(format!(
+                        "Le fichier {} existe déjà et n'a pas été installé par Éclat. Renomme-le ou supprime-le avant d'installer ce mod.",
+                        file.filename
+                    )));
+                }
+                std::fs::remove_file(&destination)?;
+            }
+            entry.size_bytes = std::fs::metadata(&temporary)
+                .map(|metadata| metadata.len())
+                .unwrap_or(0);
+            std::fs::rename(&temporary, &destination).map_err(|_| {
+                let _ = std::fs::remove_file(&temporary);
+                EclatError::Internal(
+                    "Le fichier du mod n'a pas pu être installé.".to_string(),
+                )
+            })?;
+            manifest
+                .mods
+                .retain(|existing| existing.project_id != entry.project_id);
+            manifest.mods.push(entry.clone());
+            write_manifest(&mods, &manifest)?;
+            if let Some(previous) = previous {
+                if previous.filename != file.filename {
+                    let old_file = mods.join(&previous.filename);
+                    if old_file.is_file() {
+                        let _ = std::fs::remove_file(&old_file);
+                    }
+                }
+            }
+        }
         installed.push(entry);
 
         if depth >= MAX_DEPENDENCY_DEPTH {
@@ -703,6 +929,7 @@ pub fn list_installed_mods(
     profile_id: &str,
 ) -> Result<Vec<InstalledMod>, EclatError> {
     let mods = mods_dir(paths, profile_id)?;
+    let _guard = lock_manifest();
     let manifest = read_manifest(&mods)?;
     let mut entries = manifest.mods;
     for entry in &mut entries {
@@ -725,6 +952,7 @@ pub fn remove_mod(
     project_id: &str,
 ) -> Result<bool, EclatError> {
     let mods = mods_dir(paths, profile_id)?;
+    let _guard = lock_manifest();
     let mut manifest = read_manifest(&mods)?;
     let Some(position) = manifest
         .mods
@@ -734,6 +962,7 @@ pub fn remove_mod(
         return Ok(false);
     };
     let entry = manifest.mods.remove(position);
+    ensure_filename(&entry.filename)?;
     let path = mods.join(&entry.filename);
     if path.is_file() {
         std::fs::remove_file(&path)?;
@@ -1214,5 +1443,88 @@ mod tests {
         let mut hasher = Sha1::new();
         hasher.update(bytes);
         hex::encode(hasher.finalize())
+    }
+
+    #[test]
+    fn refuses_a_manifest_with_a_traversal_filename() {
+        let directory = tempfile::tempdir().expect("temp dir");
+        let paths = AppPaths::with_root(directory.path());
+        let secret = directory.path().join("eclat.db");
+        std::fs::write(&secret, b"donnees").expect("secret");
+        let mods = mods_dir(&paths, "profil-test").expect("mods");
+        let manifest = ModManifest {
+            version: 1,
+            mods: vec![InstalledMod {
+                project_id: "evil".to_string(),
+                version_id: "v1".to_string(),
+                name: "Evil".to_string(),
+                filename: "../../../eclat.db".to_string(),
+                sha1: "a".repeat(40),
+                installed_at: "2026-01-01T00:00:00Z".to_string(),
+                game_version: "26.4".to_string(),
+                loader: "fabric".to_string(),
+                dependencies: Vec::new(),
+                size_bytes: 1,
+                present: true,
+            }],
+        };
+        std::fs::write(
+            manifest_path(&mods),
+            serde_json::to_vec(&manifest).expect("json"),
+        )
+        .expect("manifest");
+
+        assert!(list_installed_mods(&paths, "profil-test").is_err());
+        assert!(remove_mod(&paths, "profil-test", "evil").is_err());
+        assert!(secret.is_file(), "le fichier hors du dossier mods a été supprimé");
+    }
+
+    #[tokio::test]
+    async fn refuses_a_file_without_sha1() {
+        let server = MockServer::start().await;
+        let body = b"mod-body".to_vec();
+        let mut payload = version_json(
+            "mod",
+            "mod-version",
+            "mod.jar",
+            &body,
+            &server.uri(),
+        );
+        payload[0]["files"][0]["hashes"]["sha1"] = serde_json::Value::Null;
+        Mock::given(method("GET"))
+            .and(path_regex("^/project/mod/version$"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(payload))
+            .mount(&server)
+            .await;
+        Mock::given(method("GET"))
+            .and(path_regex("^/project/mod$"))
+            .respond_with(
+                ResponseTemplate::new(200).set_body_json(serde_json::json!({"title": "Mod"})),
+            )
+            .mount(&server)
+            .await;
+
+        let directory = tempfile::tempdir().expect("temp dir");
+        let paths = AppPaths::with_root(directory.path());
+        let api =
+            ModrinthClient::with_base_url(ModrinthClient::http_client().unwrap(), server.uri());
+        let error = install_mod(&api, &paths, &profile(LoaderKind::Fabric), "mod")
+            .await
+            .expect_err("sha1 required");
+        assert!(error.to_string().contains("SHA-1"), "{error}");
+        let mods = mods_dir(&paths, "profil-test").expect("mods");
+        assert!(!mods.join("mod.jar").exists());
+    }
+
+    #[test]
+    fn rejects_unsafe_modrinth_ids_and_download_urls() {
+        assert!(validate_modrinth_id("sodium").is_ok());
+        assert!(validate_modrinth_id("../evil").is_err());
+        assert!(validate_modrinth_id("a?x=1").is_err());
+        assert!(validate_mod_download_url("https://cdn.modrinth.com/data/x.jar").is_ok());
+        assert!(validate_mod_download_url("http://example.com/x.jar").is_err());
+        assert!(validate_mod_download_url("file:///C:/x.jar").is_err());
+        assert!(!is_allowed_icon_url("http://cdn.modrinth.com/icon.png"));
+        assert!(is_allowed_icon_url("https://cdn.modrinth.com/icon.png"));
     }
 }

@@ -1,4 +1,4 @@
-# Éclat Launcher — vérification de l'environnement Windows
+﻿# Éclat Launcher — vérification de l'environnement Windows
 # Ce script ne modifie rien. Il affiche ce qui manque et la commande exacte.
 
 $ErrorActionPreference = "Continue"
@@ -60,17 +60,32 @@ if (Test-Path $vswhere) {
     $missing += "Visual Studio Build Tools"
 }
 
-$webview = Get-ItemProperty -Path "HKLM:\SOFTWARE\WOW6432Node\Microsoft\EdgeUpdate\Clients\{F1E7E8E7-2C7E-4F0B-9F2E-9A6F4B0E1F11}" -ErrorAction SilentlyContinue
-if ($null -eq $webview) {
-    Write-Host "[i] WebView2 : vérification automatique impossible. Windows 10 1803+ et Windows 11 l'incluent généralement." -ForegroundColor Yellow
-} else {
+# Identifiant officiel du client Edge WebView2.
+$webviewGuid = "{F3017226-FE2A-4295-8BDF-00C3A9A7E4C5}"
+$webviewPaths = @(
+    "HKLM:\SOFTWARE\WOW6432Node\Microsoft\EdgeUpdate\Clients\$webviewGuid",
+    "HKLM:\SOFTWARE\Microsoft\EdgeUpdate\Clients\$webviewGuid",
+    "HKCU:\Software\Microsoft\EdgeUpdate\Clients\$webviewGuid"
+)
+$webviewFound = $false
+foreach ($path in $webviewPaths) {
+    $item = Get-ItemProperty -Path $path -ErrorAction SilentlyContinue
+    if ($null -ne $item -and -not [string]::IsNullOrWhiteSpace($item.pv)) {
+        $webviewFound = $true
+        break
+    }
+}
+if ($webviewFound) {
     Write-Host "[x] WebView2 : présent" -ForegroundColor Green
+} else {
+    Write-Host "[ ] WebView2 : introuvable. Installe le runtime : https://developer.microsoft.com/microsoft-edge/webview2/" -ForegroundColor Yellow
+    $missing += "WebView2"
 }
 
 Write-Host ""
 if ($missing.Count -eq 0) {
     Write-Host "Tout est prêt. Dans le dossier du projet :" -ForegroundColor Green
-    Write-Host "  npm install" -ForegroundColor White
+    Write-Host "  npm ci" -ForegroundColor White
     Write-Host "  npm run desktop:dev" -ForegroundColor White
 } else {
     Write-Host ("À installer : " + ($missing -join ", ")) -ForegroundColor Yellow

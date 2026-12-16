@@ -2,11 +2,11 @@
 
 ## 1. Objectif
 
-Éclat Launcher installe et lance Minecraft Java Edition sur Windows, avec des
-profils isolés : fondations, interface, moteur Vanilla, loaders Fabric, Quilt,
-Forge et NeoForge, mods Modrinth, optimisation, matériel, sauvegardes,
-transfert complet des données et mise à jour intégrée du launcher. La connexion
-Microsoft n'est pas encore disponible.
+Éclat Launcher (version 0.4.3, licence MIT) installe et lance Minecraft Java
+Edition sur Windows, avec des profils isolés : fondations, interface, moteur
+Vanilla, loaders Fabric, Quilt, Forge et NeoForge, mods Modrinth, optimisation,
+matériel, sauvegardes, transfert complet des données et mise à jour intégrée du
+launcher. La connexion Microsoft n'est pas encore disponible.
 
 La règle principale : **l'interface ne contient aucune logique de jeu**. React
 affiche et demande. Rust valide, télécharge, vérifie et lance.
@@ -134,12 +134,13 @@ Erreur :
 }
 ```
 
-Le message principal est compréhensible. Le détail technique ne remplace jamais
-le message. `friendly_message` transforme les erreurs du moteur en phrases
-claires (mémoire insuffisante, espace disque, droits refusés par Windows,
-fichier manquant, connexion Internet, réponse HTTP 404/429/5xx) ; les codes
-Windows et `os error` ne sont jamais affichés. Une erreur de commande n'est
-jamais convertie en succès.
+Le message principal est compréhensible et en français. `friendly_message`
+transforme les erreurs du moteur en phrases claires (mémoire insuffisante,
+espace disque, droits refusés par Windows, fichier manquant, connexion
+Internet, réponse HTTP 404/429/5xx) ; les cas non reconnus retombent sur un
+message générique, et le détail technique reste dans `details` et les journaux
+locaux pour le diagnostic. Une erreur de commande n'est jamais convertie en
+succès.
 
 Événements réels :
 
@@ -154,7 +155,13 @@ update://installing {}
 
 Les progressions sont regroupées à environ 120 ms, ou à chaque changement
 d'étape, pour éviter de saturer l'interface. Une fin de tâche est toujours
-envoyée, même après une erreur ou une annulation.
+envoyée, même après une erreur ou une annulation. Côté interface, un identifiant
+de tâche déjà terminé est mémorisé : si `job://finished` arrive avant l'ajout de
+la tâche au store, elle n'est pas réaffichée comme active.
+
+Les opérations qui modifient un profil ou les données globales sont
+sérialisées et refusées lorsqu'une tâche incompatible est en cours (partie,
+installation, sauvegarde, import, export ou mise à jour).
 
 ## 6. Données locales
 
@@ -211,12 +218,22 @@ Les instances sont séparées.
 
 Les identifiants de profil et de version sont validés. Les chemins d'artefacts
 Maven sont relatifs et ne peuvent pas contenir `..`, un chemin absolu, un
-antislash ou un lecteur Windows.
+antislash ou un lecteur Windows. Les noms de fichiers issus du réseau ou des
+manifestes (index d'assets, objets, journaux, mods, sauvegardes) sont validés
+comme composants Windows : pas de `..`, de séparateur, de flux ADS `:`, ni de
+caractère interdit `* ? " < > |`.
+
+Au démarrage, si `eclat.db` est illisible (fichier corrompu), il est mis de
+côté avec le suffixe `.corrupt-<horodatage>` (ainsi que `-wal` et `-shm`) et
+l'application repart sur une base saine. Une base valide d'une version plus
+récente ou un fichier inaccessible par droits n'est jamais mis de côté. Si les
+réglages stockés dans la base sont illisibles, ils sont remplacés par les
+valeurs par défaut.
 
 ## 8. Installation Vanilla
 
 1. Validation de l'identifiant de version.
-2. Lecture de `version_manifest_v2.json`.
+2. Lecture de `version_manifest_v2.json` (taille de réponse plafonnée).
 3. Téléchargement du JSON de version et vérification de son SHA-1.
 4. Téléchargement du client.
 5. Filtrage des bibliothèques par les règles de l'OS et des fonctionnalités.
@@ -229,26 +246,40 @@ antislash ou un lecteur Windows.
 11. Préparation de Java.
 12. Enregistrement de la version dans SQLite.
 
-Le téléchargeur utilise 1 à 16 connexions, reprend les fichiers `.part`, fait
-trois tentatives et vérifie le SHA-1 avant le renommage final.
+Le téléchargeur utilise 1 à 16 connexions, reprend les fichiers `.part` après
+contrôle de `Content-Range`, fait trois tentatives, vérifie le SHA-1 en lecture
+par blocs avant le renommage final et annule les autres tâches en cas d'échec.
+Les tailles de réponse JSON sont plafonnées.
+
+L'extraction des natives et les écritures de fichiers JSON passent par un
+fichier temporaire puis un remplacement avec sauvegarde de secours en cas
+d'échec, pour ne pas laisser une version à moitié écrite.
 
 ## 8.1 Loaders
 
 - **Fabric et Quilt** : le profil JSON officiel est récupéré, fusionné avec la
   version Vanilla et enregistré comme version installée.
 - **Forge et NeoForge** : les versions sont découvertes dans le
-  `maven-metadata.xml` officiel. Éclat télécharge l'installateur officiel,
-  vérifie son SHA-1, puis l'exécute avec Java en mode sans interface :
+  `maven-metadata.xml` officiel. Éclat télécharge l'installateur officiel et
+  son empreinte `.sha1` ; l'empreinte est **obligatoire** et vérifiée avant
+exécution, avec un plafond de taille et l'annulation possible. L'installateur
+  est exécuté avec Java en mode sans interface :
   `java -Djava.awt.headless=true -jar <installateur> --installClient <shared>`.
-  Le `version.json` produit est fusionné avec la version Vanilla et enregistré
-  sous l'identifiant `<loader>-loader-<version>-<mc>`. Un marqueur
-  `.eclat-loader-<profil>.json` relie le profil à sa version fusionnée.
+  Le `version.json` produit est lu avec une taille plafonnée, fusionné avec la
+  version Vanilla (classifieurs de bibliothèques conservés) et enregistré sous
+  l'identifiant `<loader>-loader-<version>-<mc>`. Un marqueur
+  `.eclat-loader-<profil>.json` relie le profil à sa version fusionnée ; son
+  `profile_id` et sa version sont vérifiés au lancement.
 
 ## 8.2 Mises à jour du launcher
 
 1. Chaque version publiée est une Release GitHub créée par le workflow à partir
-d'une étiquette `v*` (exemple `v0.4.2`). Elle contient l'installeur NSIS, sa
-signature `.sig` et `latest.json` (version, notes, date, URL et signature).
+d'une étiquette `v*` (exemple `v0.4.3`), après contrôle de cohérence entre
+l'étiquette et les numéros de version du projet. Elle contient l'installeur
+NSIS, sa signature `.sig` et `latest.json` (version, notes, date, URL et
+signature). Le workflow donne `contents: read` par défaut, épingle les actions
+par SHA et ne fournit les secrets de signature qu'aux étapes de build des
+étiquettes.
 L'installeur NSIS est configuré en français uniquement (`languages:
 ["French"]`, sans sélecteur) ; ses messages propres à Tauri viennent de
 `src-tauri/nsis/French.nsh`, une traduction corrigée du fichier officiel de
@@ -264,38 +295,78 @@ jour » des Paramètres lance un contrôle immédiat.
 mise à jour montre les notes, demande confirmation, puis appelle
 `install_update`.
 5. Le plugin télécharge l'installeur dans un dossier temporaire, vérifie la
-signature minisign avec la clé publique intégrée à `tauri.conf.json`, puis lance
+signature minisign avec la clé publique intégrée à `tauri.conf.json` et exige
+que la version signée corresponde à la version annoncée
+(`requireSignedVersion`). Un délai réseau limite l'attente. Il lance ensuite
 l'installateur avec `/passive /UPDATE`. La progression est émise sur
-`update://progress`, puis `update://installing` quand le téléchargement est fini.
-Sous Windows, le plugin ferme le launcher ; l'installateur passif installe la
-nouvelle version et redémarre Éclat Launcher tout seul (`restart_after_install`
-activé par défaut).
-6. Aucune mise à jour n'est lancée si une partie ou une installation est en
-cours. En cas d'échec, `friendly_update_error` produit une phrase claire et un
-lien ouvre la page GitHub des versions.
+`update://progress`, puis `update://verifying` avant le contrôle de signature
+et `update://installing` quand l'installation démarre. Sous Windows, le plugin
+ferme le launcher ; l'installateur passif
+installe la nouvelle version et redémarre Éclat Launcher tout seul
+(`restart_after_install` activé par défaut).
+6. Aucune mise à jour n'est lancée si une partie, une installation ou une autre
+mise à jour est en cours : la vérification est faite dans l'interface **et**
+côté Rust par un verrou. En cas d'échec, `friendly_update_error` produit une
+phrase claire (y compris pour une version signée incohérente ou un service
+indisponible) et un lien ouvre la page GitHub des versions.
 
 La construction locale reste sans signature (`createUpdaterArtifacts` désactivé
 dans `tauri.conf.json`). Le workflow active `src-tauri/tauri.updater.conf.json`
 avec la clé privée rangée dans les secrets GitHub
 `TAURI_SIGNING_PRIVATE_KEY` et `TAURI_SIGNING_PRIVATE_KEY_PASSWORD`.
 
+## 8.3 Sauvegardes, mods et import
+
+- **Sauvegarde d'instance** : seuls `saves`, `config`, `resourcepacks`,
+  `shaderpacks`, `screenshots`, `options.txt` et `servers.dat` sont copiés ; les
+  liens symboliques sont ignorés. La restauration vérifie le manifeste, le
+  profil, les chemins et la liste blanche des dossiers ci-dessus, applique des
+  plafonds (nombre d'entrées, taille par entrée et taille totale) et refuse de
+  suivre un lien symbolique. Si l'instance n'existe pas encore, le dossier est
+  créé avant la sauvegarde de sécurité.
+- **Import complet** : l'archive est lue avec des plafonds de taille pour les
+  JSON et les sauvegardes ; les profils, réglages et dates sont validés avant
+  écriture. Les champs `javaPath` et `jvmArgs` de l'archive sont remplacés par
+  les réglages Java actuels du PC. Les copies utilisent un fichier `.part` puis
+  un renommage, et les entrées créées sont retirées en cas d'échec.
+- **Mods** : chaque entrée du manifeste local `.eclat-mods.json` est validée
+  (nom de fichier simple, sans traversée) ; une entrée invalide est refusée.
+  Le SHA-1 fourni par Modrinth est obligatoire, l'URL du fichier doit être en
+  HTTPS sur un hôte Modrinth, et les identifiants de projet et de version sont
+  contrôlés avant insertion dans les URL. Une mise à jour télécharge le nouveau
+  fichier dans un temporaire, vérifie son empreinte, puis remplace l'ancien.
+- **Verrous** : les écritures du manifeste de mods sont sérialisées. Les
+  commandes Tauri refusent une opération sur un profil occupé par une tâche
+  active et les opérations longues (sauvegardes, import, export, matériel,
+  détection Java) s'exécutent hors du thread principal.
+
 ## 9. Lancement
 
 1. Lecture du JSON de version installé.
 2. Vérification du client, des natives et des bibliothèques.
 3. Construction du classpath, sans les classifieurs de natives.
-4. Substitution des variables Mojang : dossier de jeu, assets, classpath,
-   version, résolution, pseudo du profil (ou pseudo par défaut des réglages
-   pour un ancien profil sans pseudo), UUID hors ligne recalculé avec ce pseudo.
+4. Substitution en une seule passe des variables Mojang : dossier de jeu,
+   assets, classpath, version, résolution, pseudo du profil (ou pseudo par
+defaut des réglages pour un ancien profil sans pseudo), UUID hors ligne
+   recalculé avec ce pseudo. La fonctionnalité `has_custom_resolution` est
+   activée lorsque le mode fenêtré est utilisé, pour que `--width` et
+   `--height` soient transmis.
 5. Ajout de `-Xms` et `-Xmx` selon la RAM du profil.
-6. Remplacement de `-Djava.library.path` par le dossier de natives extraites.
-7. Ajout de la configuration de journalisation et des arguments JVM.
+6. Conservation de `-Djava.library.path` fourni par Mojang (par exemple
+   `<natives>/java` pour la 26.4) ; le dossier racine des natives n'est ajouté
+   que si le JSON ne fournit pas cet argument. Les binaires natifs sont aussi
+   copiés à plat dans `natives/java`.
+7. Ajout de la configuration de journalisation et des arguments JVM. Le
+découpage des arguments JVM respecte les antislashs des chemins Windows ; les
+options qui écraseraient le classpath ou le dossier de natives sont refusées
+avec un message clair.
 8. Ajout de `--fullscreen` si le réglage est actif.
 9. Démarrage du processus Java sans shell et sans fenêtre de console
    (`CREATE_NO_WINDOW` sous Windows, également utilisé pour les installateurs
    de loaders, la détection Java et `taskkill`).
-10. Lecture de `stdout` et `stderr`, écriture dans `latest.log`, événement
-    `launch://log`.
+10. Lecture de `stdout` et `stderr`, écriture dans `latest.log` (rotation et
+    taille plafonnées, lignes longues tronquées, encodage non UTF-8 toléré),
+    événement `launch://log`.
 11. Attente du code de sortie et mise à jour de `lastPlayedAt`. Un arrêt
     anormal est expliqué par `explain_exit` à partir des dernières lignes du
     journal : mémoire insuffisante, mod incompatible ou manquant, Java trop
@@ -311,20 +382,43 @@ L'annulation arrête le téléchargement ou tue le processus Java. Sous Windows,
 
 ## 10. Sécurité
 
-- Validation des identifiants de profil : ASCII, tiret, underscore.
-- Validation des composants de version et des chemins d'artefacts.
-- Toute extraction ZIP vérifie les chemins (`..`, absolus, entrées invalides).
-- Les téléchargements vérifient l'empreinte avant renommage atomique.
+- Validation des identifiants de profil : ASCII, tiret, underscore. Les noms
+  de profil refusent les caractères de contrôle et les marques de direction
+  Unicode ; les dates sont vérifiées.
+- Validation des composants de version, des chemins d'artefacts et des noms de
+  fichiers venant de manifestes (`.eclat-mods.json`, index d'assets, journaux,
+  sauvegardes).
+- Toute extraction ZIP vérifie les chemins (`..`, absolus, entrées invalides,
+  liens symboliques) et applique des plafonds de taille et de nombre d'entrées.
+- La restauration de sauvegarde n'écrit que dans `saves`, `config`,
+  `resourcepacks`, `shaderpacks`, `screenshots`, `options.txt` et `servers.dat`.
+- L'import complet ignore `java_path` et `jvm_args` de l'archive ; un
+  `java_path` personnalisé doit désigner un exécutable Java valide
+  (`java.exe`/`javaw.exe` sous Windows) et sa détection a un délai maximal.
+- Les téléchargements vérifient l'empreinte avant renommage atomique ; elle est
+  obligatoire pour les installateurs Forge/NeoForge et les mods.
+- L'export complet n'accepte qu'un fichier `.zip` hors du dossier de données,
+  écrit via un fichier temporaire.
+- Le manifeste de mods est écrit sous verrou, sans fichier temporaire partagé.
+- CSP de production sans `localhost:3000` (réservé au développement via
+  `devCsp`), avec `object-src 'none'`, `base-uri 'none'`, `form-action 'none'`.
 - Aucun mot de passe ni jeton Microsoft stocké.
 - Le mode local est explicite et ne contourne pas l'authentification.
 - Télémétrie désactivée. Aucun envoi de logs sans action explicite.
-- L'installeur n'est pas signé. Windows peut afficher SmartScreen.
+- L'installeur n'est pas signé par Authenticode. Windows peut afficher
+  SmartScreen. La mise à jour automatique est signée par minisign et exige une
+  version signée.
+- Le désinstalleur NSIS utilise un crochet (`src-tauri/nsis/hooks.nsh`) : la
+  case « Supprimer les données de l'application » efface réellement
+  `%APPDATA%\EclatLauncher`, jamais pendant une mise à jour.
+- Licence MIT (`LICENSE`) et notices des composants tiers
+  (`THIRD_PARTY_NOTICES.md`).
 
 ## 11. Tests et vérifications
 
 | Vérification | Résultat |
 |---|---|
-| `cargo test --workspace` | 103 tests réussis, 0 échec, 2 tests réseau ignorés par défaut (dont pseudo par profil, migration v2 → v3 et priorité du pseudo du profil au lancement) |
+| `cargo test --workspace` | 113 tests réussis et 2 tests réseau ignorés lors de la vérification locale de la 0.4.3 (16 décembre 2026), dont les nouveaux tests ciblés (sécurité des chemins, archives, restauration, arguments JVM, charge utile, import, manifeste de mods) ; la CI les rejoue sous Windows |
 | Messages de mise à jour | Tests unitaires réussis : réseau, version absente, signature invalide, droits Windows, échec d'installation |
 | Export et import complets | Tests unitaires réussis : profils, réglages, sauvegardes, doublons renommés, archive étrangère refusée |
 | Mods les plus téléchargés sans requête | Test unitaire réussi ; aperçu navigateur vérifié : 4 751 mods Fabric 26.4, Fabric API en tête, icônes réelles |
@@ -332,12 +426,10 @@ L'annulation arrête le téléchargement ou tue le processus Java. Sous Windows,
 | Installation complète simulée | 1 test |
 | Test réseau Forge et NeoForge (`-- --ignored`) | Réussi le 15 décembre 2026 avec Java 25 : Forge 67.0.5 et NeoForge 26.4.0.34-beta installés pour 26.4, version fusionnée et plan de lancement vérifiés |
 | Test réseau Modrinth (`-- --ignored`) | Réussi |
-| `cargo fmt --all -- --check` | Réussi |
-| `npm run build` | Réussi |
-| Type-check du calque Tauri avec un stub temporaire | Réussi, harnais supprimé ensuite |
+| `npm run build` | Réussi pour la 0.4.3 le 16 décembre 2026 (TypeScript strict + build Vite) |
 | Aperçu navigateur | Accueil, thème clair et sombre, profils, suppression, création d'un profil avec pseudo (refus d'un pseudo invalide), changement de pseudo depuis la barre latérale avec persistance après rechargement, mods les plus téléchargés sans recherche avec icônes, bandeau et fenêtre de mise à jour avec téléchargement animé simulé, Paramètres avec Mises à jour et Sauvegarde complète, versions. Barre latérale vérifiée de 1000 × 600 à 1920 × 1080 : tous les onglets restent visibles |
-| Compilation Tauri native sous Linux | Non exécutée : WebKit/GTK absent |
-| Compilation Windows et installeur NSIS | Version 0.4.2 réussie le 16 décembre 2026 (exécution 49781347742, exécution `main` 49781345797 réussie aussi) : `Eclat Launcher_0.4.2_x64-setup.exe`, 6 592 506 octets, SHA-256 `778f99ee84a23c02bc6feaf99ec4acc80c32a21dc03b9a2d206eda0eefda2430` ; installeur français (`languages: ["French"]`, `src-tauri/nsis/French.nsh`) ; Release GitHub `v0.4.2` publiée avec l'installeur, `.sig` et `latest.json` (URL et signature vérifiées, notes identiques à `release-notes.md` aux fins de ligne près). Releases `v0.4.1` (premier installeur français) et `v0.4.0` conservées |
+| Compilation Tauri native sous Linux | Non exécutée : WebKit/GTK absent. La compilation Windows est faite par GitHub Actions |
+| Compilation Windows et installeur NSIS | Version 0.4.2 réussie le 16 décembre 2026 (exécution 49781347742, exécution `main` 49781345797 réussie aussi) : `Eclat Launcher_0.4.2_x64-setup.exe`, 6 592 506 octets, SHA-256 `778f99ee84a23c02bc6feaf99ec4acc80c32a21dc03b9a2d206eda0eefda2430` ; installeur français (`languages: ["French"]`, `src-tauri/nsis/French.nsh`) ; Release GitHub `v0.4.2` publiée avec l'installeur, `.sig` et `latest.json`. Releases `v0.4.1` et `v0.4.0` conservées. La compilation 0.4.3 n'est pas encore faite |
 | Lancement réel de Minecraft | Non observé |
 
 Le test d'installation complet utilise un serveur HTTP simulé. Il vérifie le
@@ -385,11 +477,14 @@ Linux, mais ne lance pas le jeu.
 
 ## 14. Limites actuelles
 
-- Le shell Tauri n'est pas compilé sous Linux (WebKit/GTK absent). Le calque de
-  commandes a été type-checké avec un stub temporaire, supprimé ensuite.
-- La fenêtre, les événements IPC et l'installeur doivent être testés sur Windows.
+- Le shell Tauri n'est pas compilé sous Linux (WebKit/GTK absent) ; la
+  compilation Windows est faite par GitHub Actions.
+- La fenêtre, les événements IPC et l'installeur doivent être testés sur Windows
+  réel, y compris pour la 0.4.3.
 - Aucun lancement réel de Minecraft n'a été observé, que ce soit Vanilla,
   Fabric, Quilt, Forge ou NeoForge.
+- Les tests d'intégration du moteur (`install_flow`, `loader_flow`) sont
+  limités à Unix ; Forge/NeoForge n'ont pas de test mocké complet.
 - Le basculement de thème est appliqué immédiatement dans le DOM et conservé
   même si l'enregistrement échoue ; il reste à confirmer dans la fenêtre Tauri
   sous Windows.
@@ -404,7 +499,10 @@ Linux, mais ne lance pas le jeu.
   installateur passif et redémarrage) n'a pas été exécutée sous Windows ; seule
   la compilation signée par GitHub Actions et la logique simulée dans l'aperçu
   sont vérifiées ici.
-- Les Releases GitHub d'un dépôt privé ne sont pas téléchargeables sans compte :
-  le dépôt doit être public pour que les joueurs reçoivent les mises à jour.
+- Tant que le dépôt reste privé, les Releases ne sont pas téléchargeables sans
+  compte GitHub et les mises à jour automatiques échouent. Une fois public,
+  l'endpoint `releases/latest/download/latest.json` devient accessible.
+- Les corrections de sécurité de la 0.4.3 sont vérifiées par lecture, tests
+  automatisés et compilation ; elles ne remplacent pas un test sur Windows réel.
 - La connexion Microsoft n'est pas implémentée et dépend de la revue Mojang.
 - L'installeur Windows est produit par GitHub Actions.

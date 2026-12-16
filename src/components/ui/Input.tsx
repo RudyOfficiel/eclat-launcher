@@ -1,6 +1,7 @@
-import { forwardRef } from "react";
+import { Children, cloneElement, forwardRef, isValidElement, useId } from "react";
 import type {
   InputHTMLAttributes,
+  ReactElement,
   ReactNode,
   SelectHTMLAttributes,
   TextareaHTMLAttributes,
@@ -60,19 +61,63 @@ export function Field({
   children: ReactNode;
   className?: string;
 }) {
+  const baseId = useId();
+  const controlId = `${baseId}-control`;
+  const messageId = `${baseId}-message`;
+  const items = Children.toArray(children);
+  const first = items[0];
+  const firstElement = isValidElement<Record<string, unknown>>(first)
+    ? (first as ReactElement<Record<string, unknown>>)
+    : null;
+  const existingId =
+    firstElement && typeof firstElement.props.id === "string"
+      ? firstElement.props.id
+      : null;
+  const htmlFor = existingId ?? controlId;
+  const describedBy = error || hint ? messageId : undefined;
+  const cloned = firstElement
+    ? cloneElement(firstElement, {
+        id: htmlFor,
+        "aria-describedby":
+          [
+            typeof firstElement.props["aria-describedby"] === "string"
+              ? firstElement.props["aria-describedby"]
+              : null,
+            describedBy,
+          ]
+            .filter(Boolean)
+            .join(" ") || undefined,
+        "aria-invalid": error ? true : firstElement.props["aria-invalid"],
+      })
+    : first;
+  const rest = firstElement ? items.slice(1) : items;
+
   return (
-    <label className={cn("block", className)}>
-      <span className="mb-1.5 block text-[12px] font-medium text-muted">
+    <div className={cn("block", className)}>
+      <label
+        htmlFor={htmlFor}
+        className="mb-1.5 block text-[12px] font-medium text-muted"
+      >
         {label}
-      </span>
-      {children}
+      </label>
+      {cloned}
+      {rest}
       {error ? (
-        <span className="mt-1.5 block text-[11.5px] text-danger">{error}</span>
+        <p
+          id={messageId}
+          role="alert"
+          className="mt-1.5 block text-[11.5px] text-danger"
+        >
+          {error}
+        </p>
       ) : hint ? (
-        <span className="mt-1.5 block text-[11.5px] leading-relaxed text-subtle">
+        <p
+          id={messageId}
+          className="mt-1.5 block text-[11.5px] leading-relaxed text-subtle"
+        >
           {hint}
-        </span>
+        </p>
       ) : null}
-    </label>
+    </div>
   );
 }

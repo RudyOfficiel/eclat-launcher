@@ -8,7 +8,7 @@ export const RELEASES_URL =
 
 /** Version fictive de l'aperçu navigateur : montre l'interface sans mentir. */
 const MOCK_UPDATE: UpdateInfo = {
-  currentVersion: "0.4.2",
+  currentVersion: "0.4.3",
   version: "0.5.0",
   notes: [
     "Téléchargement animé et installation en un clic depuis le launcher",
@@ -23,6 +23,7 @@ const MOCK_DURATION_MS = 4600;
 
 export type UpdateEvent =
   | { type: "progress"; progress: UpdateProgress }
+  | { type: "verifying" }
   | { type: "installing" };
 
 const mockListeners = new Set<(event: UpdateEvent) => void>();
@@ -41,16 +42,41 @@ export async function subscribeUpdateEvents(
       mockListeners.delete(listener);
     };
   }
-  const unlistenProgress = await listen<UpdateProgress>(
-    "update://progress",
-    (event) => listener({ type: "progress", progress: event.payload }),
-  );
-  const unlistenInstalling = await listen("update://installing", () =>
-    listener({ type: "installing" }),
-  );
+  const unlisteners: Array<() => void> = [];
+  try {
+    const unlistenProgress = await listen<UpdateProgress>(
+      "update://progress",
+      (event) => listener({ type: "progress", progress: event.payload }),
+    );
+    unlisteners.push(unlistenProgress);
+    // Le backend émet « verifying » dès la fin du téléchargement, avant de
+    // contrôler la signature, puis « installing » pour l'installation.
+    const unlistenVerifying = await listen("update://verifying", () =>
+      listener({ type: "verifying" }),
+    );
+    unlisteners.push(unlistenVerifying);
+    const unlistenInstalling = await listen("update://installing", () =>
+      listener({ type: "installing" }),
+    );
+    unlisteners.push(unlistenInstalling);
+  } catch (error) {
+    for (const unlisten of unlisteners) {
+      try {
+        unlisten();
+      } catch {
+        // Écouteur déjà retiré.
+      }
+    }
+    throw error;
+  }
   return () => {
-    unlistenProgress();
-    unlistenInstalling();
+    for (const unlisten of unlisteners) {
+      try {
+        unlisten();
+      } catch {
+        // Écouteur déjà retiré.
+      }
+    }
   };
 }
 
@@ -92,8 +118,11 @@ export async function installLauncherUpdate(): Promise<void> {
         });
         if (ratio >= 1) {
           window.clearInterval(timer);
-          emitMock({ type: "installing" });
-          window.setTimeout(resolve, 1400);
+          emitMock({ type: "verifying" });
+          window.setTimeout(() => {
+            emitMock({ type: "installing" });
+            window.setTimeout(resolve, 1400);
+          }, 600);
         }
       }, 55);
     });

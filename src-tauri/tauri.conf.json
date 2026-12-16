@@ -1,7 +1,7 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
   "productName": "Eclat Launcher",
-  "version": "0.4.2",
+  "version": "0.4.3",
   "identifier": "com.eclat.launcher",
   "build": {
     "beforeDevCommand": "npm run dev",
@@ -27,12 +27,19 @@
       }
     ],
     "security": {
-      "csp": "default-src 'self'; img-src 'self' asset: http://asset.localhost data: blob: https://cdn.modrinth.com https://cdn-raw.modrinth.com; style-src 'self' 'unsafe-inline'; font-src 'self' data:; connect-src ipc: http://ipc.localhost http://localhost:3000 ws://localhost:3000"
+      "csp": "default-src 'self'; img-src 'self' asset: http://asset.localhost data: blob: https://cdn.modrinth.com https://cdn-raw.modrinth.com; style-src 'self' 'unsafe-inline'; font-src 'self' data:; connect-src ipc: http://ipc.localhost; object-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'",
+      "devCsp": "default-src 'self'; img-src 'self' asset: http://asset.localhost data: blob: https://cdn.modrinth.com https://cdn-raw.modrinth.com; style-src 'self' 'unsafe-inline'; font-src 'self' data:; connect-src ipc: http://ipc.localhost http://localhost:3000 ws://localhost:3000 https://api.modrinth.com; object-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'"
     }
   },
   "bundle": {
     "active": true,
     "targets": ["nsis"],
+    "publisher": "RudyOfficiel",
+    "homepage": "https://github.com/RudyOfficiel/eclat-launcher",
+    "copyright": "Copyright © 2026 RudyOfficiel",
+    "license": "MIT",
+    "licenseFile": "../LICENSE",
+    "shortDescription": "Launcher Minecraft Java Edition moderne et local",
     "icon": [
       "icons/32x32.png",
       "icons/128x128.png",
@@ -47,6 +54,7 @@
         "customLanguageFiles": {
           "French": "nsis/French.nsh"
         },
+        "installerHooks": "nsis/hooks.nsh",
         "displayLanguageSelector": false
       }
     }
@@ -57,6 +65,7 @@
       "endpoints": [
         "https://github.com/RudyOfficiel/eclat-launcher/releases/latest/download/latest.json"
       ],
+      "requireSignedVersion": true,
       "windows": {
         "installMode": "passive"
       }

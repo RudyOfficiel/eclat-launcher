@@ -1,7 +1,9 @@
 use std::collections::HashMap;
+use std::io::Read;
 use std::path::{Component, Path, PathBuf};
-use std::process::Command;
-use std::sync::Arc;
+use std::process::{Command, Stdio};
+use std::sync::{mpsc, Arc};
+use std::time::{Duration, Instant};
 
 use downloader::{DownloadProgress, DownloadTask, Downloader};
 use eclat_core::{error::EclatError, paths::AppPaths};
@@ -131,23 +133,78 @@ pub fn parse_java_version(output: &str) -> Option<(String, u32)> {
     Some((version, major))
 }
 
+const PROBE_TIMEOUT: Duration = Duration::from_secs(5);
+const PROBE_OUTPUT_LIMIT: u64 = 64 * 1024;
+
+fn read_pipe_limited<R: Read + Send + 'static>(mut reader: R) -> mpsc::Receiver<Vec<u8>> {
+    let (sender, receiver) = mpsc::channel();
+    std::thread::spawn(move || {
+        let mut bytes = Vec::new();
+        let _ = reader.by_ref().take(PROBE_OUTPUT_LIMIT).read_to_end(&mut bytes);
+        let _ = sender.send(bytes);
+    });
+    receiver
+}
+
 pub fn probe_java(path: &Path) -> Option<JavaInstallation> {
     let executable = normalize_java_path(path);
     if !executable.is_file() {
         return None;
     }
+    // Un Java personnalisé doit vraiment s'appeler java.exe sous Windows :
+    // cela empêche d'exécuter un programme arbitraire via ce réglage.
+    #[cfg(windows)]
+    {
+        let valid_name = executable
+            .file_name()
+            .and_then(|name| name.to_str())
+            .is_some_and(|name| {
+                name.eq_ignore_ascii_case("java.exe") || name.eq_ignore_ascii_case("javaw.exe")
+            });
+        if !valid_name {
+            return None;
+        }
+    }
     let mut command = Command::new(&executable);
-    command.arg("-version");
+    command
+        .arg("-version")
+        .stdin(Stdio::null())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped());
     // Évite l'ouverture d'une fenêtre de console pendant la détection de Java.
     #[cfg(windows)]
     {
         use std::os::windows::process::CommandExt;
         command.creation_flags(0x0800_0000);
     }
-    let output = command.output().ok()?;
-    let mut text = String::from_utf8_lossy(&output.stdout).to_string();
+    let mut child = command.spawn().ok()?;
+    let stdout = read_pipe_limited(child.stdout.take()?);
+    let stderr = read_pipe_limited(child.stderr.take()?);
+    let start = Instant::now();
+    let finished = loop {
+        match child.try_wait() {
+            Ok(Some(status)) => break Some(status),
+            Ok(None) => {
+                if start.elapsed() >= PROBE_TIMEOUT {
+                    let _ = child.kill();
+                    let _ = child.wait();
+                    break None;
+                }
+                std::thread::sleep(Duration::from_millis(25));
+            }
+            Err(_) => {
+                let _ = child.kill();
+                let _ = child.wait();
+                break None;
+            }
+        }
+    };
+    let stdout = stdout.recv_timeout(Duration::from_millis(300)).unwrap_or_default();
+    let stderr = stderr.recv_timeout(Duration::from_millis(300)).unwrap_or_default();
+    finished?;
+    let mut text = String::from_utf8_lossy(&stdout).to_string();
     text.push('\n');
-    text.push_str(&String::from_utf8_lossy(&output.stderr));
+    text.push_str(&String::from_utf8_lossy(&stderr));
     let (version, major) = parse_java_version(&text)?;
     Some(JavaInstallation {
         path: executable,
@@ -330,8 +387,20 @@ pub async fn install_runtime_from_manifest(
     on_progress: Arc<dyn Fn(DownloadProgress) + Send + Sync>,
 ) -> Result<JavaInstallation, EclatError> {
     let platform = platform_key()?;
+    downloader::validate_download_url(manifest_url)?;
     let client = reqwest::Client::builder()
         .user_agent(downloader::USER_AGENT)
+        .connect_timeout(Duration::from_secs(15))
+        .timeout(Duration::from_secs(120))
+        .redirect(reqwest::redirect::Policy::custom(|attempt| {
+            if attempt.previous().len() >= 8 {
+                attempt.error("trop de redirections")
+            } else if downloader::validate_download_url(attempt.url().as_str()).is_err() {
+                attempt.error("redirection non sécurisée")
+            } else {
+                attempt.follow()
+            }
+        }))
         .build()
         .map_err(|error| EclatError::Internal(format!("Client HTTP invalide : {error}")))?;
 
@@ -339,17 +408,15 @@ pub async fn install_runtime_from_manifest(
         .get(manifest_url)
         .send()
         .await
-        .map_err(|error| EclatError::Internal(format!("Réseau Java : {error}")))?;
+        .map_err(|_| EclatError::Internal("Réseau Java : impossible de joindre le serveur.".to_string()))?;
     if !response.status().is_success() {
         return Err(EclatError::Internal(format!(
             "Le catalogue Java a répondu {}.",
             response.status().as_u16()
         )));
     }
-    let catalog: HashMap<String, HashMap<String, Vec<RuntimeEntry>>> = response
-        .json()
-        .await
-        .map_err(|error| EclatError::Internal(format!("Catalogue Java illisible : {error}")))?;
+    let catalog: HashMap<String, HashMap<String, Vec<RuntimeEntry>>> =
+        read_json_limited(response, 8 * 1024 * 1024).await?;
 
     let entry = catalog
         .get(platform)
@@ -361,21 +428,19 @@ pub async fn install_runtime_from_manifest(
             ))
         })?;
 
+    downloader::validate_download_url(&entry.manifest.url)?;
     let response = client
         .get(&entry.manifest.url)
         .send()
         .await
-        .map_err(|error| EclatError::Internal(format!("Réseau Java : {error}")))?;
+        .map_err(|_| EclatError::Internal("Réseau Java : impossible de joindre le serveur.".to_string()))?;
     if !response.status().is_success() {
         return Err(EclatError::Internal(format!(
             "Le manifeste Java a répondu {}.",
             response.status().as_u16()
         )));
     }
-    let runtime: RuntimeFiles = response
-        .json()
-        .await
-        .map_err(|error| EclatError::Internal(format!("Manifeste Java illisible : {error}")))?;
+    let runtime: RuntimeFiles = read_json_limited(response, 8 * 1024 * 1024).await?;
 
     let directory = managed_runtime_dir(paths, component)?;
     tokio::fs::create_dir_all(&directory).await?;
@@ -392,6 +457,17 @@ pub async fn install_runtime_from_manifest(
             }
             "file" => {
                 if let Some(downloads) = &file.downloads {
+                    downloader::validate_download_url(&downloads.raw.url)?;
+                    if downloads.raw.sha1.len() != 40
+                        || !downloads.raw
+                            .sha1
+                            .chars()
+                            .all(|character| character.is_ascii_hexdigit())
+                    {
+                        return Err(EclatError::Validation(
+                            "Le manifeste Java contient une empreinte SHA-1 invalide.".to_string(),
+                        ));
+                    }
                     tasks.push(DownloadTask {
                         url: downloads.raw.url.clone(),
                         destination: destination.clone(),
@@ -406,6 +482,8 @@ pub async fn install_runtime_from_manifest(
             }
             "link" => {
                 if let Some(target) = &file.target {
+                    // La cible doit rester dans le dossier du runtime.
+                    let _ = safe_join(&directory, target)?;
                     links.push((destination, target.clone()));
                 }
             }
@@ -476,16 +554,51 @@ pub async fn install_runtime_from_manifest(
     })
 }
 
+async fn read_json_limited<T: for<'de> Deserialize<'de>>(
+    mut response: reqwest::Response,
+    max: u64,
+) -> Result<T, EclatError> {
+    if response.content_length().is_some_and(|length| length > max) {
+        return Err(EclatError::Validation(
+            "La réponse du serveur Java est trop volumineuse.".to_string(),
+        ));
+    }
+    let mut bytes = Vec::new();
+    while let Some(chunk) = response
+        .chunk()
+        .await
+        .map_err(|_| EclatError::Internal("Réponse Java interrompue.".to_string()))?
+    {
+        if bytes.len() as u64 + chunk.len() as u64 > max {
+            return Err(EclatError::Validation(
+                "La réponse du serveur Java est trop volumineuse.".to_string(),
+            ));
+        }
+        bytes.extend_from_slice(&chunk);
+    }
+    serde_json::from_slice(&bytes)
+        .map_err(|_| EclatError::Internal("Réponse Java illisible.".to_string()))
+}
+
 fn safe_join(root: &Path, relative: &str) -> Result<PathBuf, EclatError> {
     let candidate = Path::new(relative);
-    if candidate.is_absolute()
-        || candidate
-            .components()
-            .any(|component| matches!(component, Component::ParentDir | Component::RootDir))
-    {
+    if relative.is_empty() || candidate.is_absolute() {
         return Err(EclatError::Validation(format!(
             "Chemin Java invalide : {relative}"
         )));
+    }
+    for component in candidate.components() {
+        let Component::Normal(value) = component else {
+            return Err(EclatError::Validation(format!(
+                "Chemin Java invalide : {relative}"
+            )));
+        };
+        let Some(text) = value.to_str() else {
+            return Err(EclatError::Validation(format!(
+                "Chemin Java invalide : {relative}"
+            )));
+        };
+        eclat_core::paths::validate_file_component(text)?;
     }
     Ok(root.join(candidate))
 }
@@ -522,6 +635,9 @@ mod tests {
         assert!(safe_join(root, "bin/java").is_ok());
         assert!(safe_join(root, "../escape").is_err());
         assert!(safe_join(root, "/absolute").is_err());
+        assert!(safe_join(root, "C:foo").is_err());
+        assert!(safe_join(root, "bin/evil:stream").is_err());
+        assert!(safe_join(root, "").is_err());
     }
 
     #[test]

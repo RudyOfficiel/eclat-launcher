@@ -1,5 +1,5 @@
 use std::collections::HashSet;
-use std::io::{BufRead, BufReader};
+use std::io::{Read, Seek, SeekFrom, Write};
 use std::path::Path;
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
@@ -16,11 +16,13 @@ use core_profiles::{
 };
 use downloader::DownloadProgress;
 use eclat_core::{
+    db::Database,
     error::{friendly_message, CommandError, EclatError},
+    paths::AppPaths,
     settings::{Settings, SettingsStore},
     versions::{remove_unused_versions, InstalledVersion, VersionStore},
 };
-use serde::Serialize;
+use serde::{Deserialize, Deserializer, Serialize};
 use tauri::{AppHandle, Emitter, Manager, State};
 
 use crate::state::AppState;
@@ -123,78 +125,120 @@ pub fn create_profile(
         .map_err(CommandError::from)
 }
 
+/// Distingue un champ absent (`None`) d'un champ explicitement `null`
+/// (`Some(None)`) dans le JSON envoyé par l'interface.
+fn double_option<'de, D, T>(deserializer: D) -> Result<Option<Option<T>>, D::Error>
+where
+    D: Deserializer<'de>,
+    T: Deserialize<'de>,
+{
+    Option::<T>::deserialize(deserializer).map(Some)
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct UpdateProfilePayload {
+    name: String,
+    #[serde(default, deserialize_with = "double_option")]
+    player_name: Option<Option<String>>,
+    description: Option<String>,
+    mc_version: String,
+    loader: LoaderKind,
+    #[serde(default, deserialize_with = "double_option")]
+    loader_version: Option<Option<String>>,
+    ram_mb: u32,
+}
+
 #[tauri::command]
 pub fn update_profile(
     state: State<'_, AppState>,
     id: String,
-    profile: NewProfile,
+    profile: UpdateProfilePayload,
 ) -> Result<Profile, CommandError> {
+    state.ensure_no_active_job(&id).map_err(CommandError::from)?;
     let repo = ProfileRepo::new(&state.db);
     let mut existing = repo.get(&id).map_err(CommandError::from)?;
-    existing.name = profile.name;
-    existing.player_name = profile.player_name;
-    existing.description = profile.description.unwrap_or_default();
-    existing.mc_version = profile.mc_version;
-    existing.loader = profile.loader;
-    existing.loader_version = profile.loader_version;
-    existing.ram_mb = profile.ram_mb;
+    let player_name = match profile.player_name {
+        Some(value) => value,
+        None => existing.player_name.clone(),
+    };
+    let loader_changed = profile.loader != existing.loader
+        || existing.mc_version.trim() != profile.mc_version.trim();
+    let loader_version = match profile.loader_version {
+        Some(value) => value,
+        None if profile.loader == LoaderKind::Vanilla => None,
+        None if loader_changed => None,
+        None => existing.loader_version.clone(),
+    };
+    let replacement = NewProfile {
+        name: profile.name,
+        player_name,
+        description: Some(profile.description.unwrap_or_default()),
+        mc_version: profile.mc_version,
+        loader: profile.loader,
+        loader_version: loader_version.clone(),
+        ram_mb: profile.ram_mb,
+    };
+    replacement.validate().map_err(CommandError::from)?;
+    existing.name = replacement.name;
+    existing.player_name = replacement.player_name;
+    existing.description = replacement.description.unwrap_or_default();
+    existing.mc_version = replacement.mc_version;
+    existing.loader = replacement.loader;
+    existing.loader_version = replacement.loader_version;
+    existing.ram_mb = replacement.ram_mb;
     repo.update(&existing).map_err(CommandError::from)?;
     Ok(existing)
 }
 
-/// Retire toutes les données d'un profil : son instance (mondes, mods,
-/// options), ses sauvegardes, et les versions de Minecraft ou de loader qui
-/// n'ont été installées que pour lui. Les versions encore utilisées par un
-/// autre profil sont conservées.
-#[tauri::command]
-pub fn delete_profile(
-    state: State<'_, AppState>,
-    id: String,
-) -> Result<DeleteProfileReport, CommandError> {
-    let repo = ProfileRepo::new(&state.db);
-    let profile = repo.get(&id).map_err(CommandError::from)?;
-    let profiles = repo.list().map_err(CommandError::from)?;
+fn delete_profile_blocking(
+    paths: &AppPaths,
+    db: &Database,
+    id: &str,
+) -> Result<DeleteProfileReport, EclatError> {
+    let repo = ProfileRepo::new(db);
+    let profile = repo.get(id)?;
+    let profiles = repo.list()?;
     if profiles.len() <= 1 {
-        return Err(CommandError::from(EclatError::Validation(
+        return Err(EclatError::Validation(
             "Tu dois garder au moins un profil.".to_string(),
-        )));
+        ));
     }
 
     let mut kept_versions = HashSet::new();
     for other in profiles.iter().filter(|other| other.id != id) {
-        for version_id in core_loaders::profile_version_ids(&state.paths, other) {
+        for version_id in core_loaders::profile_version_ids(paths, other) {
             kept_versions.insert(version_id);
         }
     }
-    let candidate_versions = core_loaders::profile_version_ids(&state.paths, &profile);
+    let candidate_versions = core_loaders::profile_version_ids(paths, &profile);
 
-    repo.delete(&id).map_err(CommandError::from)?;
-
-    let store = SettingsStore::new(&state.db);
-    let mut settings = store.load().map_err(CommandError::from)?;
-    if settings.active_profile_id.as_deref() == Some(id.as_str()) {
-        if let Some(next) = repo.list().map_err(CommandError::from)?.first() {
-            settings.active_profile_id = Some(next.id.clone());
-            store.save(&settings).map_err(CommandError::from)?;
-        }
-    }
-
-    let instance_dir = state.paths.instance_dir(&id).map_err(CommandError::from)?;
+    // Les fichiers sont retirés avant la ligne SQLite : un profil ne doit
+    // jamais rester affiché sans ses données.
+    let instance_dir = paths.instance_dir(id)?;
     let removed_instance = remove_directory(&instance_dir)?;
 
-    let marker = state
-        .paths
+    let marker = paths
         .versions_dir()
         .join(format!(".eclat-loader-{id}.json"));
     if marker.is_file() {
         let _ = std::fs::remove_file(&marker);
     }
 
-    let removed_backups = remove_directory(&state.paths.backups_dir().join(&id))?;
+    let removed_backups = remove_directory(&paths.backups_dir().join(id))?;
 
-    let removed_versions =
-        remove_unused_versions(&state.paths, &state.db, &candidate_versions, &kept_versions)
-            .map_err(CommandError::from)?;
+    let removed_versions = remove_unused_versions(paths, db, &candidate_versions, &kept_versions)?;
+
+    repo.delete(id)?;
+
+    let store = SettingsStore::new(db);
+    let mut settings = store.load()?;
+    if settings.active_profile_id.as_deref() == Some(id) {
+        if let Some(next) = repo.list()?.first() {
+            settings.active_profile_id = Some(next.id.clone());
+            store.save(&settings)?;
+        }
+    }
 
     Ok(DeleteProfileReport {
         removed_instance,
@@ -203,15 +247,38 @@ pub fn delete_profile(
     })
 }
 
-fn remove_directory(path: &Path) -> Result<bool, CommandError> {
+/// Retire toutes les données d'un profil : son instance (mondes, mods,
+/// options), ses sauvegardes, et les versions de Minecraft ou de loader qui
+/// n'ont été installées que pour lui. Les versions encore utilisées par un
+/// autre profil sont conservées.
+#[tauri::command]
+pub async fn delete_profile(
+    state: State<'_, AppState>,
+    id: String,
+) -> Result<DeleteProfileReport, CommandError> {
+    state.ensure_no_active_job(&id).map_err(CommandError::from)?;
+    let _guard = state.try_data_lock().map_err(CommandError::from)?;
+    let paths = state.paths.clone();
+    let db = state.db.clone();
+    tauri::async_runtime::spawn_blocking(move || delete_profile_blocking(&paths, &db, &id))
+        .await
+        .map_err(|_| {
+            CommandError::from(EclatError::Internal(
+                "La suppression du profil a été interrompue.".to_string(),
+            ))
+        })?
+        .map_err(CommandError::from)
+}
+
+fn remove_directory(path: &Path) -> Result<bool, EclatError> {
     if !path.is_dir() {
         return Ok(false);
     }
-    std::fs::remove_dir_all(path).map_err(|error| {
-        CommandError::from(EclatError::Internal(format!(
-            "Le dossier {} n'a pas pu être supprimé : {error}",
+    std::fs::remove_dir_all(path).map_err(|_| {
+        EclatError::Internal(format!(
+            "Le dossier {} n'a pas pu être supprimé. Ferme Minecraft ou l'explorateur qui l'utilise, puis réessaie.",
             path.display()
-        )))
+        ))
     })?;
     Ok(true)
 }
@@ -260,8 +327,10 @@ pub fn list_installed_versions(
 }
 
 #[tauri::command]
-pub fn get_java_installations() -> Vec<JavaInstallation> {
-    detect_java()
+pub async fn get_java_installations() -> Vec<JavaInstallation> {
+    tauri::async_runtime::spawn_blocking(detect_java)
+        .await
+        .unwrap_or_default()
 }
 
 #[tauri::command]
@@ -276,19 +345,43 @@ pub fn get_app_paths(state: State<'_, AppState>) -> AppPathsInfo {
 }
 
 #[tauri::command]
-pub fn read_latest_log(state: State<'_, AppState>) -> Result<Vec<String>, CommandError> {
+pub async fn read_latest_log(state: State<'_, AppState>) -> Result<Vec<String>, CommandError> {
     let path = state.paths.logs_dir().join("latest.log");
+    tauri::async_runtime::spawn_blocking(move || read_latest_log_blocking(&path))
+        .await
+        .map_err(|_| {
+            CommandError::from(EclatError::Internal(
+                "La lecture du journal a été interrompue.".to_string(),
+            ))
+        })?
+        .map_err(CommandError::from)
+}
+
+fn read_latest_log_blocking(path: &Path) -> Result<Vec<String>, EclatError> {
     if !path.is_file() {
         return Ok(Vec::new());
     }
-    let content = std::fs::read_to_string(&path).map_err(|error| {
-        CommandError::from(EclatError::Internal(format!(
-            "Le journal n'a pas pu être lu : {error}"
-        )))
-    })?;
+    let bytes = read_tail_bytes(path, 2 * 1024 * 1024)?;
+    let content = String::from_utf8_lossy(&bytes);
     let lines: Vec<String> = content.lines().map(str::to_string).collect();
     let start = lines.len().saturating_sub(500);
     Ok(lines[start..].to_vec())
+}
+
+fn read_tail_bytes(path: &Path, max_bytes: usize) -> Result<Vec<u8>, EclatError> {
+    let mut file = std::fs::File::open(path)?;
+    let length = file.metadata()?.len();
+    let max_bytes = max_bytes as u64;
+    let start = length.saturating_sub(max_bytes);
+    file.seek(SeekFrom::Start(start))?;
+    let mut bytes = Vec::with_capacity((length - start).min(max_bytes) as usize);
+    file.read_to_end(&mut bytes)?;
+    if start > 0 {
+        if let Some(newline) = bytes.iter().position(|byte| *byte == b'\n') {
+            bytes.drain(..=newline);
+        }
+    }
+    Ok(bytes)
 }
 
 #[tauri::command]
@@ -297,7 +390,15 @@ pub async fn start_install(
     state: State<'_, AppState>,
     profile_id: String,
     version_id: String,
+    installer_version: Option<bool>,
 ) -> Result<String, CommandError> {
+    let version_id = version_id.trim().to_string();
+    if version_id.is_empty() {
+        return Err(CommandError::from(EclatError::Validation(
+            "Choisis une version Minecraft à installer.".to_string(),
+        )));
+    }
+    eclat_core::paths::validate_file_component(&version_id).map_err(CommandError::from)?;
     let profile = ProfileRepo::new(&state.db)
         .get(&profile_id)
         .map_err(CommandError::from)?;
@@ -308,14 +409,25 @@ pub async fn start_install(
                         .to_string(),
             )));
         }
-        return start_loader_install(app, state, profile).await;
+        if installer_version == Some(true) {
+            let mut target = profile.clone();
+            if target.mc_version.trim() != version_id {
+                target.mc_version = version_id.clone();
+                target.loader_version = None;
+            }
+            return start_loader_install(app, state, target, Some(version_id)).await;
+        }
+        return start_loader_install(app, state, profile, None).await;
     }
     let settings = SettingsStore::new(&state.db)
         .load()
         .map_err(CommandError::from)?;
     let concurrency = settings.max_concurrent_downloads as usize;
     let custom_java = settings.java_path.clone();
-    let (job_id, cancel, _pid) = state.jobs.create();
+    let (job_id, cancel, _pid) = state
+        .jobs
+        .create("install", Some(&profile_id))
+        .map_err(CommandError::from)?;
     let app_for_task = app.clone();
     let job_id_for_task = job_id.clone();
 
@@ -369,10 +481,6 @@ pub async fn start_install(
 
         match result {
             Ok(report) => {
-                if let Ok(mut profile) = ProfileRepo::new(&state.db).get(&profile_id) {
-                    profile.mc_version = version_id.clone();
-                    let _ = ProfileRepo::new(&state.db).update(&profile);
-                }
                 emit_finished(
                     &app_for_task,
                     &job_id_for_task,
@@ -425,7 +533,10 @@ pub async fn start_launch(
     let settings = SettingsStore::new(&state.db)
         .load()
         .map_err(CommandError::from)?;
-    let (job_id, cancel, pid) = state.jobs.create();
+    let (job_id, cancel, pid) = state
+        .jobs
+        .create("launch", Some(&profile_id))
+        .map_err(CommandError::from)?;
     let app_for_task = app.clone();
     let job_id_for_task = job_id.clone();
 
@@ -568,11 +679,16 @@ pub async fn start_launch(
         }
 
         let _ = std::fs::create_dir_all(state.paths.logs_dir());
-        let log_path = state.paths.logs_dir().join("latest.log");
+        let logs_dir = state.paths.logs_dir();
+        let log_path = logs_dir.join("latest.log");
+        if std::fs::metadata(&log_path).is_ok_and(|metadata| metadata.len() > 10 * 1024 * 1024) {
+            let previous = logs_dir.join("latest.prev.log");
+            let _ = std::fs::remove_file(&previous);
+            let _ = std::fs::rename(&log_path, &previous);
+        }
         let log_file = Arc::new(Mutex::new(std::fs::File::create(&log_path).ok()));
         if let Ok(mut guard) = log_file.lock() {
             if let Some(file) = guard.as_mut() {
-                use std::io::Write;
                 let _ = writeln!(
                     file,
                     "[Éclat] Lancement de {} avec Java {} ({})",
@@ -641,13 +757,17 @@ async fn start_loader_install(
     app: AppHandle,
     state: State<'_, AppState>,
     profile: Profile,
+    target_mc_version: Option<String>,
 ) -> Result<String, CommandError> {
     let settings = SettingsStore::new(&state.db)
         .load()
         .map_err(CommandError::from)?;
     let concurrency = settings.max_concurrent_downloads as usize;
     let custom_java = settings.java_path.clone();
-    let (job_id, cancel, _pid) = state.jobs.create();
+    let (job_id, cancel, _pid) = state
+        .jobs
+        .create("install", Some(&profile.id))
+        .map_err(CommandError::from)?;
     let app_for_task = app.clone();
     let job_id_for_task = job_id.clone();
     let profile_for_task = profile.clone();
@@ -670,6 +790,9 @@ async fn start_loader_install(
             Ok(install) => {
                 if let Ok(mut stored) = ProfileRepo::new(&state.db).get(&profile_for_task.id) {
                     stored.loader_version = Some(install.loader_version.clone());
+                    if let Some(target) = &target_mc_version {
+                        stored.mc_version = target.clone();
+                    }
                     let _ = ProfileRepo::new(&state.db).update(&stored);
                 }
                 emit_finished(
@@ -694,13 +817,25 @@ async fn start_loader_install(
     Ok(job_id)
 }
 
-/// Derniers octets du journal, pour reconnaître une cause d'arrêt connue.
+/// Début et fin du journal, pour reconnaître une cause d'arrêt connue sans
+/// charger tout le fichier en mémoire.
 fn read_log_tail(path: &Path, max_bytes: usize) -> String {
-    let Ok(bytes) = std::fs::read(path) else {
+    let Ok(tail_bytes) = read_tail_bytes(path, max_bytes) else {
         return String::new();
     };
-    let start = bytes.len().saturating_sub(max_bytes);
-    String::from_utf8_lossy(&bytes[start..]).to_string()
+    let tail = String::from_utf8_lossy(&tail_bytes).to_string();
+    let total = std::fs::metadata(path).map(|meta| meta.len()).unwrap_or(0);
+    if total > (max_bytes as u64) + 64 * 1024 {
+        if let Ok(mut file) = std::fs::File::open(path) {
+            let mut head = vec![0u8; 32 * 1024];
+            if let Ok(read) = file.read(&mut head) {
+                head.truncate(read);
+                let head_text = String::from_utf8_lossy(&head);
+                return format!("{head_text}\n{tail}");
+            }
+        }
+    }
+    tail
 }
 
 /// Progression d'installation limitée à un événement toutes les 120 ms, ou à
@@ -790,29 +925,69 @@ fn emit_finished(app: &AppHandle, job_id: &str, kind: &str, ok: bool, message: &
     );
 }
 
+const MAX_LOG_LINE_BYTES: usize = 8192;
+
+fn emit_log_line(
+    app: &AppHandle,
+    job_id: &str,
+    log_file: &Arc<Mutex<Option<std::fs::File>>>,
+    raw: &[u8],
+) {
+    let line = String::from_utf8_lossy(raw)
+        .trim_end_matches('\r')
+        .to_string();
+    if let Ok(mut guard) = log_file.lock() {
+        if let Some(file) = guard.as_mut() {
+            let _ = writeln!(file, "{line}");
+            let _ = file.flush();
+        }
+    }
+    let _ = app.emit(
+        "launch://log",
+        LaunchLogEvent {
+            job_id: job_id.to_string(),
+            line,
+        },
+    );
+}
+
 fn spawn_log_reader<R: std::io::Read + Send + 'static>(
     stream: Option<R>,
     app: AppHandle,
     job_id: String,
     log_file: Arc<Mutex<Option<std::fs::File>>>,
 ) -> Option<std::thread::JoinHandle<()>> {
-    let stream = stream?;
+    let mut stream = stream?;
     Some(std::thread::spawn(move || {
-        let reader = BufReader::new(stream);
-        for line in reader.lines().map_while(Result::ok) {
-            if let Ok(mut guard) = log_file.lock() {
-                if let Some(file) = guard.as_mut() {
-                    use std::io::Write;
-                    let _ = writeln!(file, "{line}");
+        let mut buffer = [0u8; 8192];
+        let mut line: Vec<u8> = Vec::new();
+        let mut discarding = false;
+        loop {
+            let read = match stream.read(&mut buffer) {
+                Ok(0) | Err(_) => break,
+                Ok(read) => read,
+            };
+            for &byte in &buffer[..read] {
+                if byte == b'\n' {
+                    if !discarding {
+                        emit_log_line(&app, &job_id, &log_file, &line);
+                    }
+                    line.clear();
+                    discarding = false;
+                } else if !discarding {
+                    if line.len() < MAX_LOG_LINE_BYTES {
+                        line.push(byte);
+                    } else {
+                        // Ligne trop longue : on la coupe sans interrompre la lecture.
+                        emit_log_line(&app, &job_id, &log_file, &line);
+                        line.clear();
+                        discarding = true;
+                    }
                 }
             }
-            let _ = app.emit(
-                "launch://log",
-                LaunchLogEvent {
-                    job_id: job_id.clone(),
-                    line,
-                },
-            );
+        }
+        if !discarding && !line.is_empty() {
+            emit_log_line(&app, &job_id, &log_file, &line);
         }
     }))
 }

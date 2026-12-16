@@ -51,9 +51,101 @@ function newId(): string {
   return `id-${Date.now()}-${Math.random().toString(16).slice(2)}`;
 }
 
+const PLAYER_NAME_PATTERN = /^[A-Za-z0-9_]{3,16}$/;
+
 function mockGetSettings(): Settings {
   const stored = readStorage<Partial<Settings>>(SETTINGS_KEY, {});
   return { ...DEFAULT_SETTINGS, ...stored };
+}
+
+function fallbackPlayerName(): string {
+  const name = mockGetSettings().localUsername.trim();
+  return PLAYER_NAME_PATTERN.test(name) ? name : "Joueur";
+}
+
+/** Complète les profils enregistrés par une ancienne version du mock. */
+function normalizeStoredProfiles(list: Profile[]): Profile[] {
+  const fallback = fallbackPlayerName();
+  let changed = false;
+  const normalized = list.map((profile) => {
+    const hasPlayerName =
+      typeof profile.playerName === "string" && profile.playerName.trim() !== "";
+    const missingLoaderVersion = profile.loaderVersion === undefined;
+    if (hasPlayerName && !missingLoaderVersion) return profile;
+    changed = true;
+    return {
+      ...profile,
+      playerName: hasPlayerName ? profile.playerName : fallback,
+      loaderVersion: profile.loaderVersion ?? null,
+      description: profile.description ?? "",
+      lastPlayedAt: profile.lastPlayedAt ?? null,
+    };
+  });
+  if (changed) {
+    try {
+      writeStorage(PROFILES_KEY, normalized);
+    } catch {
+      // Le stockage indisponible ne bloque pas l'affichage.
+    }
+  }
+  return normalized;
+}
+
+interface ValidatedProfileInput {
+  name: string;
+  playerName: string | null;
+  description: string;
+  mcVersion: string;
+  loader: NewProfile["loader"];
+  loaderVersion: string | null | undefined;
+  ramMb: number;
+}
+
+function validateProfileInput(input: NewProfile): ValidatedProfileInput {
+  const name = input.name.trim();
+  if (!name) throw new Error("Le nom du profil est obligatoire.");
+  if (name.length > 64) {
+    throw new Error("Le nom du profil ne doit pas dépasser 64 caractères.");
+  }
+  let playerName: string | null = null;
+  if (typeof input.playerName === "string" && input.playerName.trim() !== "") {
+    const trimmed = input.playerName.trim();
+    if (!PLAYER_NAME_PATTERN.test(trimmed)) {
+      throw new Error(
+        "Le pseudo en jeu doit contenir 3 à 16 lettres, chiffres ou tirets bas.",
+      );
+    }
+    playerName = trimmed;
+  }
+  const mcVersion = input.mcVersion.trim();
+  if (!mcVersion) {
+    throw new Error("La version Minecraft est obligatoire.");
+  }
+  if (!Number.isInteger(input.ramMb) || input.ramMb < 1024 || input.ramMb > 65536) {
+    throw new Error("La RAM du profil doit rester entre 1 Go et 64 Go.");
+  }
+  let loaderVersion: string | null | undefined;
+  if (input.loaderVersion === undefined) {
+    loaderVersion = undefined;
+  } else if (input.loaderVersion === null) {
+    loaderVersion = null;
+  } else {
+    const trimmed = input.loaderVersion.trim();
+    if (trimmed && !/^[A-Za-z0-9._-]{1,64}$/.test(trimmed)) {
+      throw new Error("La version du chargeur est invalide.");
+    }
+    loaderVersion = trimmed || null;
+  }
+  if (input.loader === "vanilla") loaderVersion = null;
+  return {
+    name,
+    playerName,
+    description: input.description?.trim() ?? "",
+    mcVersion,
+    loader: input.loader,
+    loaderVersion,
+    ramMb: input.ramMb,
+  };
 }
 
 function mockSaveSettings(settings: Settings): Settings {
@@ -63,25 +155,26 @@ function mockSaveSettings(settings: Settings): Settings {
 
 function mockListProfiles(): Profile[] {
   const stored = readStorage<Profile[]>(PROFILES_KEY, []);
-  if (stored.length > 0) return stored;
+  if (stored.length > 0) return normalizeStoredProfiles(stored);
   const profiles = [clone(DEFAULT_PROFILE)];
   writeStorage(PROFILES_KEY, profiles);
   return profiles;
 }
 
 function mockCreateProfile(input: NewProfile): Profile {
+  const parsed = validateProfileInput(input);
   const profiles = mockListProfiles();
   const id = newId();
   const now = new Date().toISOString();
   const profile: Profile = {
     id,
-    name: input.name.trim(),
-    playerName: input.playerName?.trim() || null,
-    description: input.description?.trim() ?? "",
-    mcVersion: input.mcVersion.trim(),
-    loader: input.loader,
-    loaderVersion: input.loaderVersion ?? null,
-    ramMb: input.ramMb,
+    name: parsed.name,
+    playerName: parsed.playerName,
+    description: parsed.description,
+    mcVersion: parsed.mcVersion,
+    loader: parsed.loader,
+    loaderVersion: parsed.loaderVersion ?? null,
+    ramMb: parsed.ramMb,
     gameDir: `instances/${id}`,
     icon: null,
     cover: null,
@@ -94,18 +187,25 @@ function mockCreateProfile(input: NewProfile): Profile {
 }
 
 function mockUpdateProfile(id: string, input: NewProfile): Profile {
+  const parsed = validateProfileInput(input);
   const profiles = mockListProfiles();
   const index = profiles.findIndex((profile) => profile.id === id);
   if (index < 0) throw new Error("Ce profil n'existe pas.");
+  const existing = profiles[index];
   const updated: Profile = {
-    ...profiles[index],
-    name: input.name.trim(),
-    playerName: input.playerName?.trim() || null,
-    description: input.description?.trim() ?? "",
-    mcVersion: input.mcVersion.trim(),
-    loader: input.loader,
-    loaderVersion: input.loaderVersion ?? null,
-    ramMb: input.ramMb,
+    ...existing,
+    name: parsed.name,
+    // Un champ omis conserve la valeur existante ; `null` l'efface.
+    playerName:
+      input.playerName === undefined ? existing.playerName : parsed.playerName,
+    description: parsed.description,
+    mcVersion: parsed.mcVersion,
+    loader: parsed.loader,
+    loaderVersion:
+      input.loaderVersion === undefined
+        ? existing.loaderVersion
+        : parsed.loaderVersion ?? null,
+    ramMb: parsed.ramMb,
     updatedAt: new Date().toISOString(),
   };
   const next = [...profiles];
@@ -134,6 +234,7 @@ function mockDuplicateProfile(id: string): Profile {
   if (!source) throw new Error("Ce profil n'existe pas.");
   return mockCreateProfile({
     name: `${source.name} (copie)`.slice(0, 64),
+    playerName: source.playerName,
     description: source.description,
     mcVersion: source.mcVersion,
     loader: source.loader,
@@ -253,9 +354,17 @@ export const ipc = {
     return invoke<string[]>("read_latest_log");
   },
 
-  async startInstall(profileId: string, versionId: string): Promise<string> {
+  async startInstall(
+    profileId: string,
+    versionId: string,
+    installerVersion = false,
+  ): Promise<string> {
     if (!isTauri) throw new Error(browserOnlyError);
-    return invoke<string>("start_install", { profileId, versionId });
+    return invoke<string>("start_install", {
+      profileId,
+      versionId,
+      installerVersion,
+    });
   },
 
   async startLaunch(profileId: string): Promise<string> {
@@ -270,7 +379,7 @@ export const ipc = {
 
   async appInfo(): Promise<AppInfo> {
     if (!isTauri) {
-      return { version: "0.4.2", platform: "web-preview" };
+      return { version: "0.4.3", platform: "web-preview" };
     }
     return invoke<AppInfo>("app_info");
   },
@@ -324,6 +433,73 @@ function humanizeErrorMessage(message: string): string {
     /arrêté|arrêt|sortie|exited|exit/.test(lower)
   ) {
     return "Minecraft s'est arrêté à cause d'une erreur pendant le démarrage. Ouvre l'onglet Journaux pour voir la première erreur.";
+  }
+  if (
+    lower.includes("signature") &&
+    has(
+      "invalide",
+      "invalid",
+      "mismatch",
+      "ne correspond",
+      "correspond pas",
+      "failed",
+      "échou",
+      "verification",
+    )
+  ) {
+    return "La signature de la mise à jour est invalide ou ne correspond pas à la version publiée. Télécharge l'installeur depuis la page GitHub des versions.";
+  }
+  if (
+    /(?:répondu|http|status|statut)\s*429\b/.test(lower) ||
+    has("too many requests")
+  ) {
+    return "Le service en ligne reçoit trop de demandes. Patiente quelques minutes, puis réessaie.";
+  }
+  if (
+    /(?:répondu|http|status|statut)\s*403\b/.test(lower) ||
+    has("forbidden")
+  ) {
+    return "Le service en ligne refuse la demande pour le moment. Réessaie plus tard ou vérifie ta connexion.";
+  }
+  if (
+    /(?:répondu|http|status|statut)\s*5\d\d\b/.test(lower) ||
+    has(
+      "service unavailable",
+      "bad gateway",
+      "internal server error",
+      "gateway timeout",
+    )
+  ) {
+    return "Le service en ligne rencontre un problème temporaire. Réessaie dans quelques minutes.";
+  }
+  if (
+    has(
+      "error sending request",
+      "connection refused",
+      "timed out",
+      "operation timed out",
+      "dns error",
+      "failed to lookup",
+      "network is unreachable",
+      "connection reset",
+      "connect error",
+      "could not connect",
+      "no route to host",
+    )
+  ) {
+    return "Connexion Internet impossible ou trop lente. Vérifie ta connexion, puis réessaie.";
+  }
+  if (
+    has(
+      "invalid utf-8",
+      "invalid utf8",
+      "stream did not contain valid utf-8",
+      "not valid utf-8",
+      "utf-8 error",
+      "encodage invalide",
+    )
+  ) {
+    return "Un fichier ou une réponse est illisible (encodage invalide). Réessaie ou réinstalle la version.";
   }
   return message;
 }

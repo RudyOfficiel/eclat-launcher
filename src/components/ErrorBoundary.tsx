@@ -34,11 +34,19 @@ export class ErrorBoundary extends Component<
               L'interface a rencontré une erreur
             </h1>
             <p className="mt-2 text-sm leading-relaxed text-muted">
-              {this.state.error.message}
+              Une erreur inattendue a interrompu l'affichage. Recharge
+              l'interface pour continuer. Tes profils et tes fichiers ne sont
+              pas modifiés.
             </p>
-            <pre className="mt-4 max-h-40 overflow-auto rounded-lg border border-line bg-bg/50 p-3 text-[11px] leading-relaxed text-subtle">
-              {this.state.error.stack}
-            </pre>
+            <details className="mt-4 rounded-lg border border-line bg-bg/50 p-3">
+              <summary className="cursor-pointer text-[11.5px] font-medium text-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/60">
+                Détails techniques
+              </summary>
+              <pre className="mt-2 max-h-40 overflow-auto whitespace-pre-wrap break-words text-[11px] leading-relaxed text-subtle">
+                {this.state.error.message}
+                {this.state.error.stack ? `\n\n${this.state.error.stack}` : ""}
+              </pre>
+            </details>
             <Button className="mt-5" onClick={() => window.location.reload()}>
               Recharger l'interface
             </Button>

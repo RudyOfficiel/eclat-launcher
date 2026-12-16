@@ -10,7 +10,7 @@ pub mod transfer;
 use std::collections::BTreeSet;
 use std::fs::File;
 use std::io::{BufReader, BufWriter, Read, Write};
-use std::path::{Path, PathBuf};
+use std::path::{Component, Path, PathBuf};
 
 use chrono::Local;
 use core_profiles::model::Profile;
@@ -37,6 +37,143 @@ const TARGET_DIRS: [&str; 5] = [
 ];
 const TARGET_FILES: [&str; 2] = ["options.txt", "servers.dat"];
 
+pub(crate) const MAX_MANIFEST_BYTES: u64 = 1024 * 1024;
+pub(crate) const MAX_JSON_BYTES: u64 = 8 * 1024 * 1024;
+pub(crate) const MAX_ENTRY_BYTES: u64 = 2 * 1024 * 1024 * 1024;
+pub(crate) const MAX_RESTORE_BYTES: u64 = 8 * 1024 * 1024 * 1024;
+pub(crate) const MAX_BACKUP_ARCHIVE_BYTES: u64 = 4 * 1024 * 1024 * 1024;
+pub(crate) const MAX_FULL_IMPORT_BYTES: u64 = 16 * 1024 * 1024 * 1024;
+pub(crate) const MAX_FULL_IMPORT_BACKUPS: usize = 500;
+const MAX_RESTORE_ENTRIES: usize = 20_000;
+
+/// Lit un texte sans jamais dépasser `max` octets.
+pub(crate) fn read_string_limited<R: Read>(mut reader: R, max: u64) -> Result<String, EclatError> {
+    let mut bytes = Vec::new();
+    reader
+        .by_ref()
+        .take(max.saturating_add(1))
+        .read_to_end(&mut bytes)
+        .map_err(|_| EclatError::Internal("Un fichier n'a pas pu être lu.".to_string()))?;
+    if bytes.len() as u64 > max {
+        return Err(EclatError::Validation(
+            "Un fichier de l'archive est trop volumineux.".to_string(),
+        ));
+    }
+    String::from_utf8(bytes).map_err(|_| {
+        EclatError::Validation("Un fichier de l'archive est illisible.".to_string())
+    })
+}
+
+/// Copie en flux en refusant de dépasser la taille d'une entrée et le total.
+pub(crate) fn copy_limited<R: Read, W: Write>(
+    reader: &mut R,
+    writer: &mut W,
+    entry_limit: u64,
+    total_limit: u64,
+    total_used: &mut u64,
+) -> Result<u64, EclatError> {
+    let mut buffer = [0u8; 64 * 1024];
+    let mut copied = 0u64;
+    loop {
+        let read = reader
+            .read(&mut buffer)
+            .map_err(|_| EclatError::Internal("Un fichier de l'archive n'a pas pu être lu.".to_string()))?;
+        if read == 0 {
+            break;
+        }
+        copied = copied.saturating_add(read as u64);
+        if copied > entry_limit {
+            return Err(EclatError::Validation(
+                "Un fichier de l'archive est trop volumineux.".to_string(),
+            ));
+        }
+        if total_used.saturating_add(read as u64) > total_limit {
+            return Err(EclatError::Validation(
+                "Cette archive dépasse la taille maximale autorisée.".to_string(),
+            ));
+        }
+        writer
+            .write_all(&buffer[..read])
+            .map_err(|_| EclatError::Internal("Un fichier n'a pas pu être écrit sur le disque.".to_string()))?;
+        *total_used = total_used.saturating_add(read as u64);
+    }
+    Ok(copied)
+}
+
+fn is_allowed_restore_path(relative: &Path) -> bool {
+    let mut components = relative.components();
+    let Some(Component::Normal(first)) = components.next() else {
+        return false;
+    };
+    let Some(first) = first.to_str() else {
+        return false;
+    };
+    if TARGET_FILES.contains(&first) {
+        return components.next().is_none();
+    }
+    TARGET_DIRS.contains(&first)
+}
+
+fn validate_restore_components(relative: &Path) -> Result<(), EclatError> {
+    for component in relative.components() {
+        let Component::Normal(value) = component else {
+            return Err(EclatError::Validation(
+                "La sauvegarde contient un chemin interdit.".to_string(),
+            ));
+        };
+        let Some(text) = value.to_str() else {
+            return Err(EclatError::Validation(
+                "La sauvegarde contient un nom de fichier interdit.".to_string(),
+            ));
+        };
+        eclat_core::paths::validate_file_component(text)?;
+    }
+    Ok(())
+}
+
+fn ensure_no_symlink(instance: &Path, relative: &Path) -> Result<(), EclatError> {
+    let mut current = instance.to_path_buf();
+    for component in relative.components() {
+        let Component::Normal(part) = component else {
+            return Err(EclatError::Validation(
+                "La sauvegarde contient un chemin interdit.".to_string(),
+            ));
+        };
+        current.push(part);
+        if let Ok(metadata) = std::fs::symlink_metadata(&current) {
+            if metadata.file_type().is_symlink() {
+                return Err(EclatError::Validation(
+                    "La restauration refuse de suivre un lien symbolique.".to_string(),
+                ));
+            }
+        }
+    }
+    Ok(())
+}
+
+fn part_of(destination: &Path) -> PathBuf {
+    let mut name = destination.as_os_str().to_os_string();
+    name.push(".eclat-restore.part");
+    PathBuf::from(name)
+}
+
+pub(crate) fn replace_file(temporary: &Path, destination: &Path) -> Result<(), EclatError> {
+    if destination.exists() {
+        std::fs::remove_file(destination).map_err(|error| io_error("Fichier non remplacé", error))?;
+    }
+    std::fs::rename(temporary, destination).map_err(|error| io_error("Fichier non enregistré", error))
+}
+
+fn zip_file_stem(file_name: &str) -> Option<&str> {
+    let extension_start = file_name.len().checked_sub(4)?;
+    let (stem, extension) = file_name.split_at(extension_start);
+    if extension.eq_ignore_ascii_case(".zip") {
+        Some(stem)
+    } else {
+        None
+    }
+}
+
 fn io_error(context: &str, error: std::io::Error) -> EclatError {
     EclatError::Internal(format!("{context} : {error}"))
 }
@@ -54,10 +191,18 @@ pub fn create_backup(
     kind: BackupKind,
 ) -> Result<BackupInfo, EclatError> {
     let instance = paths.instance_dir(&profile.id)?;
-    if !instance.is_dir() {
-        return Err(EclatError::NotFound(
-            "Cette instance n'existe pas encore. Lance le jeu une première fois.".to_string(),
-        ));
+    match std::fs::symlink_metadata(&instance) {
+        Ok(metadata) if metadata.file_type().is_symlink() => {
+            return Err(EclatError::Validation(
+                "Le dossier de l'instance est un lien symbolique : sauvegarde refusée.".to_string(),
+            ));
+        }
+        Ok(metadata) if metadata.is_dir() => {}
+        _ => {
+            return Err(EclatError::NotFound(
+                "Cette instance n'existe pas encore. Lance le jeu une première fois.".to_string(),
+            ));
+        }
     }
 
     let entries = collect_entries(&instance)?;
@@ -128,14 +273,23 @@ fn collect_entries(instance: &Path) -> Result<Vec<(String, bool)>, EclatError> {
     let mut entries = Vec::new();
     for folder in TARGET_DIRS {
         let root = instance.join(folder);
-        if root.is_dir() {
+        let Ok(metadata) = std::fs::symlink_metadata(&root) else {
+            continue;
+        };
+        if metadata.file_type().is_symlink() {
+            continue;
+        }
+        if metadata.is_dir() {
             entries.push((folder.to_string(), true));
             walk(&root, folder, &mut entries)?;
         }
     }
     for file in TARGET_FILES {
         let path = instance.join(file);
-        if path.is_file() {
+        let Ok(metadata) = std::fs::symlink_metadata(&path) else {
+            continue;
+        };
+        if metadata.file_type().is_file() {
             entries.push((file.to_string(), false));
         }
     }
@@ -266,13 +420,17 @@ pub fn list_backups(paths: &AppPaths) -> Result<Vec<BackupInfo>, EclatError> {
             let Ok(metadata) = std::fs::metadata(&path) else {
                 continue;
             };
+            // Une archive rangée dans le dossier d'un autre profil est
+            // incohérente : elle ne serait ni restaurable ni supprimable.
+            if manifest.profile_id != profile_id {
+                continue;
+            }
+            let Some(stem) = zip_file_stem(file_name) else {
+                continue;
+            };
             backups.push(BackupInfo {
-                id: file_name.trim_end_matches(".zip").to_string(),
-                profile_id: if manifest.profile_id.is_empty() {
-                    profile_id.clone()
-                } else {
-                    manifest.profile_id
-                },
+                id: stem.to_string(),
+                profile_id: profile_id.clone(),
                 profile_name: manifest.profile_name,
                 file_name: file_name.to_string(),
                 path: path.to_string_lossy().to_string(),
@@ -297,14 +455,15 @@ fn read_manifest(path: &Path) -> Result<BackupManifest, EclatError> {
     let file = File::open(path).map_err(|error| io_error("Sauvegarde non lue", error))?;
     let mut archive =
         ZipArchive::new(BufReader::new(file)).map_err(|error| zip_error("Zip illisible", error))?;
-    let mut entry = archive.by_name(MANIFEST_NAME).map_err(|_| {
+    let entry = archive.by_name(MANIFEST_NAME).map_err(|_| {
         EclatError::Validation("Ce fichier n'est pas une sauvegarde Éclat.".to_string())
     })?;
-    let mut content = String::new();
-    entry
-        .read_to_string(&mut content)
-        .map_err(|error| io_error("Manifeste illisible", error))?;
-    drop(entry);
+    if entry.size() > MAX_MANIFEST_BYTES {
+        return Err(EclatError::Validation(
+            "Le manifeste de la sauvegarde est trop volumineux.".to_string(),
+        ));
+    }
+    let content = read_string_limited(entry, MAX_MANIFEST_BYTES)?;
 
     let manifest: BackupManifest = serde_json::from_str(&content).map_err(|_| {
         EclatError::Validation("Le manifeste de la sauvegarde est invalide.".to_string())
@@ -314,9 +473,35 @@ fn read_manifest(path: &Path) -> Result<BackupManifest, EclatError> {
             "Ce fichier n'est pas une sauvegarde Éclat.".to_string(),
         ));
     }
-    if manifest.format > FORMAT_VERSION {
+    if manifest.format == 0 || manifest.format > FORMAT_VERSION {
         return Err(EclatError::Validation(
-            "Cette sauvegarde vient d'une version plus récente d'Éclat Launcher.".to_string(),
+            "Cette sauvegarde vient d'une version non prise en charge d'Éclat Launcher.".to_string(),
+        ));
+    }
+    if !manifest.profile_id.is_empty() {
+        eclat_core::paths::validate_id(&manifest.profile_id)?;
+    }
+    if manifest.profile_name.chars().count() > 64
+        || manifest.profile_name.chars().any(char::is_control)
+        || manifest.mc_version.trim().is_empty()
+        || manifest.mc_version.chars().count() > 128
+        || manifest.app_version.chars().count() > 32
+    {
+        return Err(EclatError::Validation(
+            "Le manifeste de la sauvegarde est invalide.".to_string(),
+        ));
+    }
+    if !matches!(
+        manifest.loader.as_str(),
+        "vanilla" | "fabric" | "forge" | "neoforge" | "quilt"
+    ) {
+        return Err(EclatError::Validation(
+            "Le manifeste de la sauvegarde est invalide.".to_string(),
+        ));
+    }
+    if chrono::DateTime::parse_from_rfc3339(manifest.created_at.trim()).is_err() {
+        return Err(EclatError::Validation(
+            "La date de la sauvegarde est invalide.".to_string(),
         ));
     }
     Ok(manifest)
@@ -345,27 +530,43 @@ pub fn restore_backup(
         ));
     }
 
+    let instance = paths.instance_dir(&profile.id)?;
+    // Un profil importé ou jamais lancé n'a pas encore de dossier : on le crée
+    // pour que la sauvegarde de sécurité puisse constater qu'il est vide.
+    std::fs::create_dir_all(&instance)?;
+    if let Ok(metadata) = std::fs::symlink_metadata(&instance) {
+        if metadata.file_type().is_symlink() {
+            return Err(EclatError::Validation(
+                "Le dossier de l'instance est un lien symbolique : restauration refusée.".to_string(),
+            ));
+        }
+    }
+
     let safety_backup_id = match create_backup(paths, profile, BackupKind::BeforeRestore) {
         Ok(info) => Some(info.id),
-        // An empty instance has nothing to protect. Every other failure aborts
-        // the restore, because the current files could be lost.
-        Err(EclatError::Validation(_)) => None,
+        // Une instance vide n'a rien à protéger. Toute autre erreur annule la
+        // restauration, car les fichiers actuels pourraient être perdus.
+        Err(EclatError::Validation(_)) | Err(EclatError::NotFound(_)) => None,
         Err(error) => {
             return Err(EclatError::Internal(format!(
-                "La sauvegarde de sécurité a échoué, restauration annulée : {error}"
+                "La sauvegarde de sécurité a échoué, restauration annulée : {}",
+                eclat_core::error::friendly_message(&error)
             )))
         }
     };
 
-    let instance = paths.instance_dir(&profile.id)?;
-    std::fs::create_dir_all(&instance)?;
-
     let file = File::open(&archive_path).map_err(|error| io_error("Sauvegarde non lue", error))?;
     let mut archive =
         ZipArchive::new(BufReader::new(file)).map_err(|error| zip_error("Zip illisible", error))?;
+    if archive.len() > MAX_RESTORE_ENTRIES {
+        return Err(EclatError::Validation(
+            "Cette sauvegarde contient trop de fichiers pour être restaurée.".to_string(),
+        ));
+    }
 
     let mut restored_files = 0usize;
     let mut restored_dirs = BTreeSet::new();
+    let mut total_bytes = 0u64;
 
     for index in 0..archive.len() {
         let mut entry = archive
@@ -380,6 +581,22 @@ pub fn restore_backup(
         if relative.as_os_str().is_empty() || relative == Path::new(MANIFEST_NAME) {
             continue;
         }
+        if !is_allowed_restore_path(&relative) {
+            return Err(EclatError::Validation(format!(
+                "Cette sauvegarde contient un fichier interdit : {}",
+                relative.to_string_lossy()
+            )));
+        }
+        validate_restore_components(&relative)?;
+        ensure_no_symlink(&instance, &relative)?;
+        if entry
+            .unix_mode()
+            .is_some_and(|mode| mode & 0o170000 == 0o120000)
+        {
+            return Err(EclatError::Validation(
+                "La sauvegarde contient un lien symbolique interdit.".to_string(),
+            ));
+        }
         let destination = instance.join(&relative);
         if !destination.starts_with(&instance) {
             return Err(EclatError::Validation(
@@ -392,16 +609,39 @@ pub fn restore_backup(
             restored_dirs.insert(destination);
             continue;
         }
+        if entry.size() > MAX_ENTRY_BYTES {
+            return Err(EclatError::Validation(
+                "Un fichier de la sauvegarde est trop volumineux.".to_string(),
+            ));
+        }
 
         if let Some(parent) = destination.parent() {
             std::fs::create_dir_all(parent)?;
         }
-        let mut target =
-            File::create(&destination).map_err(|error| io_error("Fichier non restauré", error))?;
-        std::io::copy(&mut entry, &mut target)
-            .map_err(|error| io_error("Fichier non restauré", error))?;
+        let temporary = part_of(&destination);
+        let copy_result = (|| -> Result<(), EclatError> {
+            let mut target = File::create(&temporary)
+                .map_err(|error| io_error("Fichier non restauré", error))?;
+            copy_limited(
+                &mut entry,
+                &mut target,
+                MAX_ENTRY_BYTES,
+                MAX_RESTORE_BYTES,
+                &mut total_bytes,
+            )?;
+            target
+                .flush()
+                .map_err(|error| io_error("Fichier non restauré", error))?;
+            drop(target);
+            replace_file(&temporary, &destination)
+        })();
+        if let Err(error) = copy_result {
+            let _ = std::fs::remove_file(&temporary);
+            return Err(error);
+        }
         restored_files += 1;
     }
+    let _ = restored_dirs;
 
     Ok(RestoreReport {
         restored_files,
@@ -419,12 +659,25 @@ pub fn delete_backup(
     eclat_core::paths::validate_id(profile_id)?;
     eclat_core::paths::validate_file_component(backup_id)?;
     let directory = paths.backups_dir().join(profile_id);
-    let path = directory.join(format!("{backup_id}.zip"));
-    if !path.is_file() {
+    let path = std::fs::read_dir(&directory)
+        .ok()
+        .into_iter()
+        .flatten()
+        .filter_map(Result::ok)
+        .map(|entry| entry.path())
+        .find(|path| {
+            path.is_file()
+                && path
+                    .file_name()
+                    .and_then(|value| value.to_str())
+                    .and_then(zip_file_stem)
+                    .is_some_and(|stem| stem == backup_id)
+        });
+    let Some(path) = path else {
         return Err(EclatError::NotFound(
             "Cette sauvegarde n'existe pas.".to_string(),
         ));
-    }
+    };
     std::fs::remove_file(&path)?;
     let empty = std::fs::read_dir(&directory)
         .map(|mut entries| entries.next().is_none())

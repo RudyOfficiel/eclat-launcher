@@ -4,8 +4,8 @@ import { Button } from "../ui/Button";
 
 /**
  * Bandeau doré affiché en haut des pages quand une version plus récente est
- * publiée. Il reste discret, se ferme avec la croix et revient au prochain
- * lancement ou pour une nouvelle version.
+ * publiée. Il reste discret et se ferme pour la session en cours. La
+ * vérification manuelle reste disponible dans Paramètres.
  */
 export function UpdateBanner() {
   const info = useUpdatesStore((state) => state.info);
@@ -20,6 +20,7 @@ export function UpdateBanner() {
     dismissed ||
     dialogOpen ||
     installPhase === "downloading" ||
+    installPhase === "verifying" ||
     installPhase === "installing" ||
     installPhase === "ready"
   ) {
@@ -74,7 +75,7 @@ export function UpdateBanner() {
 
         <button
           type="button"
-          aria-label="Masquer la proposition de mise à jour"
+          aria-label="Masquer la proposition de mise à jour pour cette session"
           onClick={dismiss}
           className="grid h-8 w-8 shrink-0 place-items-center rounded-lg text-subtle transition-colors hover:bg-white/5 hover:text-text focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/60"
         >

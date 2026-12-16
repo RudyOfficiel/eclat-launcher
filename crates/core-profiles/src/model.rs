@@ -71,13 +71,68 @@ impl Profile {
             ram_mb: self.ram_mb,
         }
         .validate()?;
-        if self.game_dir.trim().is_empty() || self.game_dir.chars().count() > 512 {
+        if self.game_dir.trim().is_empty()
+            || self.game_dir.chars().count() > 512
+            || self.game_dir.chars().any(has_forbidden_format_char)
+        {
             return Err(EclatError::Validation(
                 "Le dossier de jeu du profil est invalide.".to_string(),
             ));
         }
+        validate_optional_metadata("L'icône du profil", self.icon.as_deref(), 256)?;
+        validate_optional_metadata("La couverture du profil", self.cover.as_deref(), 256)?;
+        validate_timestamp("La date de création du profil", &self.created_at)?;
+        validate_timestamp("La date de modification du profil", &self.updated_at)?;
+        if let Some(value) = &self.last_played_at {
+            validate_timestamp("La dernière date de jeu du profil", value)?;
+        }
+        if self.loader == LoaderKind::Vanilla {
+            if self
+                .loader_version
+                .as_deref()
+                .is_some_and(|value| !value.trim().is_empty())
+            {
+                return Err(EclatError::Validation(
+                    "Un profil Vanilla ne doit pas avoir de version de loader.".to_string(),
+                ));
+            }
+        } else if let Some(version) = &self.loader_version {
+            validate_file_component(version.trim())?;
+        }
         Ok(())
     }
+}
+
+fn has_forbidden_format_char(character: char) -> bool {
+    character.is_control()
+        || matches!(
+            character as u32,
+            0x200B..=0x200F | 0x202A..=0x202E | 0x2060..=0x206F | 0xFEFF
+        )
+}
+
+fn validate_optional_metadata(
+    label: &str,
+    value: Option<&str>,
+    max_chars: usize,
+) -> Result<(), EclatError> {
+    if let Some(value) = value {
+        if value.chars().count() > max_chars
+            || value.chars().any(has_forbidden_format_char)
+        {
+            return Err(EclatError::Validation(format!("{label} est invalide.")));
+        }
+    }
+    Ok(())
+}
+
+fn validate_timestamp(label: &str, value: &str) -> Result<(), EclatError> {
+    if value.chars().any(char::is_control)
+        || chrono::DateTime::parse_from_rfc3339(value.trim()).is_err()
+    {
+        return Err(EclatError::Validation(format!("{label} est invalide.")));
+    }
+    Ok(())
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -106,6 +161,11 @@ impl NewProfile {
                 "Le nom du profil ne doit pas dépasser 64 caractères.".to_string(),
             ));
         }
+        if name.chars().any(has_forbidden_format_char) {
+            return Err(EclatError::Validation(
+                "Le nom du profil contient des caractères interdits.".to_string(),
+            ));
+        }
         if let Some(player_name) = &self.player_name {
             validate_player_name(player_name)?;
         }
@@ -126,13 +186,28 @@ impl NewProfile {
                     "La description du profil ne doit pas dépasser 500 caractères.".to_string(),
                 ));
             }
-        }
-        if let Some(version) = &self.loader_version {
-            if version.chars().count() > 64 {
+            if description
+                .chars()
+                .any(|character| has_forbidden_format_char(character) && character != '\n' && character != '\r')
+            {
                 return Err(EclatError::Validation(
-                    "La version du loader est trop longue.".to_string(),
+                    "La description du profil contient des caractères interdits.".to_string(),
                 ));
             }
+        }
+        if let Some(version) = &self.loader_version {
+            let version = version.trim();
+            if version.is_empty() {
+                return Err(EclatError::Validation(
+                    "La version du loader ne peut pas être vide.".to_string(),
+                ));
+            }
+            validate_file_component(version)?;
+        }
+        if self.loader == LoaderKind::Vanilla && self.loader_version.is_some() {
+            return Err(EclatError::Validation(
+                "Un profil Vanilla ne doit pas avoir de version de loader.".to_string(),
+            ));
         }
         Ok(())
     }
@@ -205,5 +280,42 @@ mod tests {
 
         profile.player_name = Some("a b".to_string());
         assert!(profile.validate().is_err());
+    }
+
+    #[test]
+    fn rejects_control_characters_bad_loader_versions_and_bad_dates() {
+        let mut profile = Profile {
+            id: "00000000-0000-4000-8000-000000000001".to_string(),
+            name: "Survie".to_string(),
+            player_name: None,
+            description: "".to_string(),
+            mc_version: "26.4".to_string(),
+            loader: LoaderKind::Fabric,
+            loader_version: Some("0.17.2".to_string()),
+            ram_mb: 4096,
+            game_dir: "instances/00000000-0000-4000-8000-000000000001".to_string(),
+            icon: None,
+            cover: None,
+            created_at: "2026-01-01T00:00:00Z".to_string(),
+            updated_at: "2026-01-01T00:00:00Z".to_string(),
+            last_played_at: None,
+        };
+        assert!(profile.validate().is_ok());
+
+        profile.name = "Survie\u{202E}evil".to_string();
+        assert!(profile.validate().is_err());
+        profile.name = "Survie".to_string();
+
+        profile.loader = LoaderKind::Vanilla;
+        assert!(profile.validate().is_err());
+        profile.loader = LoaderKind::Fabric;
+        profile.loader_version = Some("../escape".to_string());
+        assert!(profile.validate().is_err());
+        profile.loader_version = Some("0.17.2".to_string());
+
+        profile.last_played_at = Some("pas une date".to_string());
+        assert!(profile.validate().is_err());
+        profile.last_played_at = Some("2026-12-01T12:00:00Z".to_string());
+        assert!(profile.validate().is_ok());
     }
 }

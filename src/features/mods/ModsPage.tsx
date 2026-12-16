@@ -14,6 +14,14 @@ import { motion } from "motion/react";
 import { Badge } from "../../components/ui/Badge";
 import { Button } from "../../components/ui/Button";
 import { Card } from "../../components/ui/Card";
+import {
+  Dialog,
+  DialogActions,
+  DialogClose,
+  DialogContent,
+  DialogDescription,
+  DialogTitle,
+} from "../../components/ui/Dialog";
 import { Input } from "../../components/ui/Input";
 import { errorMessage, isTauri } from "../../lib/ipc";
 import {
@@ -22,10 +30,13 @@ import {
   type ModSearchHit,
 } from "../../lib/ipcMods";
 import { useAppStore } from "../../stores/app";
+import { useJobsStore } from "../../stores/jobs";
 import { useToastStore } from "../../stores/toasts";
 import { loaderLabels, type LoaderKind } from "../../types";
 
 const supportedLoaders: LoaderKind[] = ["fabric", "quilt", "forge", "neoforge"];
+
+const ICON_HOSTS = new Set(["cdn.modrinth.com", "cdn-raw.modrinth.com"]);
 
 function formatDownloads(value: number): string {
   return new Intl.NumberFormat("fr-FR", {
@@ -46,12 +57,49 @@ function formatBytes(value: number): string {
   return `${size.toFixed(unit === 0 ? 0 : 1)} ${units[unit]}`;
 }
 
+function safeIconUrl(value: string | null): string | null {
+  if (!value) return null;
+  try {
+    const url = new URL(value);
+    if (url.protocol === "https:" && ICON_HOSTS.has(url.hostname)) {
+      return url.toString();
+    }
+  } catch {
+    // URL invalide : l'icône de secours est utilisée.
+  }
+  return null;
+}
+
+function mergeHits(current: ModSearchHit[], incoming: ModSearchHit[]): ModSearchHit[] {
+  const seen = new Set(current.map((hit) => hit.projectId));
+  const merged = [...current];
+  for (const hit of incoming) {
+    if (!hit.projectId || seen.has(hit.projectId)) continue;
+    seen.add(hit.projectId);
+    merged.push(hit);
+  }
+  return merged;
+}
+
+function addToSet(set: Set<string>, value: string): Set<string> {
+  const next = new Set(set);
+  next.add(value);
+  return next;
+}
+
+function removeFromSet(set: Set<string>, value: string): Set<string> {
+  const next = new Set(set);
+  next.delete(value);
+  return next;
+}
+
 function ModIcon({ url, title }: { url: string | null; title: string }) {
   const [failed, setFailed] = useState(false);
+  const safeUrl = safeIconUrl(url);
   useEffect(() => {
     setFailed(false);
-  }, [url]);
-  if (!url || failed) {
+  }, [safeUrl]);
+  if (!safeUrl || failed) {
     return (
       <div className="grid h-11 w-11 shrink-0 place-items-center rounded-lg border border-line bg-panel text-subtle">
         <Puzzle className="h-5 w-5" />
@@ -60,7 +108,7 @@ function ModIcon({ url, title }: { url: string | null; title: string }) {
   }
   return (
     <img
-      src={url}
+      src={safeUrl}
       alt={`Icône de ${title}`}
       loading="lazy"
       referrerPolicy="no-referrer"
@@ -117,6 +165,7 @@ function ResultRow({
         variant={installed ? "secondary" : "primary"}
         disabled={disabled || busy}
         onClick={onInstall}
+        aria-label={installed ? `Réinstaller ${hit.title}` : `Installer ${hit.title}`}
         className="shrink-0"
       >
         {busy ? (
@@ -133,53 +182,71 @@ function ResultRow({
 export function ModsPage() {
   const activeProfile = useAppStore((state) => state.activeProfile);
   const push = useToastStore((state) => state.push);
+  const jobs = useJobsStore((state) => state.jobs);
+  const jobsActive = Object.keys(jobs).length > 0;
 
   const [query, setQuery] = useState("");
   const [submittedQuery, setSubmittedQuery] = useState("");
   const [hits, setHits] = useState<ModSearchHit[]>([]);
   const [total, setTotal] = useState(0);
+  const [nextOffset, setNextOffset] = useState(0);
+  const [hasMore, setHasMore] = useState(false);
   const [loading, setLoading] = useState(false);
   const [loadingMore, setLoadingMore] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const requestSeq = useRef(0);
 
   const [installed, setInstalled] = useState<InstalledMod[]>([]);
+  const [installedLoading, setInstalledLoading] = useState(false);
   const [installedError, setInstalledError] = useState<string | null>(null);
-  const [busyProject, setBusyProject] = useState<string | null>(null);
-  const [removingProject, setRemovingProject] = useState<string | null>(null);
+  const installedSeq = useRef(0);
+  const [busyProjects, setBusyProjects] = useState<Set<string>>(new Set());
+  const [removingProjects, setRemovingProjects] = useState<Set<string>>(new Set());
+  const [pendingRemoval, setPendingRemoval] = useState<InstalledMod | null>(null);
 
+  const activeProfileId = activeProfile?.id ?? null;
   const supported = activeProfile
     ? supportedLoaders.includes(activeProfile.loader)
     : false;
+  const mutationBusy = busyProjects.size > 0 || removingProjects.size > 0;
 
   const installedIds = useMemo(
     () => new Set(installed.map((mod) => mod.projectId)),
     [installed],
   );
 
+  // Changement de profil : on vide immédiatement l'ancienne liste et on ignore
+  // toute réponse d'une requête précédente grâce à un numéro de séquence.
   useEffect(() => {
-    let cancelled = false;
-    if (!activeProfile) {
-      setInstalled([]);
-      return;
-    }
+    installedSeq.current += 1;
+    const seq = installedSeq.current;
+    setInstalled([]);
     setInstalledError(null);
+    setInstalledLoading(false);
+    setBusyProjects(new Set());
+    setRemovingProjects(new Set());
+    setPendingRemoval(null);
+    if (!activeProfileId) return;
+    setInstalledLoading(true);
     modsIpc
-      .listInstalled(activeProfile.id)
+      .listInstalled(activeProfileId)
       .then((entries) => {
-        if (!cancelled) setInstalled(entries);
+        if (installedSeq.current === seq) setInstalled(entries);
       })
       .catch((err: unknown) => {
-        if (!cancelled) setInstalledError(errorMessage(err));
+        if (installedSeq.current === seq) {
+          setInstalledError(errorMessage(err));
+        }
+      })
+      .finally(() => {
+        if (installedSeq.current === seq) setInstalledLoading(false);
       });
-    return () => {
-      cancelled = true;
-    };
-  }, [activeProfile]);
+  }, [activeProfileId]);
 
-  const featuredKey = activeProfile && supported
-    ? `${activeProfile.id}|${activeProfile.mcVersion}|${activeProfile.loader}`
-    : null;
+  const featuredKey =
+    activeProfile && supported
+      ? `${activeProfile.id}|${activeProfile.mcVersion}|${activeProfile.loader}`
+      : null;
 
   // Sans recherche, l'onglet met en avant les mods les plus téléchargés de
   // Modrinth compatibles avec le profil actif.
@@ -188,6 +255,8 @@ export function ModsPage() {
     const seq = requestSeq.current;
     setHits([]);
     setTotal(0);
+    setNextOffset(0);
+    setHasMore(false);
     setError(null);
     setSubmittedQuery("");
     setQuery("");
@@ -201,8 +270,11 @@ export function ModsPage() {
       .search("", activeProfile.mcVersion, activeProfile.loader, 0)
       .then((result) => {
         if (seq !== requestSeq.current) return;
-        setHits(result.hits);
+        const unique = mergeHits([], result.hits);
+        setHits(unique);
         setTotal(result.totalHits);
+        setNextOffset(result.hits.length);
+        setHasMore(result.hits.length > 0 && result.hits.length < result.totalHits);
       })
       .catch((err: unknown) => {
         if (seq === requestSeq.current) setError(errorMessage(err));
@@ -215,6 +287,7 @@ export function ModsPage() {
 
   async function search(offset = 0, rawQuery = query) {
     if (!activeProfile || !supported) return;
+    const profile = activeProfile;
     const text = rawQuery.trim();
     const seq = offset === 0 ? ++requestSeq.current : requestSeq.current;
     if (offset === 0) {
@@ -226,18 +299,22 @@ export function ModsPage() {
     try {
       const result = await modsIpc.search(
         text,
-        activeProfile.mcVersion,
-        activeProfile.loader,
+        profile.mcVersion,
+        profile.loader,
         offset,
       );
       if (seq !== requestSeq.current) return;
+      if (useAppStore.getState().activeProfile?.id !== profile.id) return;
       setTotal(result.totalHits);
       if (offset === 0) {
         setSubmittedQuery(text);
-        setHits(result.hits);
+        setHits(mergeHits([], result.hits));
       } else {
-        setHits((current) => [...current, ...result.hits]);
+        setHits((current) => mergeHits(current, result.hits));
       }
+      const newOffset = offset + result.hits.length;
+      setNextOffset(newOffset);
+      setHasMore(result.hits.length > 0 && newOffset < result.totalHits);
     } catch (err) {
       if (seq === requestSeq.current) setError(errorMessage(err));
     } finally {
@@ -248,21 +325,29 @@ export function ModsPage() {
     }
   }
 
-  async function refreshInstalled() {
-    if (!activeProfile) return;
+  async function refreshInstalled(profileIdArg?: string) {
+    const profileId = profileIdArg ?? useAppStore.getState().activeProfile?.id;
+    if (!profileId) return;
+    const seq = ++installedSeq.current;
     try {
-      setInstalled(await modsIpc.listInstalled(activeProfile.id));
+      const entries = await modsIpc.listInstalled(profileId);
+      if (installedSeq.current !== seq) return;
+      if (useAppStore.getState().activeProfile?.id !== profileId) return;
+      setInstalled(entries);
       setInstalledError(null);
     } catch (err) {
+      if (installedSeq.current !== seq) return;
+      if (useAppStore.getState().activeProfile?.id !== profileId) return;
       setInstalledError(errorMessage(err));
     }
   }
 
   async function install(hit: ModSearchHit) {
-    if (!activeProfile) return;
-    setBusyProject(hit.projectId);
+    if (!activeProfile || jobsActive || mutationBusy) return;
+    const profileId = activeProfile.id;
+    setBusyProjects((current) => addToSet(current, hit.projectId));
     try {
-      const report = await modsIpc.install(activeProfile.id, hit.projectId);
+      const report = await modsIpc.install(profileId, hit.projectId);
       const extra = report.dependencies.length;
       push({
         tone: report.unresolved.length > 0 ? "info" : "success",
@@ -279,31 +364,44 @@ export function ModsPage() {
           message: report.unresolved.join(" · "),
         });
       }
-      await refreshInstalled();
+      await refreshInstalled(profileId);
     } catch (err) {
       push({
         tone: "error",
         title: "Installation impossible",
         message: errorMessage(err),
       });
+      // Une dépendance ou un fichier a pu être installé avant l'échec :
+      // on relit le manifeste pour afficher l'état réel.
+      await refreshInstalled(profileId);
     } finally {
-      setBusyProject(null);
+      setBusyProjects((current) => removeFromSet(current, hit.projectId));
     }
   }
 
   async function remove(mod: InstalledMod) {
-    if (!activeProfile) return;
-    setRemovingProject(mod.projectId);
+    if (!activeProfile || jobsActive || mutationBusy) return;
+    const profileId = activeProfile.id;
+    setRemovingProjects((current) => addToSet(current, mod.projectId));
     try {
-      await modsIpc.remove(activeProfile.id, mod.projectId);
-      push({
-        tone: "success",
-        title: `${mod.name} supprimé`,
-        message: mod.present
-          ? "Le fichier a été retiré du dossier mods."
-          : "Le fichier était déjà absent. L'entrée a été retirée.",
-      });
-      await refreshInstalled();
+      const removed = await modsIpc.remove(profileId, mod.projectId);
+      if (removed) {
+        push({
+          tone: "success",
+          title: `${mod.name} supprimé`,
+          message: mod.present
+            ? "Le fichier a été retiré du dossier mods."
+            : "Le fichier était déjà absent. L'entrée a été retirée.",
+        });
+      } else {
+        push({
+          tone: "info",
+          title: "Mod déjà retiré",
+          message: `${mod.name} ne figure plus dans la liste des mods suivis.`,
+        });
+     }
+      setPendingRemoval(null);
+      await refreshInstalled(profileId);
     } catch (err) {
       push({
         tone: "error",
@@ -311,7 +409,7 @@ export function ModsPage() {
         message: errorMessage(err),
       });
     } finally {
-      setRemovingProject(null);
+      setRemovingProjects((current) => removeFromSet(current, mod.projectId));
     }
   }
 
@@ -355,6 +453,15 @@ export function ModsPage() {
             {loaderLabels[activeProfile.loader]}. Les mods demandent un profil
             avec un loader : Fabric, Quilt, Forge ou NeoForge. Crée ou active un
             autre profil pour installer des mods.
+          </p>
+        </Card>
+      )}
+
+      {activeProfile && jobsActive && (
+        <Card className="border-warning/25 bg-warning/5 p-4">
+          <p className="text-[12.5px] leading-relaxed text-warning">
+            Une partie ou une installation est en cours. Attends la fin avant
+            d'installer ou de supprimer un mod.
           </p>
         </Card>
       )}
@@ -434,7 +541,10 @@ export function ModsPage() {
         </p>
 
         {error && (
-          <div className="mt-4 flex items-start gap-2 rounded-xl border border-danger/20 bg-danger/10 p-3 text-[12px] leading-relaxed text-danger">
+          <div
+            role="alert"
+            className="mt-4 flex items-start gap-2 rounded-xl border border-danger/20 bg-danger/10 p-3 text-[12px] leading-relaxed text-danger"
+          >
             <CircleAlert className="mt-0.5 h-4 w-4 shrink-0" />
             <span>{error}</span>
           </div>
@@ -513,20 +623,20 @@ export function ModsPage() {
               key={hit.projectId}
               hit={hit}
               installed={installedIds.has(hit.projectId)}
-              busy={busyProject === hit.projectId}
-              disabled={!supported || !isTauri}
+              busy={busyProjects.has(hit.projectId)}
+              disabled={!supported || !isTauri || jobsActive || mutationBusy}
               onInstall={() => void install(hit)}
             />
           ))}
         </div>
 
-        {hits.length > 0 && hits.length < total && (
+        {hits.length > 0 && hasMore && (
           <div className="mt-4 flex justify-center">
             <Button
               variant="secondary"
               size="sm"
               disabled={loadingMore}
-              onClick={() => void search(hits.length, submittedQuery)}
+              onClick={() => void search(nextOffset, submittedQuery)}
             >
               {loadingMore && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
               Voir plus
@@ -542,24 +652,33 @@ export function ModsPage() {
               Mods installés
             </h2>
             <p className="mt-1 text-xs text-muted">
-              {installed.length === 0
-                ? "Aucun mod suivi par Éclat pour ce profil."
-                : `${installed.length} mod${installed.length > 1 ? "s" : ""} suivi${installed.length > 1 ? "s" : ""}.`}
+              {!activeProfile
+                ? "Aucun profil actif."
+                : installedLoading
+                  ? "Lecture du dossier mods…"
+                  : installed.length === 0
+                    ? "Aucun mod suivi par Éclat pour ce profil."
+                    : `${installed.length} mod${installed.length > 1 ? "s" : ""} suivi${installed.length > 1 ? "s" : ""}.`}
             </p>
           </div>
           <Button
             size="sm"
             variant="ghost"
             onClick={() => void refreshInstalled()}
-            disabled={!activeProfile}
+            disabled={!activeProfile || installedLoading || mutationBusy || jobsActive}
           >
-            <RefreshCw className="h-3.5 w-3.5" />
+            <RefreshCw
+              className={installedLoading ? "h-3.5 w-3.5 animate-spin" : "h-3.5 w-3.5"}
+            />
             Vérifier
           </Button>
         </div>
 
         {installedError && (
-          <div className="mt-3 flex items-start gap-2 rounded-xl border border-danger/20 bg-danger/10 p-3 text-[12px] leading-relaxed text-danger">
+          <div
+            role="alert"
+            className="mt-3 flex items-start gap-2 rounded-xl border border-danger/20 bg-danger/10 p-3 text-[12px] leading-relaxed text-danger"
+          >
             <CircleAlert className="mt-0.5 h-4 w-4 shrink-0" />
             <span>{installedError}</span>
           </div>
@@ -568,10 +687,23 @@ export function ModsPage() {
         {installed.length === 0 ? (
           <div className="mt-4 flex flex-col items-center justify-center rounded-xl border border-dashed border-line px-4 py-8 text-center">
             <Puzzle className="h-6 w-6 text-subtle" />
-            <p className="mt-3 text-sm font-medium">Aucun mod installé</p>
+            <p className="mt-3 text-sm font-medium">
+              {!activeProfile
+                ? "Aucun profil actif"
+                : !supported
+                  ? "Ce profil n'accepte pas de mods"
+                  : installedLoading
+                    ? "Chargement des mods installés…"
+                    : "Aucun mod installé"}
+            </p>
             <p className="mt-1 max-w-sm text-xs leading-relaxed text-subtle">
-              Cherche un mod ci-dessus. Il sera placé dans le dossier mods de
-              l'instance active.
+              {!activeProfile
+                ? "Crée ou active un profil dans l'onglet Profils pour installer des mods."
+                : !supported
+                  ? "Choisis un profil Fabric, Quilt, Forge ou NeoForge pour installer des mods."
+                  : installedLoading
+                    ? "La liste arrive dès que le dossier mods a été lu."
+                    : "Cherche un mod ci-dessus. Il sera placé dans le dossier mods de l'instance active."}
             </p>
           </div>
         ) : (
@@ -602,11 +734,16 @@ export function ModsPage() {
                 <Button
                   size="sm"
                   variant="danger"
-                  disabled={removingProject === mod.projectId}
-                  onClick={() => void remove(mod)}
+                  disabled={
+                    jobsActive ||
+                    mutationBusy ||
+                    removingProjects.has(mod.projectId)
+                  }
+                  onClick={() => setPendingRemoval(mod)}
                   title="Supprimer ce mod et son fichier"
+                  aria-label={`Supprimer ${mod.name}`}
                 >
-                  {removingProject === mod.projectId ? (
+                  {removingProjects.has(mod.projectId) ? (
                     <Loader2 className="h-3.5 w-3.5 animate-spin" />
                   ) : (
                     <Trash2 className="h-3.5 w-3.5" />
@@ -618,6 +755,44 @@ export function ModsPage() {
           </div>
         )}
       </Card>
+
+      <Dialog
+        open={pendingRemoval !== null}
+        onOpenChange={(open) => {
+          if (!open && !mutationBusy) setPendingRemoval(null);
+        }}
+      >
+        <DialogContent>
+          <Badge variant="danger">Suppression</Badge>
+          <DialogTitle className="mt-3 font-display text-xl font-semibold">
+            Supprimer ce mod ?
+          </DialogTitle>
+          <DialogDescription className="mt-2 text-sm leading-relaxed">
+            Le fichier {pendingRemoval?.filename} sera retiré du dossier mods
+            du profil « {activeProfile?.name} ». Cette action ne peut pas être
+            annulée.
+          </DialogDescription>
+          <DialogActions>
+            <DialogClose asChild>
+              <Button variant="ghost" disabled={mutationBusy}>
+                Annuler
+              </Button>
+            </DialogClose>
+            <Button
+              variant="danger"
+              onClick={() => {
+                if (pendingRemoval) void remove(pendingRemoval);
+              }}
+              disabled={mutationBusy || jobsActive}
+            >
+              {pendingRemoval && removingProjects.has(pendingRemoval.projectId) && (
+                <Loader2 className="h-4 w-4 animate-spin" />
+              )}
+              Supprimer
+            </Button>
+          </DialogActions>
+        </DialogContent>
+      </Dialog>
     </motion.div>
   );
 }

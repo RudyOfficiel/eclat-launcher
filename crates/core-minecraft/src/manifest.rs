@@ -80,11 +80,15 @@ pub async fn fetch_version_json(
     summary: &VersionSummary,
 ) -> Result<VersionJson, EclatError> {
     let bytes = fetch_bytes(client, &summary.url).await?;
-    if let Some(expected) = &summary.sha1 {
-        verify_sha1(&bytes, expected)?;
-    }
+    let Some(expected) = summary.sha1.as_deref() else {
+        return Err(EclatError::Validation(format!(
+            "La version {} n'a pas d'empreinte SHA-1 dans le manifeste Mojang.",
+            summary.id
+        )));
+    };
+    verify_sha1(&bytes, expected)?;
     serde_json::from_slice(&bytes)
-        .map_err(|error| EclatError::Internal(format!("Version JSON illisible : {error}")))
+        .map_err(|_| EclatError::Internal("Version JSON illisible.".to_string()))
 }
 
 pub async fn fetch_asset_index(
@@ -99,7 +103,7 @@ pub async fn fetch_asset_index(
         ));
     }
     serde_json::from_slice(&bytes)
-        .map_err(|error| EclatError::Internal(format!("Index des assets illisible : {error}")))
+        .map_err(|_| EclatError::Internal("Index des assets illisible.".to_string()))
 }
 
 #[cfg(test)]

@@ -106,6 +106,22 @@ impl Settings {
                 "Les arguments JVM sont trop longs.".to_string(),
             ));
         }
+        for (label, value) in [
+            ("Le chemin de Java", self.java_path.as_deref()),
+            ("Le dossier Minecraft", self.minecraft_dir.as_deref()),
+            ("Le dossier des profils", self.profiles_dir.as_deref()),
+        ] {
+            if let Some(path) = value {
+                if path.chars().count() > 1024
+                    || path.chars().any(|character| character.is_control())
+                {
+                    return Err(EclatError::Validation(format!("{label} est invalide.")));
+                }
+            }
+        }
+        if let Some(id) = &self.active_profile_id {
+            crate::paths::validate_id(id)?;
+        }
         let username = self.local_username.trim();
         if !(3..=16).contains(&username.chars().count())
             || !username
@@ -113,7 +129,8 @@ impl Settings {
                 .all(|character| character.is_ascii_alphanumeric() || character == '_')
         {
             return Err(EclatError::Validation(
-                "Le pseudo local doit contenir 3 à 16 lettres, chiffres ou tirets bas.".to_string(),
+                "Le pseudo par défaut doit contenir 3 à 16 lettres, chiffres ou tirets bas."
+                    .to_string(),
             ));
         }
         Ok(())
@@ -230,6 +247,14 @@ mod tests {
 
         settings = Settings::default();
         settings.local_username = "a b".to_string();
+        assert!(settings.validate().is_err());
+
+        settings = Settings::default();
+        settings.active_profile_id = Some("../evil".to_string());
+        assert!(settings.validate().is_err());
+
+        settings = Settings::default();
+        settings.java_path = Some("C:\\Java\\java.exe\n".to_string());
         assert!(settings.validate().is_err());
     }
 }

@@ -1,0 +1,57 @@
+# Confidentialité
+
+Éclat Launcher ne demande aucun compte et n'envoie aucune télémétrie.
+L'application n'utilise ni outil d'analyse, ni cookie, ni publicité.
+
+## Données gardées sur ton PC
+
+L'application range ses données dans `%APPDATA%\EclatLauncher` :
+
+- `eclat.db` : profils, réglages et versions installées ;
+- `instances\<profil>` : mondes, mods, options et captures ;
+- `backups` : sauvegardes de mondes ;
+- `shared` : fichiers Minecraft, bibliothèques et Java téléchargés ;
+- `cache` : fichiers temporaires et installateurs ;
+- `logs\latest.log` : sortie de Minecraft et chemin Java utilisé. Ce journal
+  peut contenir ton pseudo, des adresses de serveurs, la liste de tes mods et
+  des informations système. Il n'est jamais envoyé automatiquement.
+
+Le stockage local de la WebView garde la date de la dernière vérification des
+mises à jour. L'aperçu navigateur de développement garde en plus des données
+simulées dans le stockage local du navigateur.
+
+L'export complet (« Exporter tout ») crée un fichier `.zip` en clair qui contient
+les profils, les réglages et les sauvegardes de mondes. Garde ce fichier en
+sécurité et ne le partage pas.
+
+## Requêtes réseau
+
+Éclat Launcher contacte uniquement :
+
+- les serveurs de Mojang (`launchermeta.mojang.com`, `piston-meta.mojang.com`,
+  `piston-data.mojang.com`, `resources.download.minecraft.net`,
+  `launchercontent.mojang.com`) pour les versions, les bibliothèques, les
+  assets, Java et les journaux ;
+- l'API et le CDN de Modrinth (`api.modrinth.com`, `cdn.modrinth.com`,
+  `cdn-raw.modrinth.com`) pour la recherche, les versions, les fichiers et les
+  icônes des mods ;
+- les dépôts Maven de Fabric, Quilt, Forge et NeoForge pour les loaders et
+  leurs bibliothèques ;
+- GitHub (`github.com`, `objects.githubusercontent.com`) pour vérifier les
+  mises à jour au démarrage (au plus une fois toutes les 24 heures si l'option
+  est cochée), télécharger l'installateur d'une mise à jour acceptée, et ouvrir
+  la page des versions quand tu cliques sur le lien.
+
+Comme toute requête Internet, ces échanges exposent ton adresse IP et ton
+logiciel client (User-Agent) au service contacté. Consulte les politiques de
+confidentialité de Mojang, Microsoft, Modrinth et GitHub pour ces échanges.
+
+## Supprimer tes données
+
+- Coche « Supprimer les données de l'application » dans le désinstalleur
+  Windows : il efface `%APPDATA%\EclatLauncher`.
+- Ou supprime manuellement le dossier `%APPDATA%\EclatLauncher` après avoir
+  fermé l'application.
+
+Les sauvegardes de mondes et les exports `.zip` créés par toi dans un autre
+dossier (par exemple OneDrive) ne sont pas supprimés : efface-les séparément.

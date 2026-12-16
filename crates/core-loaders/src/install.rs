@@ -303,49 +303,88 @@ pub(crate) fn library_tasks(
     let mut tasks = Vec::new();
     let mut seen = std::collections::HashSet::new();
     for library in libraries {
-        let Some(artifact) = library
-            .downloads
-            .as_ref()
-            .and_then(|downloads| downloads.artifact.as_ref())
-        else {
+        let Some(downloads) = library.downloads.as_ref() else {
             continue;
         };
-        // Forge publie l'entrée du client patché sans URL : le fichier est
-        // produit localement par l'installateur officiel.
-        if artifact.url.trim().is_empty() {
-            continue;
+        if let Some(artifact) = downloads.artifact.as_ref() {
+            add_library_task(paths, library, artifact, None, &mut seen, &mut tasks)?;
         }
-        let relative = match &artifact.path {
-            Some(path) => {
-                validate_relative_path(path)?;
-                path.clone()
-            }
-            None => {
-                let coordinate = core_minecraft::maven::parse_maven_name(&library.name)
-                    .ok_or_else(|| {
-                        EclatError::Validation(format!(
-                            "Coordonnées Maven invalides : {}",
-                            library.name
-                        ))
-                    })?;
-                let path = maven_path(&coordinate);
-                validate_relative_path(&path)?;
-                path
-            }
-        };
-        let destination = paths.libraries_dir().join(&relative);
-        if !seen.insert(destination.clone()) {
-            continue;
+        let mut classifiers: Vec<(&String, &core_minecraft::version::Artifact)> =
+            downloads.classifiers.iter().collect();
+        classifiers.sort_by(|left, right| left.0.cmp(right.0));
+        for (classifier, artifact) in classifiers {
+            add_library_task(
+                paths,
+                library,
+                artifact,
+                Some(classifier.as_str()),
+                &mut seen,
+                &mut tasks,
+            )?;
         }
-        tasks.push(DownloadTask {
-            url: artifact.url.clone(),
-            destination,
-            sha1: artifact.sha1.clone(),
-            size: artifact.size,
-            label: format!("Bibliothèque {}", library.name),
-        });
     }
     Ok(tasks)
+}
+
+fn add_library_task(
+    paths: &AppPaths,
+    library: &Library,
+    artifact: &core_minecraft::version::Artifact,
+    classifier: Option<&str>,
+    seen: &mut std::collections::HashSet<std::path::PathBuf>,
+    tasks: &mut Vec<DownloadTask>,
+) -> Result<(), EclatError> {
+    // Forge publie l'entrée du client patché sans URL : le fichier est
+    // produit localement par l'installateur officiel.
+    if artifact.url.trim().is_empty() {
+        return Ok(());
+    }
+    downloader::validate_download_url(&artifact.url)?;
+    if let Some(sha1) = artifact.sha1.as_deref() {
+        if sha1.len() != 40 || !sha1.chars().all(|character| character.is_ascii_hexdigit()) {
+            return Err(EclatError::Validation(format!(
+                "La bibliothèque {} a une empreinte SHA-1 invalide.",
+                library.name
+            )));
+        }
+    }
+    let relative = match &artifact.path {
+        Some(path) => {
+            validate_relative_path(path)?;
+            path.clone()
+        }
+        None => {
+            let mut coordinate =
+                core_minecraft::maven::parse_maven_name(&library.name).ok_or_else(|| {
+                    EclatError::Validation(format!(
+                        "Coordonnées Maven invalides : {}",
+                        library.name
+                    ))
+                })?;
+            if let Some(classifier) = classifier {
+                coordinate.classifier = Some(classifier.to_string());
+            }
+            let path = maven_path(&coordinate);
+            validate_relative_path(&path)?;
+            path
+        }
+    };
+    let destination = paths.libraries_dir().join(&relative);
+    if !seen.insert(destination.clone()) {
+        return Ok(());
+    }
+    let label = match classifier {
+        Some(classifier) => format!("Bibliothèque {} ({classifier})", library.name),
+        None => format!("Bibliothèque {}", library.name),
+    };
+    tasks.push(DownloadTask {
+        url: artifact.url.clone(),
+        destination,
+        sha1: artifact.sha1.clone(),
+        size: artifact.size,
+        label,
+    });
+    Ok(())
 }
 
 fn progress_without_done(
@@ -388,11 +427,28 @@ fn emit(
 
 pub(crate) async fn write_atomic(path: &Path, bytes: &[u8]) -> Result<(), EclatError> {
     let temporary = path.with_extension("json.tmp");
+    let backup = path.with_extension("json.bak");
     tokio::fs::write(&temporary, bytes).await?;
-    if path.exists() {
-        tokio::fs::remove_file(path).await?;
+    let _ = tokio::fs::remove_file(&backup).await;
+    let had_previous = path.exists();
+    if had_previous {
+        if tokio::fs::rename(path, &backup).await.is_err() {
+            let _ = tokio::fs::remove_file(&temporary).await;
+            return Err(EclatError::Internal(
+                "Le fichier n'a pas pu être enregistré.".to_string(),
+            ));
+        }
     }
-    tokio::fs::rename(&temporary, path).await?;
+    if tokio::fs::rename(&temporary, path).await.is_err() {
+        let _ = tokio::fs::remove_file(&temporary).await;
+        if had_previous {
+            let _ = tokio::fs::rename(&backup, path).await;
+        }
+        return Err(EclatError::Internal(
+            "Le fichier n'a pas pu être enregistré.".to_string(),
+        ));
+    }
+    let _ = tokio::fs::remove_file(&backup).await;
     Ok(())
 }
 

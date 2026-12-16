@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { ReactNode } from "react";
 import type { LucideIcon } from "lucide-react";
 import {
@@ -38,6 +38,7 @@ import { pickExportDestination, pickImportArchive } from "../../lib/dialogs";
 import { errorMessage, ipc, isTauri } from "../../lib/ipc";
 import { formatCheckDate } from "../../lib/updates";
 import { useAppStore } from "../../stores/app";
+import { useJobsStore } from "../../stores/jobs";
 import { useToastStore } from "../../stores/toasts";
 import { useUpdatesStore } from "../../stores/updates";
 import type { AppPathsInfo, JavaInstallation, Settings } from "../../types";
@@ -49,6 +50,12 @@ const accentPresets = [
   { name: "Émeraude", value: "#34d399" },
   { name: "Rose", value: "#fb7185" },
 ];
+
+const javaSourceLabels: Record<JavaInstallation["source"], string> = {
+  managed: "Géré par Éclat",
+  system: "Système",
+  custom: "Personnalisé",
+};
 
 function Section({
   icon: Icon,
@@ -125,8 +132,13 @@ export function SettingsPage() {
   const updateInstallPhase = useUpdatesStore((state) => state.installPhase);
   const checkUpdatesNow = useUpdatesStore((state) => state.check);
   const openUpdateDialog = useUpdatesStore((state) => state.openDialog);
+  const runningJobs = useJobsStore((state) => Object.keys(state.jobs).length);
 
   const [form, setForm] = useState<Settings>(settings);
+  const [widthText, setWidthText] = useState(String(settings.resolutionWidth));
+  const [heightText, setHeightText] = useState(String(settings.resolutionHeight));
+  const [dirty, setDirty] = useState(false);
+  const dirtyRef = useRef(false);
   const [error, setError] = useState<string | null>(null);
   const [saved, setSaved] = useState(false);
   const [paths, setPaths] = useState<AppPathsInfo | null>(null);
@@ -141,7 +153,12 @@ export function SettingsPage() {
   const [appVersion, setAppVersion] = useState<string | null>(null);
 
   useEffect(() => {
+    // Un changement externe (thème depuis la barre de titre, import, etc.) ne
+    // doit pas écraser un brouillon en cours d'édition.
+    if (dirtyRef.current) return;
     setForm(settings);
+    setWidthText(String(settings.resolutionWidth));
+    setHeightText(String(settings.resolutionHeight));
   }, [settings]);
 
   useEffect(() => {
@@ -174,10 +191,24 @@ export function SettingsPage() {
     };
   }, []);
 
-  function patch(value: Partial<Settings>) {
-    setForm((previous) => ({ ...previous, ...value }));
+  function markDirty() {
+    dirtyRef.current = true;
+    setDirty(true);
     setSaved(false);
     setError(null);
+  }
+
+  function patch(value: Partial<Settings>) {
+    setForm((previous) => ({ ...previous, ...value }));
+    markDirty();
+  }
+
+  function resetDraft(next: Settings) {
+    dirtyRef.current = false;
+    setDirty(false);
+    setForm(next);
+    setWidthText(String(next.resolutionWidth));
+    setHeightText(String(next.resolutionHeight));
   }
 
   async function save() {
@@ -186,15 +217,27 @@ export function SettingsPage() {
     clearSaveError();
     if (!/^[A-Za-z0-9_]{3,16}$/.test(form.localUsername.trim())) {
       setError(
-        "Le pseudo local doit contenir 3 à 16 lettres, chiffres ou tirets bas.",
+        "Le pseudo par défaut doit contenir 3 à 16 lettres, chiffres ou tirets bas.",
       );
       return;
     }
+    const widthRaw = widthText.trim();
+    const heightRaw = heightText.trim();
+    if (!/^\d+$/.test(widthRaw) || !/^\d+$/.test(heightRaw)) {
+      setError(
+        "La résolution doit être écrite en nombres entiers, par exemple 1280 × 720.",
+      );
+      return;
+    }
+    const resolutionWidth = Number(widthRaw);
+    const resolutionHeight = Number(heightRaw);
     if (
-      form.resolutionWidth < 320 ||
-      form.resolutionWidth > 7680 ||
-      form.resolutionHeight < 240 ||
-      form.resolutionHeight > 4320
+      !Number.isSafeInteger(resolutionWidth) ||
+      !Number.isSafeInteger(resolutionHeight) ||
+      resolutionWidth < 320 ||
+      resolutionWidth > 7680 ||
+      resolutionHeight < 240 ||
+      resolutionHeight > 4320
     ) {
       setError("La résolution doit rester entre 320×240 et 7680×4320.");
       return;
@@ -207,12 +250,20 @@ export function SettingsPage() {
       setError("Le nombre de téléchargements simultanés doit rester entre 1 et 16.");
       return;
     }
-    await updateSettings({ ...form, localUsername: form.localUsername.trim() });
+    await updateSettings({
+      ...form,
+      localUsername: form.localUsername.trim(),
+      resolutionWidth,
+      resolutionHeight,
+    });
     const currentError = useAppStore.getState().saveError;
     if (currentError) {
+      // Le brouillon est conservé : l'utilisateur peut corriger et réessayer.
       setError(currentError);
       return;
     }
+    // En cas de succès, on repart des valeurs réellement enregistrées.
+    resetDraft(useAppStore.getState().settings);
     setSaved(true);
     push({
       tone: "success",
@@ -255,6 +306,15 @@ export function SettingsPage() {
       });
       return;
     }
+    if (runningJobs > 0) {
+      push({
+        tone: "info",
+        title: "Opération en cours",
+        message:
+          "Attends la fin de la partie ou de l'installation en cours avant d'exporter tes données.",
+      });
+      return;
+    }
     setTransferBusy("export");
     try {
       const destination = await pickExportDestination();
@@ -287,6 +347,15 @@ export function SettingsPage() {
       });
       return;
     }
+    if (runningJobs > 0) {
+      push({
+        tone: "info",
+        title: "Opération en cours",
+        message:
+          "Attends la fin de la partie ou de l'installation en cours avant d'importer une sauvegarde.",
+      });
+      return;
+    }
     try {
       const archive = await pickImportArchive();
       if (archive) setImportCandidate(archive);
@@ -301,10 +370,20 @@ export function SettingsPage() {
 
   async function confirmImport() {
     if (!importCandidate) return;
+    if (runningJobs > 0) {
+      push({
+        tone: "info",
+        title: "Opération en cours",
+        message:
+          "Attends la fin de la partie ou de l'installation en cours avant d'importer une sauvegarde.",
+      });
+      return;
+    }
     setTransferBusy("import");
     try {
       const report = await ipc.importAll(importCandidate);
       await reloadAfterImport();
+      resetDraft(useAppStore.getState().settings);
       const parts = [
         plural(report.profilesAdded, "profil ajouté", "profils ajoutés"),
       ];
@@ -350,15 +429,20 @@ export function SettingsPage() {
     : null;
   const updateBusy =
     updateInstallPhase === "downloading" ||
+    updateInstallPhase === "verifying" ||
     updateInstallPhase === "installing";
   const checkedLabel = formatCheckDate(updateLastCheckedAt);
   const updateStatus = updateChecking
     ? "Vérification auprès de GitHub…"
     : updateInfo
       ? `Version ${updateInfo.version} disponible : télécharge et installe-la en un clic.`
-      : checkedLabel && !updateLastError
-        ? `À jour · dernière vérification : ${checkedLabel}`
-        : "Vérification automatique au démarrage, une fois toutes les 24 h.";
+      : updateLastError
+        ? "La dernière vérification a échoué."
+        : checkedLabel
+          ? `À jour · dernière vérification : ${checkedLabel}`
+          : form.checkUpdates
+            ? "Vérification automatique au démarrage, une fois toutes les 24 h."
+            : "Vérification automatique désactivée. Clique sur « Vérifier les mises à jour » quand tu veux.";
 
   return (
     <motion.div
@@ -378,6 +462,9 @@ export function SettingsPage() {
                 <Check className="h-3 w-3" />
                 Enregistré
               </Badge>
+            )}
+            {dirty && !saved && (
+              <Badge variant="warning">Modifications non enregistrées</Badge>
             )}
           </div>
           <p className="mt-2 max-w-2xl text-sm leading-relaxed text-muted">
@@ -414,11 +501,12 @@ export function SettingsPage() {
               <button
                 key={theme}
                 type="button"
+                aria-pressed={form.theme === theme}
                 onClick={() => patch({ theme })}
                 className={
                   form.theme === theme
-                    ? "rounded-xl border border-accent/40 bg-accent-soft px-3 py-3 text-left text-[12.5px] font-medium text-accent"
-                    : "rounded-xl border border-line bg-bg/35 px-3 py-3 text-left text-[12.5px] font-medium text-muted hover:border-line-strong hover:text-text"
+                    ? "rounded-xl border border-accent/40 bg-accent-soft px-3 py-3 text-left text-[12.5px] font-medium text-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/60"
+                    : "rounded-xl border border-line bg-bg/35 px-3 py-3 text-left text-[12.5px] font-medium text-muted hover:border-line-strong hover:text-text focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/60"
                 }
               >
                 {theme === "dark" ? "Sombre" : "Clair"}
@@ -429,18 +517,26 @@ export function SettingsPage() {
             ))}
           </div>
 
-          <Field label="Couleur d'accent">
-            <div className="flex flex-wrap items-center gap-2">
+          <div>
+            <span className="mb-1.5 block text-[12px] font-medium text-muted">
+              Couleur d'accent
+            </span>
+            <div
+              role="group"
+              aria-label="Couleur d'accent"
+              className="flex flex-wrap items-center gap-2"
+            >
               {accentPresets.map((preset) => (
                 <button
                   key={preset.value}
                   type="button"
                   aria-label={preset.name}
+                  aria-pressed={form.accent.toLowerCase() === preset.value}
                   onClick={() => patch({ accent: preset.value })}
                   className={
                     form.accent.toLowerCase() === preset.value
-                      ? "h-8 w-8 rounded-full border-2 border-text ring-2 ring-accent/30"
-                      : "h-8 w-8 rounded-full border border-white/15"
+                      ? "h-8 w-8 rounded-full border-2 border-text ring-2 ring-accent/30 focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-accent/60"
+                      : "h-8 w-8 rounded-full border border-white/15 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/60"
                   }
                   style={{ backgroundColor: preset.value }}
                 />
@@ -450,11 +546,11 @@ export function SettingsPage() {
                 value={form.accent}
                 onChange={(event) => patch({ accent: event.target.value })}
                 aria-label="Couleur personnalisée"
-                className="h-9 w-12 cursor-pointer rounded-lg border border-line bg-transparent p-1"
+                className="h-9 w-12 cursor-pointer rounded-lg border border-line bg-transparent p-1 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/60"
               />
               <span className="text-[11px] text-subtle">{form.accent}</span>
             </div>
-          </Field>
+          </div>
 
           <ToggleRow
             title="Animations"
@@ -558,7 +654,8 @@ export function SettingsPage() {
                       {java.path}
                     </span>
                     <span className="mt-0.5 block text-[10.5px] text-subtle">
-                      Java {java.major} · {java.version} · {java.source}
+                      Java {java.major} · {java.version} ·{" "}
+                      {javaSourceLabels[java.source] ?? java.source}
                     </span>
                   </span>
                   {form.javaPath === java.path && (
@@ -590,43 +687,50 @@ export function SettingsPage() {
           description="RAM par défaut des nouveaux profils et résolution de la fenêtre de jeu."
         >
           <Field
-            label={`RAM par défaut · ${form.defaultRamMb} Mo`}
-            hint="Entre 1 Go et 16 Go. Chaque profil peut ensuite ajuster sa propre RAM."
+            label={`RAM par défaut · ${(form.defaultRamMb / 1024).toLocaleString("fr-FR", { maximumFractionDigits: 1 })} Go (${form.defaultRamMb} Mo)`}
+            hint="Entre 1 Go et 64 Go. Chaque profil peut ensuite ajuster sa propre RAM."
           >
             <input
               type="range"
               min={1024}
-              max={16384}
+              max={65536}
               step={512}
               value={form.defaultRamMb}
               onChange={(event) =>
                 patch({ defaultRamMb: Number(event.target.value) })
               }
+              aria-label={`RAM par défaut : ${form.defaultRamMb} Mo`}
               className="h-2 w-full cursor-pointer accent-accent"
             />
           </Field>
 
           <div className="grid grid-cols-2 gap-3">
-            <Field label="Largeur">
+            <Field label="Largeur" hint="Nombre entier entre 320 et 7680 pixels.">
               <Input
                 type="number"
+                inputMode="numeric"
                 min={320}
                 max={7680}
-                value={form.resolutionWidth}
-                onChange={(event) =>
-                  patch({ resolutionWidth: Number(event.target.value) })
-                }
+                step={1}
+                value={widthText}
+                onChange={(event) => {
+                  setWidthText(event.target.value);
+                  markDirty();
+                }}
               />
             </Field>
-            <Field label="Hauteur">
+            <Field label="Hauteur" hint="Nombre entier entre 240 et 4320 pixels.">
               <Input
                 type="number"
+                inputMode="numeric"
                 min={240}
                 max={4320}
-                value={form.resolutionHeight}
-                onChange={(event) =>
-                  patch({ resolutionHeight: Number(event.target.value) })
-                }
+                step={1}
+                value={heightText}
+                onChange={(event) => {
+                  setHeightText(event.target.value);
+                  markDirty();
+                }}
               />
             </Field>
           </div>
@@ -788,16 +892,18 @@ export function SettingsPage() {
             « Exporter tout » crée une seule archive <span className="font-mono">.zip</span>{" "}
             avec tous les profils, les réglages et les sauvegardes de mondes.
             Dépose-la dans OneDrive ou Google Drive pour la retrouver sur un
-            autre PC. « Importer » ajoute les profils de l'archive, applique ses
-            réglages et recopie ses sauvegardes de mondes, sans supprimer les
-            profils déjà présents.
+            autre PC. « Importer » ajoute les profils de l'archive, recopie ses
+            sauvegardes de mondes et applique ses réglages (thème, pseudo par
+            défaut, résolution…), sans supprimer les profils déjà présents. Par
+            sécurité, le chemin Java et les arguments JVM de l'archive sont
+            ignorés : tes réglages Java restent inchangés.
           </p>
           <div className="flex flex-wrap gap-2">
             <Button
               variant="secondary"
               size="sm"
               onClick={() => void exportAll()}
-              disabled={transferBusy !== null}
+              disabled={transferBusy !== null || runningJobs > 0}
             >
               {transferBusy === "export" ? (
                 <Loader2 className="h-3.5 w-3.5 animate-spin" />
@@ -810,7 +916,7 @@ export function SettingsPage() {
               variant="secondary"
               size="sm"
               onClick={() => void chooseImport()}
-              disabled={transferBusy !== null}
+              disabled={transferBusy !== null || runningJobs > 0}
             >
               {transferBusy === "import" ? (
                 <Loader2 className="h-3.5 w-3.5 animate-spin" />
@@ -865,7 +971,7 @@ export function SettingsPage() {
             </div>
           ) : (
             <p className="text-[11.5px] text-subtle">
-              Les chemins seront affichés dans l'application Windows.
+              Les chemins n'ont pas pu être lus pour le moment.
             </p>
           )}
           {!isTauri && (
@@ -915,9 +1021,11 @@ export function SettingsPage() {
             {importFileName ? `Le fichier « ${importFileName} » va être importé. ` : ""}
             Les profils de l'archive seront ajoutés à ceux déjà présents. En cas
             de doublon, le profil importé reçoit un nouvel identifiant et le
-            suffixe « (importé) ». Les réglages de l'archive seront appliqués et
-            ses sauvegardes de mondes recopiées. Aucun profil existant n'est
-            supprimé.
+            suffixe « (importé) ». Les réglages de l'archive (thème, pseudo par
+            défaut, résolution…) remplacent tes réglages actuels. Par sécurité,
+            le chemin Java et les arguments JVM de l'archive sont ignorés : tes
+            réglages Java restent inchangés. Les sauvegardes de mondes sont
+            recopiées. Aucun profil existant n'est supprimé.
           </DialogDescription>
           <DialogActions>
             <DialogClose asChild>

@@ -24,7 +24,7 @@ use eclat_core::{
     versions::VersionStore,
 };
 use sha1::{Digest, Sha1};
-use tokio::io::{AsyncBufReadExt, BufReader};
+use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio_util::sync::CancellationToken;
 
 use crate::install::{copy_dir, library_tasks, write_atomic, LoaderInstall};
@@ -74,8 +74,8 @@ pub(crate) async fn install_modern_loader(
         0,
     );
     let client = http_client()?;
-    let expected_sha1 = fetch_expected_sha1(&client, &url).await;
-    download_installer(&client, &url, &installer_path, expected_sha1.as_deref()).await?;
+    let expected_sha1 = fetch_expected_sha1(&client, &url).await?;
+    download_installer(&client, &url, &installer_path, &expected_sha1, &cancel).await?;
 
     emit(
         &on_progress,
@@ -292,17 +292,48 @@ fn ensure_launcher_profiles(shared: &Path) -> Result<(), EclatError> {
     Ok(())
 }
 
-async fn fetch_expected_sha1(client: &reqwest::Client, url: &str) -> Option<String> {
-    let response = client.get(format!("{url}.sha1")).send().await.ok()?;
+const MAX_INSTALLER_BYTES: u64 = 256 * 1024 * 1024;
+const MAX_INSTALLER_JSON_BYTES: u64 = 2 * 1024 * 1024;
+
+async fn fetch_expected_sha1(client: &reqwest::Client, url: &str) -> Result<String, EclatError> {
+    let checksum_url = format!("{url}.sha1");
+    downloader::validate_download_url(&checksum_url)?;
+    let mut response = client.get(&checksum_url).send().await.map_err(|_| {
+        EclatError::Internal(
+            "Impossible de vérifier l'empreinte SHA-1 de l'installateur officiel.".to_string(),
+        )
+    })?;
     if !response.status().is_success() {
-        return None;
+        return Err(EclatError::Validation(
+            "L'empreinte SHA-1 de l'installateur officiel est introuvable. Installation refusée par sécurité."
+                .to_string(),
+        ));
     }
-    let text = response.text().await.ok()?;
-    let token = text.split_whitespace().next()?.trim();
+    if response.content_length().is_some_and(|length| length > 1024) {
+        return Err(EclatError::Validation(
+            "L'empreinte SHA-1 publiée pour l'installateur est invalide.".to_string(),
+        ));
+    }
+    let mut bytes = Vec::new();
+    while let Some(chunk) = response.chunk().await.map_err(|_| {
+        EclatError::Internal("Lecture de l'empreinte de l'installateur interrompue.".to_string())
+    })? {
+        if bytes.len() + chunk.len() > 1024 {
+            return Err(EclatError::Validation(
+                "L'empreinte SHA-1 publiée pour l'installateur est invalide.".to_string(),
+            ));
+        }
+        bytes.extend_from_slice(&chunk);
+    }
+    let text = String::from_utf8_lossy(&bytes);
+    let token = text.split_whitespace().next().unwrap_or("").trim();
     if token.len() == 40 && token.chars().all(|character| character.is_ascii_hexdigit()) {
-        Some(token.to_ascii_lowercase())
+        Ok(token.to_ascii_lowercase())
     } else {
-        None
+        Err(EclatError::Validation(
+            "L'empreinte SHA-1 publiée pour l'installateur est invalide. Installation refusée."
+                .to_string(),
+        ))
     }
 }
 
@@ -310,12 +341,23 @@ async fn download_installer(
     client: &reqwest::Client,
     url: &str,
     destination: &Path,
-    expected_sha1: Option<&str>,
+    expected_sha1: &str,
+    cancel: &CancellationToken,
 ) -> Result<(), EclatError> {
-    let response = client.get(url).send().await.map_err(|error| {
-        EclatError::Internal(format!(
-            "Téléchargement de l'installateur impossible : {error}"
-        ))
+    downloader::validate_download_url(url)?;
+    let temporary = destination.with_extension("part");
+    let _ = tokio::fs::remove_file(&temporary).await;
+    let cleanup = || {
+        let temporary = temporary.clone();
+        async move {
+            let _ = tokio::fs::remove_file(&temporary).await;
+        }
+    };
+    let mut response = client.get(url).send().await.map_err(|_| {
+        EclatError::Internal(
+            "Téléchargement de l'installateur impossible. Vérifie ta connexion, puis réessaie."
+                .to_string(),
+        )
     })?;
     let status = response.status();
     if !status.is_success() {
@@ -324,22 +366,62 @@ async fn download_installer(
             status.as_u16()
         )));
     }
-    let bytes = response.bytes().await.map_err(|error| {
-        EclatError::Internal(format!(
-            "Téléchargement de l'installateur interrompu : {error}"
-        ))
-    })?;
-    if let Some(expected) = expected_sha1 {
-        let mut hasher = Sha1::new();
-        hasher.update(&bytes);
-        let actual = hex::encode(hasher.finalize());
-        if actual != expected {
-            return Err(EclatError::Validation(format!(
-                "L'installateur téléchargé est corrompu : son empreinte SHA-1 ({actual}) ne correspond pas à celle publiée ({expected})."
-            )));
-        }
+    if response
+        .content_length()
+        .is_some_and(|length| length > MAX_INSTALLER_BYTES)
+    {
+        return Err(EclatError::Validation(
+            "L'installateur dépasse la taille maximale autorisée.".to_string(),
+        ));
     }
-    tokio::fs::write(destination, &bytes).await?;
+    let mut file = tokio::fs::File::create(&temporary).await?;
+    let mut hasher = Sha1::new();
+    let mut downloaded = 0u64;
+    loop {
+        let next = tokio::select! {
+            _ = cancel.cancelled() => {
+                drop(file);
+                cleanup().await;
+                return Err(EclatError::Cancelled("Installation annulée.".to_string()));
+            }
+            chunk = response.chunk() => chunk,
+        };
+        let Some(chunk) = next.map_err(|_| {
+            EclatError::Internal(
+                "Téléchargement de l'installateur interrompu. Vérifie ta connexion, puis réessaie."
+                    .to_string(),
+            )
+        })? else {
+            break;
+        };
+        downloaded = downloaded.saturating_add(chunk.len() as u64);
+        if downloaded > MAX_INSTALLER_BYTES {
+            drop(file);
+            cleanup().await;
+            return Err(EclatError::Validation(
+                "L'installateur dépasse la taille maximale autorisée.".to_string(),
+            ));
+        }
+        hasher.update(&chunk);
+        file.write_all(&chunk).await?;
+    }
+    file.flush().await?;
+    drop(file);
+    let actual = hex::encode(hasher.finalize());
+    if !actual.eq_ignore_ascii_case(expected_sha1) {
+        cleanup().await;
+        return Err(EclatError::Validation(format!(
+            "L'installateur téléchargé est corrompu : son empreinte SHA-1 ({actual}) ne correspond pas à celle publiée ({expected_sha1})."
+        )));
+    }
+    if destination.exists() {
+        let _ = tokio::fs::remove_file(destination).await;
+    }
+    tokio::fs::rename(&temporary, destination).await.map_err(|_| {
+        EclatError::Internal(
+            "L'installateur téléchargé n'a pas pu être enregistré.".to_string(),
+        )
+    })?;
     Ok(())
 }
 
@@ -480,51 +562,93 @@ async fn run_installer(
     Ok(())
 }
 
+const MAX_OUTPUT_LINE: usize = 4096;
+
+fn report_output_line(
+    line: &str,
+    label: &'static str,
+    tail: &Arc<Mutex<VecDeque<String>>>,
+    last_emit: &Arc<Mutex<Instant>>,
+    on_progress: &Arc<dyn Fn(InstallProgress) + Send + Sync>,
+) {
+    let line = line.trim();
+    if line.is_empty() {
+        return;
+    }
+    {
+        let mut guard = tail.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
+        if guard.len() >= 12 {
+            guard.pop_front();
+        }
+        let mut clipped: String = line.chars().take(240).collect();
+        if line.chars().count() > 240 {
+            clipped.push('…');
+        }
+        guard.push_back(clipped);
+    }
+    let emit_now = {
+        let mut last = last_emit
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        if last.elapsed() >= Duration::from_millis(300) {
+            *last = Instant::now();
+            true
+        } else {
+            false
+        }
+    };
+    if emit_now {
+        let mut short: String = line.chars().take(120).collect();
+        if line.chars().count() > 120 {
+            short.push('…');
+        }
+        on_progress(InstallProgress {
+            stage: InstallStage::Preparing,
+            message: format!("{label} : {short}"),
+            current: 0,
+            total: 0,
+            bytes_downloaded: 0,
+            bytes_total: 0,
+        });
+    }
+}
+
 async fn pump_output<R: tokio::io::AsyncRead + Unpin + Send + 'static>(
-    reader: R,
+    mut reader: R,
     label: &'static str,
     tail: Arc<Mutex<VecDeque<String>>>,
     last_emit: Arc<Mutex<Instant>>,
     on_progress: Arc<dyn Fn(InstallProgress) + Send + Sync>,
 ) {
-    let mut lines = BufReader::new(reader).lines();
-    while let Ok(Some(line)) = lines.next_line().await {
-        let line = line.trim();
-        if line.is_empty() {
-            continue;
-        }
-        {
-            let mut guard = tail.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
-            if guard.len() >= 12 {
-                guard.pop_front();
-            }
-            guard.push_back(line.to_string());
-        }
-        let emit_now = {
-            let mut last = last_emit
-                .lock()
-                .unwrap_or_else(|poisoned| poisoned.into_inner());
-            if last.elapsed() >= Duration::from_millis(300) {
-                *last = Instant::now();
-                true
-            } else {
-                false
-            }
+    let mut buffer = [0u8; 8192];
+    let mut line: Vec<u8> = Vec::new();
+    let mut discarding = false;
+    loop {
+        let read = match reader.read(&mut buffer).await {
+            Ok(0) | Err(_) => break,
+            Ok(read) => read,
         };
-        if emit_now {
-            let mut short: String = line.chars().take(120).collect();
-            if line.chars().count() > 120 {
-                short.push('…');
+        for &byte in &buffer[..read] {
+            if byte == b'\n' {
+                if !discarding {
+                    let text = String::from_utf8_lossy(&line);
+                    report_output_line(&text, label, &tail, &last_emit, &on_progress);
+                }
+                line.clear();
+                discarding = false;
+            } else if byte != b'\r' && !discarding {
+                if line.len() < MAX_OUTPUT_LINE {
+                    line.push(byte);
+                } else {
+                    discarding = true;
+                    line.clear();
+                }
             }
-            on_progress(InstallProgress {
-                stage: InstallStage::Preparing,
-                message: format!("{label} : {short}"),
-                current: 0,
-                total: 0,
-                bytes_downloaded: 0,
-                bytes_total: 0,
-            });
         }
+    }
+    if !discarding && !line.is_empty() {
+        let text = String::from_utf8_lossy(&line);
+        report_output_line(&text, label, &tail, &last_emit, &on_progress);
     }
 }
 
@@ -532,18 +656,30 @@ fn read_installer_version_json(path: &Path) -> Result<serde_json::Value, EclatEr
     use std::io::Read;
     let file = std::fs::File::open(path)?;
     let mut archive = zip::ZipArchive::new(file)
-        .map_err(|error| EclatError::Internal(format!("Installateur illisible : {error}")))?;
-    let mut entry = archive.by_name("version.json").map_err(|error| {
-        EclatError::Internal(format!(
-            "L'installateur ne contient pas de profil de version : {error}"
-        ))
+        .map_err(|_| EclatError::Internal("Installateur illisible.".to_string()))?;
+    let mut entry = archive.by_name("version.json").map_err(|_| {
+        EclatError::Internal(
+            "L'installateur ne contient pas de profil de version.".to_string(),
+        )
     })?;
+    if entry.size() > MAX_INSTALLER_JSON_BYTES {
+        return Err(EclatError::Validation(
+            "Le profil de version de l'installateur est trop volumineux.".to_string(),
+        ));
+    }
     let mut content = String::new();
     entry
+        .by_ref()
+        .take(MAX_INSTALLER_JSON_BYTES + 1)
         .read_to_string(&mut content)
-        .map_err(|error| EclatError::Internal(format!("Profil de version illisible : {error}")))?;
+        .map_err(|_| EclatError::Internal("Profil de version illisible.".to_string()))?;
+    if content.len() as u64 > MAX_INSTALLER_JSON_BYTES {
+        return Err(EclatError::Validation(
+            "Le profil de version de l'installateur est trop volumineux.".to_string(),
+        ));
+    }
     serde_json::from_str(&content)
-        .map_err(|error| EclatError::Internal(format!("Profil de version illisible : {error}")))
+        .map_err(|_| EclatError::Internal("Profil de version illisible.".to_string()))
 }
 
 fn emit(

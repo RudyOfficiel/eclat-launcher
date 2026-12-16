@@ -56,6 +56,22 @@ interface RawHit {
   versions?: string[];
 }
 
+function safeIconUrl(value: string | null | undefined): string | null {
+  if (!value) return null;
+  try {
+    const url = new URL(value);
+    if (
+      url.protocol === "https:" &&
+      (url.hostname === "cdn.modrinth.com" || url.hostname === "cdn-raw.modrinth.com")
+    ) {
+      return url.toString();
+    }
+  } catch {
+    // URL invalide : l'icône de secours est utilisée.
+  }
+  return null;
+}
+
 function mapHit(hit: RawHit): ModSearchHit {
   return {
     projectId: hit.project_id ?? "",
@@ -63,7 +79,7 @@ function mapHit(hit: RawHit): ModSearchHit {
     title: hit.title ?? "Projet sans nom",
     description: hit.description ?? "",
     author: hit.author ?? "",
-    iconUrl: hit.icon_url ?? null,
+    iconUrl: safeIconUrl(hit.icon_url),
     downloads: hit.downloads ?? 0,
     categories: hit.categories ?? [],
     versions: hit.versions ?? [],

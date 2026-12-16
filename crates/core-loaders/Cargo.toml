@@ -13,7 +13,7 @@ core-minecraft = { path = "../core-minecraft" }
 downloader = { path = "../downloader" }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
-reqwest = { version = "0.13", default-features = false, features = ["rustls", "rustls-native-certs", "json"] }
+reqwest = { version = "0.13", default-features = false, features = ["rustls", "rustls-native-certs", "json", "stream"] }
 tokio = { version = "1", features = ["fs", "time", "sync", "macros", "rt", "process", "io-util"] }
 tokio-util = "0.7"
 sha1 = "0.11"

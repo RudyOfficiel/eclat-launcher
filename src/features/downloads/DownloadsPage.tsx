@@ -12,8 +12,9 @@ import { Badge } from "../../components/ui/Badge";
 import { Button } from "../../components/ui/Button";
 import { Card } from "../../components/ui/Card";
 import { ProgressBar } from "../../components/ui/ProgressBar";
-import { isTauri } from "../../lib/ipc";
+import { errorMessage, isTauri } from "../../lib/ipc";
 import { useJobsStore } from "../../stores/jobs";
+import { useToastStore } from "../../stores/toasts";
 
 const stageLabels: Record<string, string> = {
   preparing: "Préparation",
@@ -38,10 +39,12 @@ function formatBytes(value: number): string {
 }
 
 function formatDate(value: string): string {
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return value;
   return new Intl.DateTimeFormat("fr-FR", {
     dateStyle: "short",
     timeStyle: "short",
-  }).format(new Date(value));
+  }).format(date);
 }
 
 export function DownloadsPage() {
@@ -49,7 +52,20 @@ export function DownloadsPage() {
   const finished = useJobsStore((state) => state.finished);
   const cancel = useJobsStore((state) => state.cancel);
   const clearFinished = useJobsStore((state) => state.clearFinished);
+  const push = useToastStore((state) => state.push);
   const activeJobs = Object.values(jobs);
+
+  async function cancelJob(jobId: string) {
+    try {
+      await cancel(jobId);
+    } catch (err) {
+      push({
+        tone: "error",
+        title: "Annulation impossible",
+        message: errorMessage(err),
+      });
+    }
+  }
 
   return (
     <motion.div
@@ -141,14 +157,22 @@ export function DownloadsPage() {
                     <Button
                       variant="danger"
                       size="sm"
-                      onClick={() => void cancel(job.jobId)}
+                      onClick={() => void cancelJob(job.jobId)}
                     >
                       <XCircle className="h-3.5 w-3.5" />
                       Annuler
                     </Button>
                   </div>
                 </div>
-                <ProgressBar value={job.percent} className="mt-3" />
+                <ProgressBar
+                  value={job.percent}
+                  className="mt-3"
+                  label={
+                    job.kind === "install"
+                      ? "Progression de l'installation"
+                      : "Progression du lancement"
+                  }
+                />
                 <div className="mt-2 flex flex-wrap justify-between gap-2 text-[11px] text-subtle">
                   <span>
                     {job.bytesTotal > 0
@@ -157,11 +181,11 @@ export function DownloadsPage() {
                         ? `${job.current} / ${job.total} fichiers`
                         : "Préparation"}
                   </span>
-                  <span>
-                    {job.total > 0
-                      ? `${job.current} / ${job.total} fichiers`
-                      : ""}
-                  </span>
+                  {job.bytesTotal > 0 && job.total > 0 && (
+                    <span>
+                      {job.current} / {job.total} fichiers
+                    </span>
+                  )}
                 </div>
               </div>
             ))}

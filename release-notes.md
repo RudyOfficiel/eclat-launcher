@@ -1,5 +1,13 @@
-- Plus de fenêtre de terminal vide (souvent affichée comme PowerShell) au lancement d'un profil : Java et les installateurs de loaders démarrent sans console visible.
-- Barre latérale adaptée aux petits écrans et aux fenêtres réduites : tous les onglets restent visibles, sans chevauchement ni coupure.
-- Fenêtre par défaut plus compacte (1240 × 720) pour tenir sur les écrans 1366 × 768 ; taille minimale abaissée à 1000 × 600.
-- Pseudo en jeu choisi à la création de chaque profil, avec un bouton crayon dans la barre latérale pour le changer à tout moment.
-- Chaque profil utilise son propre pseudo dans Minecraft (identité hors ligne) ; les anciens profils gardent le pseudo par défaut des réglages.
+- Sécurité des sauvegardes : l'import complet n'applique plus le chemin Java ni les arguments JVM de l'archive ; la restauration est limitée aux dossiers prévus (mondes, réglages, packs, shaders, captures) et les archives trop grosses ou avec trop de fichiers sont refusées.
+- Sécurité des mods : le manifeste local est validé (plus de suppression ou de lecture hors du dossier mods) et l'empreinte SHA-1 est obligatoire avant d'installer un fichier.
+- Forge et NeoForge : l'empreinte SHA-1 de l'installateur officiel est désormais exigée ; sans elle, l'installation s'arrête. Les bibliothèques avec classifieurs sont aussi téléchargées.
+- Export complet : l'emplacement doit être un fichier `.zip` hors du dossier de données, et l'archive est écrite puis renommée sans écrasement silencieux.
+- Téléchargements et Java : URLs HTTPS contrôlées, redirections limitées, plafonds de taille et d'entrées, nettoyage des fichiers temporaires ; un Java personnalisé doit être `java.exe` ou `javaw.exe` et sa détection a un délai maximal.
+- Profils : modifier un profil ne perd plus sa version de loader ; changer la version via « Utiliser » réinitialise le loader ; installer une version depuis l'onglet Versions ne change plus le profil actif.
+- Lancement : la largeur et la hauteur choisies dans Paramètres sont transmises au jeu en mode fenêtré, les chemins Windows dans les arguments JVM gardent leurs antislashs et les arguments JVM ne peuvent plus casser le classpath.
+- Sauvegardes : la restauration fonctionne sur un profil neuf ou importé, et le dialogue indique exactement ce qui est remplacé.
+- Interface : une tâche terminée ne reste plus bloquée à l'écran, l'activation d'un profil échouée n'affiche plus « Profil actif », les modifications de Paramètres ne sont plus perdues en cas d'échec d'enregistrement, les journaux « En direct » s'arrêtent à la fin du jeu et la liste des mods suit le changement de profil.
+- Démarrage : une base abîmée est mise de côté (`*.corrupt-*`) et les réglages illisibles sont remplacés par les valeurs par défaut, au lieu d'empêcher le lancement sans message.
+- Mise à jour : la version signée est exigée, un délai limite les attentes réseau, l'installation est bloquée pendant une partie ou une installation et les messages d'erreur sont plus justes.
+- Accessibilité et textes : contrastes renforcés en thème clair, erreurs de formulaire annoncées, focus clavier visible, étape de progression en français, aide de la RAM harmonisée (1 à 64 Go), mention Mojang toujours visible.
+- Publication : licence MIT ajoutée, workflow GitHub durci (permissions minimales, actions épinglées, secrets seulement pour les versions étiquetées, contrôle entre l'étiquette et le numéro de version), désinstalleur qui supprime réellement `%APPDATA%\EclatLauncher` si la case est cochée, documentation publique et politique de confidentialité.

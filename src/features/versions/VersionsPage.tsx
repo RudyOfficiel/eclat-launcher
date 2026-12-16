@@ -12,7 +12,6 @@ import { Badge } from "../../components/ui/Badge";
 import { Button } from "../../components/ui/Button";
 import { Card } from "../../components/ui/Card";
 import { Input } from "../../components/ui/Input";
-import { ProgressBar } from "../../components/ui/ProgressBar";
 import { errorMessage, ipc } from "../../lib/ipc";
 import { useAppStore } from "../../stores/app";
 import { useJobsStore } from "../../stores/jobs";
@@ -37,9 +36,15 @@ const stageLabels: Record<string, string> = {
 };
 
 function formatDate(value: string): string {
-  return new Intl.DateTimeFormat("fr-FR", {
-    dateStyle: "medium",
-  }).format(new Date(value));
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return "—";
+  try {
+    return new Intl.DateTimeFormat("fr-FR", {
+      dateStyle: "medium",
+    }).format(date);
+  } catch {
+    return "—";
+  }
 }
 
 export function VersionsPage() {
@@ -60,6 +65,7 @@ export function VersionsPage() {
   const [visibleCount, setVisibleCount] = useState(60);
   const [reloadKey, setReloadKey] = useState(0);
   const [busyVersion, setBusyVersion] = useState<string | null>(null);
+  const [pendingJobs, setPendingJobs] = useState<Record<string, string>>({});
 
   useEffect(() => {
     let cancelled = false;
@@ -98,7 +104,14 @@ export function VersionsPage() {
   const activeInstall = Object.values(jobs).find(
     (job) => job.kind === "install",
   );
+  const hasActiveJob = Object.keys(jobs).length > 0;
+  const hasActiveInstall = activeInstall !== undefined;
   const canInstall = activeProfile !== null;
+
+  function isVersionJobActive(versionId: string): boolean {
+    const jobId = pendingJobs[versionId];
+    return jobId !== undefined && jobs[jobId] !== undefined;
+  }
 
   async function install(version: VersionSummary) {
     if (!activeProfile) {
@@ -109,9 +122,20 @@ export function VersionsPage() {
       });
       return;
     }
+    if (hasActiveInstall) {
+      push({
+        tone: "info",
+        title: "Installation déjà en cours",
+        message: "Attends la fin de l'installation en cours avant d'en lancer une autre.",
+      });
+      return;
+    }
     setBusyVersion(version.id);
     try {
-      await startInstall(activeProfile.id, version.id);
+      // `installerVersion` demande au backend d'installer le loader pour la
+      // version cliquée (et non pour l'ancienne version du profil).
+      const jobId = await startInstall(activeProfile.id, version.id, true);
+      setPendingJobs((previous) => ({ ...previous, [version.id]: jobId }));
       push({
         tone: "info",
         title: "Installation lancée",
@@ -137,6 +161,17 @@ export function VersionsPage() {
       });
       return;
     }
+    if (hasActiveJob) {
+      push({
+        tone: "info",
+        title: "Changement impossible pour le moment",
+        message:
+          "Attends la fin de l'installation ou de la partie en cours avant de changer la version du profil.",
+      });
+      return;
+    }
+    const versionChanged =
+      version.id.trim() !== activeProfile.mcVersion.trim();
     try {
       await updateProfile(activeProfile.id, {
         name: activeProfile.name,
@@ -144,7 +179,9 @@ export function VersionsPage() {
         description: activeProfile.description,
         mcVersion: version.id,
         loader: activeProfile.loader,
-        loaderVersion: activeProfile.loaderVersion,
+        // Changer de version Minecraft rend l'ancienne version de loader
+        // inutilisable : on l'efface pour éviter un profil incohérent.
+        loaderVersion: versionChanged ? null : activeProfile.loaderVersion,
         ramMb: activeProfile.ramMb,
       });
       push({
@@ -233,7 +270,21 @@ export function VersionsPage() {
               Annuler
             </Button>
           </div>
-          <ProgressBar value={activeInstall.percent} className="mt-3" />
+          <div
+            role="progressbar"
+            aria-label={`Progression de l'installation : ${activeInstall.message}`}
+            aria-valuemin={0}
+            aria-valuemax={100}
+            aria-valuenow={Math.round(activeInstall.percent)}
+            className="mt-3 h-2 overflow-hidden rounded-full bg-panel-strong"
+          >
+            <div
+              className="progress-shimmer h-full rounded-full bg-gradient-to-r from-accent to-[#ffca63] transition-[width] duration-300 ease-out"
+              style={{
+                width: `${Math.max(0, Math.min(100, activeInstall.percent))}%`,
+              }}
+            />
+          </div>
           <div className="mt-2 flex justify-between text-[11px] text-subtle">
             <span>{stageLabels[activeInstall.stage] ?? activeInstall.stage}</span>
             <span>{Math.round(activeInstall.percent)} %</span>
@@ -289,6 +340,7 @@ export function VersionsPage() {
                     <Button
                       size="sm"
                       variant="secondary"
+                      disabled={hasActiveJob}
                       onClick={() =>
                         void useVersion({
                           id: version.id,
@@ -304,7 +356,12 @@ export function VersionsPage() {
                     <Button
                       size="sm"
                       variant="ghost"
-                      disabled={!canInstall || busyVersion === version.id}
+                      disabled={
+                        !canInstall ||
+                        hasActiveInstall ||
+                        busyVersion !== null ||
+                        isVersionJobActive(version.id)
+                      }
                       onClick={() =>
                         void install({
                           id: version.id,
@@ -383,7 +440,8 @@ export function VersionsPage() {
           <div className="divide-y divide-line">
             {visible.map((version) => {
               const installed = installedIds.has(version.id);
-              const busy = busyVersion === version.id;
+              const busy =
+                busyVersion === version.id || isVersionJobActive(version.id);
               return (
                 <div
                   key={version.id}
@@ -421,6 +479,7 @@ export function VersionsPage() {
                       <Button
                         size="sm"
                         variant="secondary"
+                        disabled={hasActiveJob}
                         onClick={() => void useVersion(version)}
                       >
                         Utiliser
@@ -429,7 +488,12 @@ export function VersionsPage() {
                     <Button
                       size="sm"
                       variant={installed ? "ghost" : "primary"}
-                      disabled={busy || !canInstall}
+                      disabled={
+                        busy ||
+                        !canInstall ||
+                        hasActiveInstall ||
+                        busyVersion !== null
+                      }
                       onClick={() => void install(version)}
                     >
                       {busy ? (

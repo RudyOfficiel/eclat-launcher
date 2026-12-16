@@ -16,6 +16,8 @@ interface ToastStore {
   dismiss: (id: string) => void;
 }
 
+const MAX_VISIBLE_TOASTS = 4;
+
 function newId(): string {
   if (typeof crypto !== "undefined" && "randomUUID" in crypto) {
     return crypto.randomUUID();
@@ -30,7 +32,11 @@ export const useToastStore = create<ToastStore>((set) => ({
     if (toast.tone === "success") sounds.success();
     else if (toast.tone === "error") sounds.error();
     else sounds.info();
-    set((state) => ({ toasts: [...state.toasts, { ...toast, id }] }));
+    set((state) => ({
+      // On borne le nombre de notifications visibles pour éviter d'empiler
+      // les messages pendant une longue session.
+      toasts: [...state.toasts, { ...toast, id }].slice(-MAX_VISIBLE_TOASTS),
+    }));
     window.setTimeout(() => {
       set((state) => ({ toasts: state.toasts.filter((item) => item.id !== id) }));
     }, 6500);

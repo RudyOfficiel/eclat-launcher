@@ -31,8 +31,8 @@
   --line: rgba(255, 255, 255, 0.07);
   --line-strong: rgba(255, 255, 255, 0.13);
   --text: #f4f4f6;
-  --muted: #a0a0ad;
-  --subtle: #6e6e7a;
+  --muted: #b0b0bd;
+  --subtle: #8a8a98;
   --accent: #f5a524;
   --accent-soft: color-mix(in srgb, var(--accent) 14%, transparent);
   --accent-contrast: #1a1205;
@@ -49,10 +49,44 @@
   --line-strong: rgba(25, 22, 18, 0.18);
   --text: #1a1712;
   --muted: #5f5a52;
-  --subtle: #8b857b;
+  --subtle: #6c665e;
+  /* Couleurs de texte assombries pour garder un contraste WCAG AA (≥ 4,5:1)
+     sur les panneaux clairs. Les fonds et accents décoratifs gardent --accent. */
+  --accent-ink: #9a5b00;
+  --success-ink: #166534;
+  --warning-ink: #92400e;
+  --danger-ink: #b91c1c;
   --accent-soft: color-mix(in srgb, var(--accent) 16%, transparent);
   --shadow-panel: 0 24px 60px -40px rgba(25, 22, 18, 0.3);
   color-scheme: light;
+}
+
+/* Contraste des textes colorés en thème clair. Ces règles ne sont pas dans
+   une couche CSS : elles priment sur les utilitaires Tailwind sans changer
+   les couleurs de fond, de bordure ou les dégradés. */
+[data-theme="light"] .text-accent,
+[data-theme="light"] .hover\:text-accent:hover,
+[data-theme="light"] .group:hover .group-hover\:text-accent {
+  color: var(--accent-ink);
+}
+
+[data-theme="light"] .text-success {
+  color: var(--success-ink);
+}
+
+[data-theme="light"] .text-warning {
+  color: var(--warning-ink);
+}
+
+[data-theme="light"] .text-danger {
+  color: var(--danger-ink);
+}
+
+a:focus-visible,
+summary:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+  border-radius: 8px;
 }
 
 html,
@@ -619,7 +653,17 @@ textarea {
   }
 
   .sidebar-note {
-    display: none;
+    margin-top: 6px;
+    padding: 6px 8px;
+  }
+
+  .sidebar-note p {
+    font-size: 9px;
+    line-height: 1.35;
+  }
+
+  .sidebar-credits {
+    margin-top: 6px;
   }
 }
 

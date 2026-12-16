@@ -48,7 +48,7 @@ export function ToastViewport() {
               type="button"
               aria-label="Fermer la notification"
               onClick={() => dismiss(toast.id)}
-              className="grid h-6 w-6 shrink-0 place-items-center rounded-md text-subtle hover:bg-white/5 hover:text-text"
+              className="grid h-6 w-6 shrink-0 place-items-center rounded-md text-subtle hover:bg-white/5 hover:text-text focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/60"
             >
               <X className="h-3.5 w-3.5" />
             </button>

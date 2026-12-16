@@ -42,12 +42,19 @@ fn artifact_for(library: &LoaderLibrary) -> Result<Option<Artifact>, EclatError>
     {
         return Ok(Some(artifact.clone()));
     }
-    let base = library.url.as_ref().ok_or_else(|| {
-        EclatError::Internal(format!(
+    let Some(base) = library.url.as_ref() else {
+        if library
+            .downloads
+            .as_ref()
+            .is_some_and(|downloads| !downloads.classifiers.is_empty())
+        {
+            return Ok(None);
+        }
+        return Err(EclatError::Internal(format!(
             "La bibliothèque {} n'indique ni URL ni objet de téléchargement.",
             library.name
-        ))
-    })?;
+        )));
+    };
     let coordinate = parse_maven_name(&library.name).ok_or_else(|| {
         EclatError::Validation(format!(
             "Coordonnées Maven invalides dans le profil du loader : {}",
@@ -66,12 +73,22 @@ fn artifact_for(library: &LoaderLibrary) -> Result<Option<Artifact>, EclatError>
 
 fn normalize_library(library: &LoaderLibrary) -> Result<Library, EclatError> {
     let artifact = artifact_for(library)?;
+    let classifiers = library
+        .downloads
+        .as_ref()
+        .map(|downloads| downloads.classifiers.clone())
+        .unwrap_or_default();
+    let downloads = if artifact.is_some() || !classifiers.is_empty() {
+        Some(LibraryDownloads {
+            artifact,
+            classifiers,
+        })
+    } else {
+        None
+    };
     Ok(Library {
         name: library.name.clone(),
-        downloads: artifact.map(|artifact| LibraryDownloads {
-            artifact: Some(artifact),
-            classifiers: Default::default(),
-        }),
+        downloads,
         rules: library.rules.clone(),
         natives: library.natives.clone(),
         extract: library.extract.clone(),
@@ -128,6 +145,18 @@ pub fn build_merged_version(
     loader_id: &str,
 ) -> Result<MergedProfile, EclatError> {
     validate_file_component(loader_id)?;
+
+    if let Some(inherits) = loader_profile
+        .get("inheritsFrom")
+        .and_then(|value| value.as_str())
+    {
+        if inherits.trim() != base.id.trim() {
+            return Err(EclatError::Validation(format!(
+                "Le profil du loader vise Minecraft {inherits}, pas {}.",
+                base.id
+            )));
+        }
+    }
 
     let main_class = loader_profile
         .get("mainClass")

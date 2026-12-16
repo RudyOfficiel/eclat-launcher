@@ -1,0 +1,14 @@
+* text=auto eol=lf
+*.png binary
+*.jpg binary
+*.jpeg binary
+*.gif binary
+*.ico binary
+*.icns binary
+*.exe binary
+*.zip binary
+*.dll binary
+*.jar binary
+*.woff binary
+*.woff2 binary
+*.ps1 text eol=crlf

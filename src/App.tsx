@@ -1,4 +1,4 @@
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 import { CircleAlert } from "lucide-react";
 import { MotionConfig } from "motion/react";
 import {
@@ -66,7 +66,7 @@ function BootError({
           <CircleAlert className="h-5 w-5" />
         </div>
         <h1 className="mt-4 font-display text-lg font-semibold">
-          Le launcher n'a pas pu démarrer
+          Le lanceur n'a pas pu démarrer
         </h1>
         <p className="mt-2 text-sm leading-relaxed text-muted">{message}</p>
         <Button className="mt-5" onClick={onRetry}>
@@ -87,7 +87,8 @@ function NotFoundPage() {
           Page introuvable
         </h1>
         <p className="mt-2 text-sm text-muted">
-          Cette route n'existe pas dans cette version.
+          Cette page n'existe pas ou a été déplacée. Utilise le bouton
+          ci-dessous pour revenir à l'accueil.
         </p>
         <Button className="mt-5" onClick={() => navigate("/")}>
           Retour à l'accueil
@@ -103,6 +104,7 @@ export default function App() {
   const settings = useAppStore((state) => state.settings);
   const bootstrap = useAppStore((state) => state.bootstrap);
   const checkUpdates = useAppStore((state) => state.settings.checkUpdates);
+  const [retrying, setRetrying] = useState(false);
 
   useTheme(settings);
 
@@ -120,13 +122,20 @@ export default function App() {
     void useUpdatesStore.getState().autoCheck();
   }, [ready, bootError, checkUpdates]);
 
-  if (!ready) return <Splash />;
+  if (!ready || retrying) return <Splash />;
   if (bootError) {
     return (
       <BootError
         message={bootError}
         onRetry={() => {
-          void bootstrap();
+          setRetrying(true);
+          void (async () => {
+            try {
+              await bootstrap();
+            } finally {
+              setRetrying(false);
+            }
+          })();
         }}
       />
     );
