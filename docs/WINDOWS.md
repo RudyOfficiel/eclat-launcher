@@ -42,9 +42,14 @@ rapides grâce au cache. La version 0.3.0 a été compilée le 15 décembre 2026
 l'artefact `eclat-launcher-windows` contient
 `Eclat Launcher_0.3.0_x64-setup.exe` (6 181 529 octets, SHA-256
 `101b9430a9a20a1573764b15f692995341546c56e6f776029afd3b332f7626e2`).
-La version 0.4.0 est compilée et publiée par le même workflow ; ses nombres
-sont ajoutés dans ce guide après la compilation.
-Aucun installeur n'a encore été installé ni testé sur un PC Windows.
+La version 0.4.0 a été compilée et publiée le 16 décembre 2026
+([exécution 49734648557](https://github.com/RudyOfficiel/eclat-launcher/actions/runs/49734648557),
+[Release v0.4.0](https://github.com/RudyOfficiel/eclat-launcher/releases/tag/v0.4.0)) :
+`Eclat Launcher_0.4.0_x64-setup.exe`, 6 591 487 octets, SHA-256
+`7c0c70448b7bd6778ea00f7c5095afb802d9cf7ea90832b6609cf6078b004b23`. La
+Release contient aussi `Eclat.Launcher_0.4.0_x64-setup.exe.sig` et
+`latest.json`. Aucun installeur n'a encore été installé ni testé sur un PC
+Windows.
 
 Si la compilation échoue, l'onglet **Actions** affiche l'étape et le message
 d'erreur exacts. Envoyez-moi la capture de l'erreur : je corrige le code.
@@ -73,8 +78,10 @@ Pour publier une version (exemple `0.4.0`) :
    ```
    Le workflow produit l'installeur signé (`.exe` + `.sig`), crée `latest.json`
    et publie une Release GitHub avec ces trois fichiers.
-5. Vérifier que la Release contient `Eclat Launcher_0.4.0_x64-setup.exe`,
-   sa signature `.sig` et `latest.json`.
+5. Vérifier que la Release contient l'installeur, sa signature `.sig` et
+   `latest.json`. GitHub remplace les espaces du nom de l'installeur par des
+   points : l'asset s'appelle `Eclat.Launcher_0.4.0_x64-setup.exe` et
+   `latest.json` pointe vers ce nom exact.
 
 **Important :** le dépôt GitHub est actuellement privé. Un joueur sans compte
 GitHub ne peut pas télécharger une Release d'un dépôt privé ; la vérification
@@ -301,7 +308,9 @@ Tout le reste (Vanilla, Fabric, Quilt, Forge, NeoForge, mods, optimisation,
 matériel, sauvegardes) est couvert par les tests unitaires sous Linux.
 L'application se compile aussi sur Windows depuis le 15 décembre 2026, mais
 aucune installation ni aucun lancement réel n'a encore été fait sur un PC
-Windows.
+Windows. La version 0.4.0 a été compilée avec succès, signée et publiée dans la
+Release GitHub `v0.4.0` ; le téléchargement réel de la mise à jour par le
+launcher reste à essayer sur Windows.
 
 Ne considérez pas ces fonctions comme acquises avant leurs tests réels.
 

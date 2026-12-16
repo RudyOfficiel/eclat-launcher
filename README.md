@@ -100,7 +100,8 @@ compte.
 | Type-check du calque de commandes Tauri avec un stub temporaire | Réussi, y compris le module de mise à jour ; le harnais est supprimé après la vérification |
 | Aperçu navigateur | Accueil, thème clair et sombre, profils, suppression, mods les plus téléchargés sans recherche avec icônes réelles Modrinth, bandeau et fenêtre de mise à jour avec téléchargement animé simulé, Paramètres avec les sections Mises à jour et Sauvegarde complète, versions, signature et effets sonores sans erreur console |
 | Compilation Tauri native sous Linux | Non exécutée : WebKit/GTK absent |
-| Compilation Windows et installeur NSIS | Réussie le 15 décembre 2026 ([exécution 49638820757](https://github.com/RudyOfficiel/eclat-launcher/actions/runs/49638820757)) : `Eclat Launcher_0.3.0_x64-setup.exe`, 6 181 529 octets, SHA-256 `101b9430a9a20a1573764b15f692995341546c56e6f776029afd3b332f7626e2` |
+| Compilation Windows et installeur NSIS | Réussie le 16 décembre 2026 ([exécution 49734648557](https://github.com/RudyOfficiel/eclat-launcher/actions/runs/49734648557)) : `Eclat Launcher_0.4.0_x64-setup.exe`, 6 591 487 octets, SHA-256 `7c0c70448b7bd6778ea00f7c5095afb802d9cf7ea90832b6609cf6078b004b23` |
+| Release GitHub v0.4.0 | [Release publiée](https://github.com/RudyOfficiel/eclat-launcher/releases/tag/v0.4.0) avec l'installeur, sa signature `.sig` et `latest.json` ; l'URL de `latest.json` correspond au nom réel de l'asset (`Eclat.Launcher_0.4.0_x64-setup.exe`) et la signature est identique à celle du fichier `.sig` |
 | Lancement réel de Minecraft dans l'application | Non observé : pas de Windows, GPU ni compte |
 
 Les tests du moteur utilisent un serveur HTTP simulé pour les manifestes et les
@@ -128,7 +129,9 @@ téléchargement animé sont simulés pour montrer l'interface.
 
 Le fichier `.github/workflows/windows.yml` compile l'application sur une machine
 Windows du dépôt <https://github.com/RudyOfficiel/eclat-launcher> et publie
-l'installeur. Voir [docs/WINDOWS.md](docs/WINDOWS.md), voie A.
+l'installeur. Sur une étiquette `v*`, il crée aussi la Release GitHub avec la
+signature et `latest.json` pour la mise à jour automatique. Voir
+[docs/WINDOWS.md](docs/WINDOWS.md), voie A.
 
 ### Sur un PC Windows
 

@@ -326,7 +326,7 @@ L'annulation arrête le téléchargement ou tue le processus Java. Sous Windows,
 | Type-check du calque Tauri avec un stub temporaire | Réussi, harnais supprimé ensuite |
 | Aperçu navigateur | Accueil, thème clair et sombre, profils, suppression, mods les plus téléchargés sans recherche avec icônes, bandeau et fenêtre de mise à jour avec téléchargement animé simulé, Paramètres avec Mises à jour et Sauvegarde complète, versions |
 | Compilation Tauri native sous Linux | Non exécutée : WebKit/GTK absent |
-| Compilation Windows et installeur NSIS | Version 0.3.0 réussie le 15 décembre 2026 (exécution 49638820757) : `Eclat Launcher_0.3.0_x64-setup.exe`, 6 181 529 octets ; version 0.4.0 signée et publiée par le workflow |
+| Compilation Windows et installeur NSIS | Version 0.4.0 réussie le 16 décembre 2026 (exécution 49734648557) : `Eclat Launcher_0.4.0_x64-setup.exe`, 6 591 487 octets, SHA-256 `7c0c70448b7bd6778ea00f7c5095afb802d9cf7ea90832b6609cf6078b004b23` ; Release GitHub `v0.4.0` publiée avec l'installeur, `.sig` et `latest.json` |
 | Lancement réel de Minecraft | Non observé |
 
 Le test d'installation complet utilise un serveur HTTP simulé. Il vérifie le

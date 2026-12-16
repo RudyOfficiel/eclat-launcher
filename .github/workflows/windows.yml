@@ -84,7 +84,8 @@ jobs:
           $exe = Get-ChildItem "src-tauri/target/release/bundle/nsis/*.exe" | Select-Object -First 1
           $sigFile = Get-ChildItem "src-tauri/target/release/bundle/nsis/*.exe.sig" | Select-Object -First 1
           $sig = (Get-Content $sigFile.FullName -Raw).Trim()
-          $assetName = [uri]::EscapeDataString($exe.Name)
+          # GitHub remplace les espaces du nom de l'installeur par des points.
+          $assetName = ($exe.Name -replace ' ', '.')
           $url = "https://github.com/RudyOfficiel/eclat-launcher/releases/download/$tag/$assetName"
           $notes = "Mise à jour d'Éclat Launcher."
           if (Test-Path "release-notes.md") { $notes = (Get-Content "release-notes.md" -Raw).Trim() }
