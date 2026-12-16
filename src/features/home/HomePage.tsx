@@ -273,7 +273,7 @@ export function HomePage() {
               </h1>
               <p className="mt-3 max-w-lg text-sm leading-relaxed text-muted">
                 {isTauri
-                  ? "Le moteur est prêt : téléchargements vérifiés, Java automatique, loaders Fabric, Quilt, Forge et NeoForge, mods, packs de textures et shaders Modrinth, sauvegardes."
+                  ? "Le moteur est prêt : téléchargements vérifiés, Java automatique, loaders Fabric, Quilt, Forge et NeoForge, mods, modpacks .mrpack, packs de textures et shaders Modrinth, sauvegardes."
                   : "Aperçu navigateur : l'interface est complète, mais l'installation et le lancement réels nécessitent l'application Windows."}
               </p>
             </div>

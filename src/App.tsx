@@ -30,6 +30,11 @@ const VersionsPage = lazy(() =>
 const ModsPage = lazy(() =>
   import("./features/mods/ModsPage").then((module) => ({ default: module.ModsPage })),
 );
+const ModpacksPage = lazy(() =>
+  import("./features/modpacks/ModpacksPage").then((module) => ({
+    default: module.ModpacksPage,
+  })),
+);
 const AssetsPage = lazy(() =>
   import("./features/resources/AssetsPage").then((module) => ({
     default: module.AssetsPage,
@@ -195,6 +200,7 @@ export default function App() {
                 <Route path="/" element={<HomePage />} />
                 <Route path="/versions" element={<VersionsPage />} />
                 <Route path="/mods" element={<ModsPage />} />
+                <Route path="/modpacks" element={<ModpacksPage />} />
                 <Route
                   path="/textures"
                   element={<AssetsPage key="resourcepack" kind="resourcepack" />}

@@ -251,6 +251,12 @@ struct ModManifest {
     mods: Vec<InstalledMod>,
 }
 
+mod modpacks;
+pub use modpacks::{
+    get_installed_modpack, install_modpack, remove_modpack, search_modpacks, InstalledModpack,
+    InstalledModpackFile, ModpackInstallReport, ModpackRemovalReport, MODPACK_MANIFEST_FILE,
+};
+
 /// Type de ressource Modrinth géré en plus des mods.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum AssetKind {

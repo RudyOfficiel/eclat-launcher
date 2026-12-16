@@ -1,3 +1,17 @@
+## Éclat Launcher 0.8.0
+
+### Modpacks Modrinth (.mrpack)
+- Nouvel onglet **Modpacks** : sans recherche, les modpacks les plus téléchargés sur Modrinth pour la version et le loader sélectionnés s'affichent ; la recherche classe par pertinence.
+- Le fichier `.mrpack` principal est téléchargé depuis Modrinth et vérifié par SHA-1, puis l'archive ZIP et son index `modrinth.index.json` (format 1, jeu `minecraft`) sont contrôlés avant toute écriture.
+- La version de Minecraft et le loader du modpack doivent correspondre à la version sélectionnée (Fabric, Quilt, Forge ou NeoForge ; Vanilla refusé). Une version de loader différente affiche un simple avertissement.
+- Chaque fichier déclaré est vérifié par SHA-1 et sa taille ; les adresses autorisées sont limitées aux hôtes du format `.mrpack` (`cdn.modrinth.com`, `cdn-raw.modrinth.com`, `github.com`, `raw.githubusercontent.com`, `gitlab.com`). Les fichiers `unsupported` côté client sont ignorés, les `optional` sont installés.
+- Les overrides sont appliqués dans l'ordre du format : `overrides/` puis `client-overrides/` (le client gagne) ; `server-overrides/` est ignoré. Les chemins interdits, les noms réservés Windows, les liens symboliques et les conflits fichier/dossier sont refusés.
+- Tout est préparé dans un dossier temporaire puis installé avec sauvegarde et retour arrière en cas d'échec. Un manifeste local `.eclat-modpacks.json` suit les fichiers installés ; un seul modpack est accepté par version, et réinstaller le même projet est permis.
+- La suppression retire les fichiers ajoutés encore intacts et conserve ceux modifiés par le joueur. Les commandes Tauri et l'aperçu navigateur prennent en charge la recherche ; l'installation réelle reste réservée à l'application Windows.
+
+### Technique
+- Version 0.8.0.
+
 ## Éclat Launcher 0.7.0
 
 ### Packs de textures et shaders Modrinth

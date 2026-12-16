@@ -9,7 +9,7 @@ L'application range ses données dans `%APPDATA%\EclatLauncher` :
 
 - `eclat.db` : réglages, version sélectionnée, versions installées, sessions
   de jeu (statistiques locales) et badges débloqués ;
-- `instances\<identifiant>` : mondes, mods, packs de textures, shaders, options
+- `instances\<identifiant>` : mondes, mods, modpacks, packs de textures, shaders, options
   et captures ;
 - `backups` : sauvegardes de mondes ;
 - `shared` : fichiers Minecraft, bibliothèques et Java téléchargés ;
@@ -43,7 +43,7 @@ partage pas.
   assets, Java et les journaux ;
 - l'API et le CDN de Modrinth (`api.modrinth.com`, `cdn.modrinth.com`,
   `cdn-raw.modrinth.com`) pour la recherche, les versions, les fichiers et les
-  icônes des mods, des packs de textures et des shaders ;
+  icônes des mods, des modpacks, des packs de textures et des shaders ;
 - les serveurs de Fabric et Quilt (`meta.fabricmc.net`, `maven.fabricmc.net`,
   `meta.quiltmc.org`, `maven.quiltmc.org`) et les dépôts Maven de Forge et
   NeoForge (`maven.minecraftforge.net`, `maven.neoforged.net`) pour les loaders
@@ -52,6 +52,10 @@ partage pas.
   mises à jour au démarrage (au plus une fois toutes les 24 heures si l'option
   est cochée), télécharger l'installateur d'une mise à jour acceptée, et ouvrir
   la page des versions quand tu cliques sur le lien.
+- pour les modpacks, les fichiers déclarés dans `modrinth.index.json` peuvent
+  aussi être téléchargés depuis les hôtes autorisés par le format `.mrpack` :
+  `cdn.modrinth.com`, `cdn-raw.modrinth.com`, `github.com`,
+  `raw.githubusercontent.com` et `gitlab.com`.
 
 Comme toute requête Internet, ces échanges exposent ton adresse IP et ton
 logiciel client (User-Agent) au service contacté. Consulte les politiques de

@@ -7,6 +7,7 @@ import {
   FileText,
   Home,
   Layers3,
+  Package,
   Palette,
   Pencil,
   Puzzle,
@@ -53,6 +54,7 @@ const baseGroups: NavGroup[] = [
       { to: "/", label: "Accueil", icon: Home, end: true },
       { to: "/versions", label: "Versions", icon: Layers3 },
       { to: "/mods", label: "Mods", icon: Puzzle },
+      { to: "/modpacks", label: "Modpacks", icon: Package },
       { to: "/textures", label: "Packs de textures", icon: Palette },
       { to: "/shaders", label: "Shaders", icon: Sun },
     ],
@@ -249,7 +251,7 @@ export function Sidebar() {
               Créé par{" "}
               <span className="font-semibold text-muted">Rudy</span>
             </span>
-            <span className="text-[10px] text-subtle">v0.7.0</span>
+            <span className="text-[10px] text-subtle">v0.8.0</span>
           </div>
         </div>
       </aside>

@@ -884,7 +884,7 @@ export function SettingsPage() {
             )}
             {!isTauri && (
               <p className="mt-2.5 text-[11px] leading-relaxed text-subtle">
-                Aperçu navigateur : la version 0.7.0 et son téléchargement sont
+                Aperçu navigateur : la version 0.8.0 et son téléchargement sont
                 simulés pour montrer l'interface. La vraie mise à jour demande
                 l'application Windows.
               </p>

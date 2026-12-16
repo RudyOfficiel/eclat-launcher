@@ -1,6 +1,7 @@
 mod commands;
 mod commands_backup;
 mod commands_mods;
+mod commands_modpacks;
 mod commands_stats;
 mod commands_system;
 mod commands_update;
@@ -61,6 +62,10 @@ pub fn run() {
             commands_mods::install_modrinth_asset,
             commands_mods::list_installed_modrinth_assets,
             commands_mods::remove_modrinth_asset,
+            commands_modpacks::search_modpacks,
+            commands_modpacks::install_modpack,
+            commands_modpacks::get_installed_modpack,
+            commands_modpacks::remove_modpack,
             commands_system::get_hardware,
             commands_system::get_usage,
             commands_update::check_update,

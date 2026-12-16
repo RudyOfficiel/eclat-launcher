@@ -13,6 +13,8 @@ Interface React en français, moteur Rust, application Tauri 2.
 
 ![Onglet Mods : les mods les plus téléchargés sans recherche](docs/captures/02-mods.png)
 
+![Onglet Modpacks : les modpacks .mrpack les plus téléchargés sans recherche](docs/captures/07-modpacks.png)
+
 ![Onglet Packs de textures : les packs les plus téléchargés sans recherche](docs/captures/05-packs-de-textures.png)
 
 ![Onglet Shaders : les shaders les plus téléchargés sans recherche](docs/captures/06-shaders.png)
@@ -26,7 +28,7 @@ Interface React en français, moteur Rust, application Tauri 2.
 La dernière version publiée se trouve dans les
 [Releases GitHub](https://github.com/RudyOfficiel/eclat-launcher/releases/latest).
 Télécharge l'installeur publié (par exemple
-`Eclat.Launcher_0.7.0_x64-setup.exe` : GitHub remplace les espaces du nom par
+`Eclat.Launcher_0.8.0_x64-setup.exe` : GitHub remplace les espaces du nom par
 des points) et lance-le.
 
 - L'installeur s'installe pour l'utilisateur courant, sans droits
@@ -80,6 +82,15 @@ ces connexions. La connexion Microsoft n'est pas disponible dans cette version.
   pertinence. Le fichier principal est vérifié par SHA-1 (empreinte obligatoire)
   avant installation ; les dépendances requises sont résolues et un manifeste
   local suit les fichiers installés. Les icônes viennent de Modrinth.
+- **Modpacks** : l'onglet **Modpacks** cherche les modpacks `.mrpack` sur
+  Modrinth pour la version et le loader sélectionnés. Le fichier `.mrpack`
+  principal et chaque fichier déclaré sont vérifiés par SHA-1 avant
+  installation ; les overrides `overrides/` puis `client-overrides/` sont
+  appliqués dans l'ordre prévu, les fichiers `unsupported` côté client sont
+  ignorés et les adresses de téléchargement sont limitées aux hôtes autorisés
+  du format `.mrpack`. Un seul modpack est suivi par version ; la suppression
+  retire les fichiers ajoutés non modifiés et conserve les fichiers modifiés
+  par le joueur.
 - **Packs de textures et shaders** : les onglets **Packs de textures** et
   **Shaders** affichent d'abord les plus téléchargés sur Modrinth pour la
   version sélectionnée, et la recherche classe par pertinence. Le fichier
@@ -127,14 +138,16 @@ ces connexions. La connexion Microsoft n'est pas disponible dans cette version.
 
 - Les téléchargements vérifient l'empreinte publiée (SHA-1). Elle est
   **obligatoire** pour les fichiers Mojang, Java, les installateurs
-  Forge/NeoForge, les mods, les packs de textures et les shaders. Les
+  Forge/NeoForge, les mods, les modpacks `.mrpack`, les packs de textures et
+  les shaders. Les
   bibliothèques de loaders sont vérifiées avec
   l'empreinte publiée dans leurs métadonnées ou, à défaut, avec le fichier
   `.sha1` de leur dépôt Maven ; une empreinte présente mais invalide est
   refusée.
-- Les archives (sauvegardes, import complet, installateurs) sont contrôlées :
-  chemins interdits refusés, tailles et nombres d'entrées plafonnés, restauration
-  limitée aux dossiers de jeu prévus.
+- Les archives (sauvegardes, import complet, installateurs, modpacks `.mrpack`)
+  sont contrôlées : chemins interdits et liens symboliques refusés, tailles et
+  nombres d'entrées plafonnés, restauration limitée aux dossiers de jeu prévus
+  et hôtes de téléchargement autorisés pour les modpacks.
 - Les messages d'erreur sont simplifiés en français. Le détail technique reste
   dans les journaux locaux pour le diagnostic.
 - Aucun compte, aucun mot de passe, aucune télémétrie. Les requêtes réseau et
@@ -146,8 +159,6 @@ ces connexions. La connexion Microsoft n'est pas disponible dans cette version.
 
 - **Connexion Microsoft** : absente (inscription Azure et accord Mojang
   nécessaires). Les serveurs en ligne exigeant Mojang ne sont pas accessibles.
-- **Modpacks** : la page Mods ne gère que les mods seuls ; les packs de
-  textures et les shaders se téléchargent séparément.
 - **Langue anglaise** : l'interface et l'installeur sont en français.
 - **Signature Windows de l'installeur** : absente (avertissement SmartScreen).
 - **Linux et macOS** : non pris en charge.
@@ -183,7 +194,7 @@ crates/downloader/      téléchargements parallèles, reprise, SHA-1
 crates/core-java/       détection Java et runtime Mojang
 crates/core-minecraft/  manifestes, installation, arguments, lancement
 crates/core-loaders/    Fabric, Quilt, Forge, NeoForge
-crates/core-mods/       recherche Modrinth, dépendances, mods, packs de textures, shaders
+crates/core-mods/       recherche Modrinth, dépendances, mods, modpacks .mrpack, packs de textures, shaders
 crates/core-backup/     archives zip, restauration, import/export
 crates/core-system/     matériel réel et recommandations
 crates/core-stats/      statistiques locales, sessions et badges

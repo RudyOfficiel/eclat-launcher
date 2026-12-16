@@ -2,7 +2,7 @@
 
 ## Versions prises en charge
 
-Seule la dernière version publiée (actuellement la série **0.7.0**) reçoit des
+Seule la dernière version publiée (actuellement la série **0.8.0**) reçoit des
 corrections de sécurité. Les versions antérieures ne sont plus prises en
 charge.
 
@@ -22,7 +22,7 @@ avant toute publication.
 
 Sont concernés : l'application Windows, son installeur, le moteur Rust, les
 commandes IPC, l'import et l'export de sauvegardes, l'installation des mods,
-des packs de textures, des shaders et des loaders, et le mécanisme de mise à
+des modpacks (.mrpack), des packs de textures, des shaders et des loaders, et le mécanisme de mise à
 jour.
 
 Ne sont pas des vulnérabilités d'Éclat Launcher :
@@ -32,7 +32,7 @@ Ne sont pas des vulnérabilités d'Éclat Launcher :
 - l'avertissement SmartScreen, car l'installeur n'a pas de signature
   Authenticode (la mise à jour automatique est signée séparément par minisign) ;
 - les problèmes propres à un site tiers (Mojang, Modrinth, GitHub) ;
-- les fichiers, mods, packs de textures ou shaders que tu ajoutes toi-même dans
+- les fichiers, mods, modpacks, packs de textures ou shaders que tu ajoutes toi-même dans
   un dossier d'instance.
 
 ## Bonnes pratiques

@@ -90,6 +90,7 @@ export function ProjectResultRow({
   disabled,
   onInstall,
   fallbackIcon,
+  disabledHint,
 }: {
   hit: ModSearchHit;
   installed: boolean;
@@ -97,6 +98,7 @@ export function ProjectResultRow({
   disabled: boolean;
   onInstall: () => void;
   fallbackIcon: LucideIcon;
+  disabledHint?: string;
 }) {
   return (
     <div className="flex flex-wrap items-start gap-3 rounded-xl border border-line bg-bg/35 p-3 transition-all duration-200 hover:-translate-y-0.5 hover:border-line-strong hover:bg-panel/60">
@@ -135,6 +137,7 @@ export function ProjectResultRow({
         size="sm"
         variant={installed ? "secondary" : "primary"}
         disabled={disabled || busy}
+        title={disabled && disabledHint ? disabledHint : undefined}
         onClick={onInstall}
         aria-label={installed ? `Réinstaller ${hit.title}` : `Installer ${hit.title}`}
         className="shrink-0"

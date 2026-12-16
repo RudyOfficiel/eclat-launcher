@@ -456,7 +456,7 @@ export const ipc = {
 
   async appInfo(): Promise<AppInfo> {
     if (!isTauri) {
-      return { version: "0.7.0", platform: "web-preview" };
+      return { version: "0.8.0", platform: "web-preview" };
     }
     return invoke<AppInfo>("app_info");
   },

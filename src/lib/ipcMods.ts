@@ -46,6 +46,42 @@ export interface InstallReport {
   unresolved: string[];
 }
 
+export interface InstalledModpackFile {
+  path: string;
+  sha1: string;
+  sizeBytes: number;
+  source: "download" | "override" | string;
+}
+
+export interface InstalledModpack {
+  projectId: string;
+  versionId: string;
+  name: string;
+  versionNumber: string;
+  filename: string;
+  sha1: string;
+  installedAt: string;
+  gameVersion: string;
+  loader: string;
+  loaderVersion: string | null;
+  files: InstalledModpackFile[];
+  sizeBytes: number;
+}
+
+export interface ModpackInstallReport {
+  installed: InstalledModpack;
+  downloadedFiles: number;
+  skippedFiles: number;
+  overrideFiles: number;
+  warnings: string[];
+}
+
+export interface ModpackRemovalReport {
+  removed: boolean;
+  removedFiles: number;
+  keptFiles: number;
+}
+
 interface RawHit {
   project_id?: string;
   slug?: string;
@@ -169,11 +205,55 @@ async function browserAssetSearch(
   };
 }
 
+function modpackFacets(mcVersion: string, loader: LoaderKind): string {
+  return JSON.stringify([
+    ["project_type:modpack"],
+    [`versions:${mcVersion}`],
+    [`categories:${loader}`],
+  ]);
+}
+
+/** Recherche réelle des modpacks dans l'aperçu navigateur.
+ *  Seule l'installation dépend de l'application Windows. */
+async function browserModpackSearch(
+  query: string,
+  mcVersion: string,
+  loader: LoaderKind,
+  offset: number,
+): Promise<ModSearchResult> {
+  const params = new URLSearchParams({
+    query: query.trim(),
+    facets: modpackFacets(mcVersion, loader),
+    limit: String(PAGE_SIZE),
+    offset: String(offset),
+    index: query.trim().length === 0 ? "downloads" : "relevance",
+  });
+  const response = await fetch(`${API}/search?${params.toString()}`, {
+    headers: { Accept: "application/json" },
+  });
+  if (!response.ok) {
+    throw new Error(`Modrinth a répondu ${response.status}.`);
+  }
+  const payload = (await response.json()) as {
+    hits?: RawHit[];
+    total_hits?: number;
+  };
+  return {
+    hits: (payload.hits ?? []).map(mapHit),
+    totalHits: payload.total_hits ?? 0,
+    offset,
+    limit: PAGE_SIZE,
+  };
+}
+
 const browserInstallError =
   "L'installation réelle des mods nécessite l'application Windows. L'aperçu navigateur ne copie aucun fichier.";
 
 const browserAssetInstallError =
   "L'installation réelle des packs de textures et des shaders nécessite l'application Windows. L'aperçu navigateur ne copie aucun fichier.";
+
+const browserModpackInstallError =
+  "L'installation réelle des modpacks nécessite l'application Windows. L'aperçu navigateur ne copie aucun fichier.";
 
 export const modsIpc = {
   async search(
@@ -260,5 +340,43 @@ export const assetsIpc = {
       profileId,
       projectId,
     });
+  },
+};
+
+export const modpacksIpc = {
+  async search(
+    query: string,
+    mcVersion: string,
+    loader: LoaderKind,
+    offset = 0,
+  ): Promise<ModSearchResult> {
+    if (!isTauri) return browserModpackSearch(query, mcVersion, loader, offset);
+    return invoke<ModSearchResult>("search_modpacks", {
+      query,
+      mcVersion,
+      loader,
+      offset,
+      limit: PAGE_SIZE,
+    });
+  },
+
+  async install(profileId: string, projectId: string): Promise<ModpackInstallReport> {
+    if (!isTauri) throw new Error(browserModpackInstallError);
+    return invoke<ModpackInstallReport>("install_modpack", {
+      profileId,
+      projectId,
+    });
+  },
+
+  async getInstalled(profileId: string): Promise<InstalledModpack | null> {
+    if (!isTauri) return null;
+    return invoke<InstalledModpack | null>("get_installed_modpack", {
+      profileId,
+    });
+  },
+
+  async remove(profileId: string): Promise<ModpackRemovalReport> {
+    if (!isTauri) throw new Error(browserModpackInstallError);
+    return invoke<ModpackRemovalReport>("remove_modpack", { profileId });
   },
 };

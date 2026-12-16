@@ -3,7 +3,7 @@ name = "core-mods"
 version = "0.1.0"
 edition = "2021"
 license = "MIT"
-description = "Mods, packs de textures et shaders Modrinth : recherche, dépendances et installation"
+description = "Mods, modpacks, packs de textures et shaders Modrinth : recherche, dépendances et installation"
 
 [dependencies]
 eclat-core = { path = "../eclat-core" }
@@ -17,6 +17,7 @@ tokio-util = "0.7"
 sha1 = "0.11"
 hex = "0.4"
 chrono = { version = "0.4", features = ["serde"] }
+zip = "9"
 
 [dev-dependencies]
 wiremock = "0.6"
