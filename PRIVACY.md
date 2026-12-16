@@ -7,7 +7,8 @@ L'application n'utilise ni outil d'analyse, ni cookie, ni publicité.
 
 L'application range ses données dans `%APPDATA%\EclatLauncher` :
 
-- `eclat.db` : profils, réglages et versions installées ;
+- `eclat.db` : profils, réglages, versions installées, sessions de jeu
+  (statistiques locales) et badges débloqués ;
 - `instances\<profil>` : mondes, mods, options et captures ;
 - `backups` : sauvegardes de mondes ;
 - `shared` : fichiers Minecraft, bibliothèques et Java téléchargés ;
@@ -19,6 +20,13 @@ L'application range ses données dans `%APPDATA%\EclatLauncher` :
 Le stockage local de la WebView garde la date de la dernière vérification des
 mises à jour. L'aperçu navigateur de développement garde en plus des données
 simulées dans le stockage local du navigateur.
+
+Les statistiques de jeu (durées, dates, version, chargeur) et les badges sont
+calculés et conservés uniquement dans `eclat.db` sur ce PC. Ils ne sont jamais
+envoyés sur Internet et ne sont pas inclus dans l'export complet. Les badges
+sont facultatifs : l'option « Activer les badges » des Paramètres masque leur
+onglet et coupe leurs animations et leurs sons, sans supprimer les
+statistiques locales.
 
 L'export complet (« Exporter tout ») crée un fichier `.zip` en clair qui contient
 les profils, les réglages et les sauvegardes de mondes. Garde ce fichier en

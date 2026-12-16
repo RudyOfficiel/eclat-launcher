@@ -1,6 +1,7 @@
 mod commands;
 mod commands_backup;
 mod commands_mods;
+mod commands_stats;
 mod commands_system;
 mod commands_update;
 mod state;
@@ -44,6 +45,8 @@ pub fn run() {
             commands::start_install,
             commands::start_launch,
             commands::cancel_job,
+            commands_stats::get_player_stats,
+            commands_stats::get_badges,
             commands_backup::list_backups,
             commands_backup::create_backup,
             commands_backup::restore_backup,

@@ -5,7 +5,7 @@ use rusqlite::Connection;
 
 use crate::error::EclatError;
 
-pub const SCHEMA_VERSION: i64 = 3;
+pub const SCHEMA_VERSION: i64 = 4;
 
 #[derive(Debug, Clone)]
 pub struct Database {
@@ -112,6 +112,36 @@ impl Database {
             )?;
         }
 
+        if version < 4 {
+            connection.execute_batch(
+                r#"
+                BEGIN;
+                CREATE TABLE IF NOT EXISTS play_sessions (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    profile_id TEXT NOT NULL,
+                    version_id TEXT NOT NULL,
+                    loader TEXT NOT NULL,
+                    started_at TEXT NOT NULL,
+                    ended_at TEXT,
+                    duration_seconds INTEGER NOT NULL DEFAULT 0,
+                    ok INTEGER NOT NULL DEFAULT 0,
+                    FOREIGN KEY (profile_id) REFERENCES profiles(id) ON DELETE CASCADE
+                );
+                CREATE INDEX IF NOT EXISTS idx_play_sessions_profile_started
+                    ON play_sessions(profile_id, started_at DESC);
+                CREATE TABLE IF NOT EXISTS unlocked_badges (
+                    profile_id TEXT NOT NULL,
+                    badge_id TEXT NOT NULL,
+                    unlocked_at TEXT NOT NULL,
+                    PRIMARY KEY (profile_id, badge_id),
+                    FOREIGN KEY (profile_id) REFERENCES profiles(id) ON DELETE CASCADE
+                );
+                PRAGMA user_version = 4;
+                COMMIT;
+                "#,
+            )?;
+        }
+
         Ok(())
     }
 }
@@ -158,6 +188,17 @@ mod tests {
             .filter_map(Result::ok)
             .collect();
         assert!(columns.iter().any(|column| column == "player_name"));
+
+        for table in ["play_sessions", "unlocked_badges"] {
+            let count: i64 = connection
+                .query_row(
+                    "SELECT count(*) FROM sqlite_master WHERE type = 'table' AND name = ?1",
+                    [table],
+                    |row| row.get(0),
+                )
+                .expect("stats table");
+            assert_eq!(count, 1, "table {table}");
+        }
     }
 
     #[test]

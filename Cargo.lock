@@ -397,6 +397,20 @@ dependencies = [
 ]
 
 [[package]]
+name = "core-stats"
+version = "0.1.0"
+dependencies = [
+ "chrono",
+ "core-mods",
+ "core-profiles",
+ "eclat-core",
+ "rusqlite",
+ "serde",
+ "serde_json",
+ "tempfile",
+]
+
+[[package]]
 name = "core-system"
 version = "0.1.0"
 dependencies = [

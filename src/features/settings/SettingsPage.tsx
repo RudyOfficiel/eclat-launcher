@@ -3,6 +3,7 @@ import type { ReactNode } from "react";
 import type { LucideIcon } from "lucide-react";
 import {
   Archive,
+  Award,
   Check,
   Coffee,
   Download,
@@ -871,7 +872,7 @@ export function SettingsPage() {
             )}
             {!isTauri && (
               <p className="mt-2.5 text-[11px] leading-relaxed text-subtle">
-                Aperçu navigateur : la version 0.5.0 et son téléchargement sont
+                Aperçu navigateur : la version 0.6.0 et son téléchargement sont
                 simulés pour montrer l'interface. La vraie mise à jour demande
                 l'application Windows.
               </p>
@@ -903,6 +904,19 @@ export function SettingsPage() {
             description="Affiche les arguments JVM et les options techniques."
             checked={form.advancedMode}
             onChange={(value) => patch({ advancedMode: value })}
+          />
+        </Section>
+
+        <Section
+          icon={Award}
+          title="Badges et récompenses"
+          description="Des badges locaux facultatifs, avec animations et sons au déblocage."
+        >
+          <ToggleRow
+            title="Activer les badges"
+            description="Affiche l'onglet Badges et déclenche les animations et les sons de déblocage. Les statistiques restent enregistrées localement même si les badges sont désactivés."
+            checked={form.badgesEnabled}
+            onChange={(value) => patch({ badgesEnabled: value })}
           />
         </Section>
 

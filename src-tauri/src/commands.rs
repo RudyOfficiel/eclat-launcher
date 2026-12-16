@@ -14,6 +14,7 @@ use core_profiles::{
     model::{LoaderKind, NewProfile, Profile},
     repo::ProfileRepo,
 };
+use core_stats::{evaluate_badges, finish_session, start_session, BadgeUnlockedEvent};
 use downloader::DownloadProgress;
 use eclat_core::{
     db::Database,
@@ -680,6 +681,11 @@ pub async fn start_launch(
         if cancel.is_cancelled() {
             let _ = child.kill();
         }
+        let session_id = if cancel.is_cancelled() {
+            None
+        } else {
+            start_session(&state.db, &profile.id, &version_id, profile.loader.as_str()).ok()
+        };
 
         let _ = std::fs::create_dir_all(state.paths.logs_dir());
         let logs_dir = state.paths.logs_dir();
@@ -715,7 +721,15 @@ pub async fn start_launch(
             Arc::clone(&log_file),
         );
 
-        let status = child.wait();
+        // Attendre la fin de Minecraft dans un thread bloquant dédié pour ne
+        // pas immobiliser un worker Tokio pendant toute la partie.
+        let status = match tauri::async_runtime::spawn_blocking(move || child.wait()).await {
+            Ok(result) => result,
+            Err(error) => Err(std::io::Error::new(
+                std::io::ErrorKind::Other,
+                error.to_string(),
+            )),
+        };
         if let Some(handle) = stdout_thread {
             let _ = handle.join();
         }
@@ -742,6 +756,26 @@ pub async fn start_launch(
             }
         };
         emit_finished(&app_for_task, &job_id_for_task, "launch", ok, &message);
+        if let Some(session_id) = session_id {
+            let _ = finish_session(&state.db, session_id, ok);
+            if let Ok(summary) = evaluate_badges(&state.db, &state.paths, &profile.id) {
+                if !summary.newly_unlocked.is_empty() {
+                    let badges_enabled = SettingsStore::new(&state.db)
+                        .load()
+                        .map(|settings| settings.badges_enabled)
+                        .unwrap_or(true);
+                    if badges_enabled {
+                        let _ = app_for_task.emit(
+                            "badge://unlocked",
+                            BadgeUnlockedEvent {
+                                profile_id: profile.id.clone(),
+                                badges: summary.newly_unlocked,
+                            },
+                        );
+                    }
+                }
+            }
+        }
         state.jobs.finish(&job_id_for_task);
     });
 

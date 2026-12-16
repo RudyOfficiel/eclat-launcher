@@ -1,6 +1,6 @@
 [package]
 name = "eclat-launcher"
-version = "0.4.3"
+version = "0.5.0"
 description = "Éclat Launcher — launcher Minecraft Java Edition"
 edition = "2021"
 rust-version = "1.77.2"
@@ -29,6 +29,7 @@ core-loaders = { path = "../crates/core-loaders" }
 core-mods = { path = "../crates/core-mods" }
 core-backup = { path = "../crates/core-backup" }
 core-system = { path = "../crates/core-system" }
+core-stats = { path = "../crates/core-stats" }
 tokio = { version = "1", features = ["sync", "time"] }
 tokio-util = "0.7"
 uuid = { version = "1", features = ["v4"] }

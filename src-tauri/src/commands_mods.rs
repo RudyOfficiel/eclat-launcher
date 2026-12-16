@@ -4,8 +4,10 @@ use core_mods::{
     InstalledMod, ModSearchResult, ModrinthClient,
 };
 use core_profiles::{model::LoaderKind, repo::ProfileRepo};
+use core_stats::{evaluate_badges, BadgeUnlockedEvent};
 use eclat_core::error::{CommandError, EclatError};
-use tauri::State;
+use eclat_core::settings::SettingsStore;
+use tauri::{AppHandle, Emitter, State};
 
 use crate::state::{AppState, JobManager};
 
@@ -59,6 +61,7 @@ pub async fn search_mods(
 
 #[tauri::command]
 pub async fn install_mod(
+    app: AppHandle,
     state: State<'_, AppState>,
     profile_id: String,
     project_id: String,
@@ -79,9 +82,34 @@ pub async fn install_mod(
     };
     let _guard = state.try_data_lock().map_err(CommandError::from)?;
     let api = api()?;
-    install_modrinth_mod(&api, &state.paths, &profile, &project_id)
+    let report = install_modrinth_mod(&api, &state.paths, &profile, &project_id)
         .await
-        .map_err(CommandError::from)
+        .map_err(CommandError::from)?;
+    let db = state.db.clone();
+    let paths = state.paths.clone();
+    let stats_profile_id = profile_id.clone();
+    if let Ok(Ok(summary)) = tauri::async_runtime::spawn_blocking(move || {
+        evaluate_badges(&db, &paths, &stats_profile_id)
+    })
+    .await
+    {
+        if !summary.newly_unlocked.is_empty() {
+            let badges_enabled = SettingsStore::new(&state.db)
+                .load()
+                .map(|settings| settings.badges_enabled)
+                .unwrap_or(true);
+            if badges_enabled {
+                let _ = app.emit(
+                    "badge://unlocked",
+                    BadgeUnlockedEvent {
+                        profile_id,
+                        badges: summary.newly_unlocked,
+                    },
+                );
+            }
+        }
+    }
+    Ok(report)
 }
 
 #[tauri::command]

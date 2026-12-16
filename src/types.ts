@@ -16,6 +16,7 @@ export interface Settings {
   language: string;
   animations: boolean;
   sounds: boolean;
+  badgesEnabled: boolean;
   minecraftDir: string | null;
   profilesDir: string | null;
   defaultRamMb: number;
@@ -160,4 +161,67 @@ export interface UpdateProgress {
   downloaded: number;
   total: number;
   percent: number;
+}
+
+export interface DailyPlaytime {
+  date: string;
+  seconds: number;
+}
+
+export interface PlaySession {
+  id: number;
+  profileId: string;
+  versionId: string;
+  loader: string;
+  startedAt: string;
+  endedAt: string | null;
+  durationSeconds: number;
+  ok: boolean;
+}
+
+export interface PlayerStats {
+  profileId: string;
+  totalSeconds: number;
+  totalSessions: number;
+  longestSessionSeconds: number;
+  averageSessionSeconds: number;
+  daysPlayed: number;
+  currentStreakDays: number;
+  bestStreakDays: number;
+  firstPlayedAt: string | null;
+  lastPlayedAt: string | null;
+  favoriteVersion: string | null;
+  favoriteLoader: string | null;
+  modsInstalled: number;
+  worldsCount: number;
+  bestDaySeconds: number;
+  bestDayDate: string | null;
+  daily: DailyPlaytime[];
+  recentSessions: PlaySession[];
+}
+
+export interface BadgeState {
+  id: string;
+  title: string;
+  description: string;
+  tier: string;
+  icon: string;
+  unit: string;
+  unlocked: boolean;
+  unlockedAt: string | null;
+  progress: number;
+  target: number;
+  progressPercent: number;
+}
+
+export interface BadgeSummary {
+  badges: BadgeState[];
+  unlockedCount: number;
+  totalCount: number;
+  newlyUnlocked: BadgeState[];
+}
+
+export interface BadgeUnlockedEvent {
+  profileId: string;
+  badges: BadgeState[];
 }

@@ -97,7 +97,7 @@ jobs:
           }
           $expected = $tag.Substring(1)
           $pkg = (Get-Content package.json -Raw | ConvertFrom-Json).version
-          $lock = (Get-Content package-lock.json -Raw | ConvertFrom-Json).version
+          $lock = (Get-Content package-lock.json -Raw | ConvertFrom-Json -AsHashtable)['version']
           $conf = (Get-Content src-tauri/tauri.conf.json -Raw | ConvertFrom-Json).version
           $cargoLine = Select-String -Path src-tauri/Cargo.toml -Pattern '^version\s*=\s*"([^"]+)"' | Select-Object -First 1
           if (-not $cargoLine) { throw "Version introuvable dans src-tauri/Cargo.toml." }

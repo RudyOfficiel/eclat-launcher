@@ -1,5 +1,5 @@
-import { useEffect, useRef, useState } from "react";
-import { CircleAlert } from "lucide-react";
+import { lazy, Suspense, useEffect, useRef, useState } from "react";
+import { CircleAlert, Loader2 } from "lucide-react";
 import { MotionConfig } from "motion/react";
 import {
   HashRouter,
@@ -13,20 +13,62 @@ import { AppShell } from "./components/layout/AppShell";
 import { Button } from "./components/ui/Button";
 import { Card } from "./components/ui/Card";
 import { TooltipProvider } from "./components/ui/Tooltip";
-import { BackupsPage } from "./features/backups/BackupsPage";
-import { DownloadsPage } from "./features/downloads/DownloadsPage";
-import { HardwarePage } from "./features/hardware/HardwarePage";
-import { HomePage } from "./features/home/HomePage";
-import { LogsPage } from "./features/logs/LogsPage";
-import { ModsPage } from "./features/mods/ModsPage";
-import { OptimizePage } from "./features/optimize/OptimizePage";
-import { ProfilesPage } from "./features/profiles/ProfilesPage";
-import { SettingsPage } from "./features/settings/SettingsPage";
-import { VersionsPage } from "./features/versions/VersionsPage";
 import { useTheme } from "./hooks/useTheme";
 import { setSoundsEnabled, sounds } from "./lib/sound";
 import { useAppStore } from "./stores/app";
 import { useUpdatesStore } from "./stores/updates";
+
+// Chargement différé des pages : le bundle initial reste léger et chaque
+// onglet n'est téléchargé qu'au premier affichage.
+const HomePage = lazy(() =>
+  import("./features/home/HomePage").then((module) => ({ default: module.HomePage })),
+);
+const ProfilesPage = lazy(() =>
+  import("./features/profiles/ProfilesPage").then((module) => ({ default: module.ProfilesPage })),
+);
+const VersionsPage = lazy(() =>
+  import("./features/versions/VersionsPage").then((module) => ({ default: module.VersionsPage })),
+);
+const ModsPage = lazy(() =>
+  import("./features/mods/ModsPage").then((module) => ({ default: module.ModsPage })),
+);
+const OptimizePage = lazy(() =>
+  import("./features/optimize/OptimizePage").then((module) => ({ default: module.OptimizePage })),
+);
+const HardwarePage = lazy(() =>
+  import("./features/hardware/HardwarePage").then((module) => ({ default: module.HardwarePage })),
+);
+const DownloadsPage = lazy(() =>
+  import("./features/downloads/DownloadsPage").then((module) => ({ default: module.DownloadsPage })),
+);
+const LogsPage = lazy(() =>
+  import("./features/logs/LogsPage").then((module) => ({ default: module.LogsPage })),
+);
+const BackupsPage = lazy(() =>
+  import("./features/backups/BackupsPage").then((module) => ({ default: module.BackupsPage })),
+);
+const StatsPage = lazy(() =>
+  import("./features/stats/StatsPage").then((module) => ({ default: module.StatsPage })),
+);
+const BadgesPage = lazy(() =>
+  import("./features/badges/BadgesPage").then((module) => ({ default: module.BadgesPage })),
+);
+const SettingsPage = lazy(() =>
+  import("./features/settings/SettingsPage").then((module) => ({ default: module.SettingsPage })),
+);
+
+function PageLoader() {
+  return (
+    <div
+      className="flex min-h-[45vh] items-center justify-center"
+      role="status"
+      aria-live="polite"
+    >
+      <Loader2 className="h-5 w-5 animate-spin text-accent" />
+      <span className="sr-only">Chargement de la page…</span>
+    </div>
+  );
+}
 
 function Splash() {
   return (
@@ -147,19 +189,23 @@ export default function App() {
         <HashRouter>
           <RouteSounds />
           <AppShell>
-            <Routes>
-              <Route path="/" element={<HomePage />} />
-              <Route path="/profiles" element={<ProfilesPage />} />
-              <Route path="/versions" element={<VersionsPage />} />
-              <Route path="/mods" element={<ModsPage />} />
-              <Route path="/optimize" element={<OptimizePage />} />
-              <Route path="/hardware" element={<HardwarePage />} />
-              <Route path="/downloads" element={<DownloadsPage />} />
-              <Route path="/logs" element={<LogsPage />} />
-              <Route path="/backups" element={<BackupsPage />} />
-              <Route path="/settings" element={<SettingsPage />} />
-              <Route path="*" element={<NotFoundPage />} />
-            </Routes>
+            <Suspense fallback={<PageLoader />}>
+              <Routes>
+                <Route path="/" element={<HomePage />} />
+                <Route path="/profiles" element={<ProfilesPage />} />
+                <Route path="/versions" element={<VersionsPage />} />
+                <Route path="/mods" element={<ModsPage />} />
+                <Route path="/stats" element={<StatsPage />} />
+                <Route path="/badges" element={<BadgesPage />} />
+                <Route path="/optimize" element={<OptimizePage />} />
+                <Route path="/hardware" element={<HardwarePage />} />
+                <Route path="/downloads" element={<DownloadsPage />} />
+                <Route path="/logs" element={<LogsPage />} />
+                <Route path="/backups" element={<BackupsPage />} />
+                <Route path="/settings" element={<SettingsPage />} />
+                <Route path="*" element={<NotFoundPage />} />
+              </Routes>
+            </Suspense>
           </AppShell>
         </HashRouter>
       </MotionConfig>

@@ -2,16 +2,19 @@ import { invoke } from "@tauri-apps/api/core";
 import type {
   AppInfo,
   AppPathsInfo,
+  BadgeSummary,
   DeleteProfileReport,
   ExportAllReport,
   ImportAllReport,
   InstalledVersion,
   JavaInstallation,
   NewProfile,
+  PlayerStats,
   Profile,
   Settings,
   VersionSummary,
 } from "../types";
+import { MOCK_BADGE_CATALOG } from "./badgeCatalog";
 import { DEFAULT_PROFILE, DEFAULT_SETTINGS } from "./defaults";
 
 /**
@@ -285,6 +288,51 @@ function mockGetAppPaths(): AppPathsInfo {
   };
 }
 
+function mockGetPlayerStats(profileId: string): PlayerStats {
+  const profile = mockListProfiles().find((item) => item.id === profileId);
+  if (!profile) throw new Error("Ce profil n'existe pas.");
+  const today = new Date();
+  const daily = Array.from({ length: 14 }, (_, index) => {
+    const date = new Date(today);
+    date.setDate(today.getDate() - (13 - index));
+    const month = String(date.getMonth() + 1).padStart(2, "0");
+    const day = String(date.getDate()).padStart(2, "0");
+    return { date: `${date.getFullYear()}-${month}-${day}`, seconds: 0 };
+  });
+  return {
+    profileId,
+    totalSeconds: 0,
+    totalSessions: 0,
+    longestSessionSeconds: 0,
+    averageSessionSeconds: 0,
+    daysPlayed: 0,
+    currentStreakDays: 0,
+    bestStreakDays: 0,
+    firstPlayedAt: null,
+    lastPlayedAt: null,
+    favoriteVersion: null,
+    favoriteLoader: null,
+    modsInstalled: 0,
+    worldsCount: 0,
+    bestDaySeconds: 0,
+    bestDayDate: null,
+    daily,
+    recentSessions: [],
+  };
+}
+
+function mockGetBadges(profileId: string): BadgeSummary {
+  const profile = mockListProfiles().find((item) => item.id === profileId);
+  if (!profile) throw new Error("Ce profil n'existe pas.");
+  const badges = MOCK_BADGE_CATALOG.map((badge) => ({ ...badge }));
+  return {
+    badges,
+    unlockedCount: 0,
+    totalCount: badges.length,
+    newlyUnlocked: [],
+  };
+}
+
 const browserOnlyError =
   "L'installation et le lancement réels nécessitent l'application Windows. L'aperçu navigateur ne simule rien.";
 const browserTransferError =
@@ -383,9 +431,19 @@ export const ipc = {
     return invoke<boolean>("cancel_job", { jobId });
   },
 
+  async getPlayerStats(profileId: string): Promise<PlayerStats> {
+    if (!isTauri) return mockGetPlayerStats(profileId);
+    return invoke<PlayerStats>("get_player_stats", { profileId });
+  },
+
+  async getBadges(profileId: string): Promise<BadgeSummary> {
+    if (!isTauri) return mockGetBadges(profileId);
+    return invoke<BadgeSummary>("get_badges", { profileId });
+  },
+
   async appInfo(): Promise<AppInfo> {
     if (!isTauri) {
-      return { version: "0.4.3", platform: "web-preview" };
+      return { version: "0.5.0", platform: "web-preview" };
     }
     return invoke<AppInfo>("app_info");
   },

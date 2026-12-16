@@ -2,6 +2,7 @@ import { useState } from "react";
 import type { FormEvent } from "react";
 import {
   Archive,
+  BarChart3,
   Cpu,
   Download,
   FileText,
@@ -12,6 +13,7 @@ import {
   Puzzle,
   Settings,
   Sparkles,
+  Trophy,
   UserRound,
   Users,
 } from "lucide-react";
@@ -47,7 +49,7 @@ interface NavGroup {
 
 const PLAYER_NAME_PATTERN = /^[A-Za-z0-9_]{3,16}$/;
 
-const groups: NavGroup[] = [
+const baseGroups: NavGroup[] = [
   {
     label: "Jouer",
     items: [
@@ -87,6 +89,19 @@ export function Sidebar() {
 
   const initial = (Array.from((profile?.name ?? "É").trim())[0] ?? "É").toUpperCase();
   const playerName = profile?.playerName ?? settings.localUsername;
+  const groups: NavGroup[] = [
+    baseGroups[0],
+    {
+      label: "Progression",
+      items: [
+        { to: "/stats", label: "Statistiques", icon: BarChart3 },
+        ...(settings.badgesEnabled
+          ? [{ to: "/badges", label: "Badges", icon: Trophy }]
+          : []),
+      ],
+    },
+    ...baseGroups.slice(1),
+  ];
 
   function openRename() {
     if (!profile) return;
@@ -262,7 +277,7 @@ export function Sidebar() {
               Créé par{" "}
               <span className="font-semibold text-muted">Rudy</span>
             </span>
-            <span className="text-[10px] text-subtle">v0.4.3</span>
+            <span className="text-[10px] text-subtle">v0.5.0</span>
           </div>
         </div>
       </aside>

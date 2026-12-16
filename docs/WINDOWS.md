@@ -56,7 +56,7 @@ npm run desktop:build
 Fichier produit :
 
 ```text
-src-tauri\target\release\bundle\nsis\Eclat Launcher_0.4.3_x64-setup.exe
+src-tauri\target\release\bundle\nsis\Eclat Launcher_0.5.0_x64-setup.exe
 ```
 
 L'installeur s'installe en mode « utilisateur courant », sans droits
@@ -106,7 +106,7 @@ launchers installés ne peuvent plus recevoir de mise à jour automatique.
 
 ### Publier une version
 
-1. Mets le même numéro de version (exemple `0.4.3`) dans `package.json`,
+1. Mets le même numéro de version (exemple `0.5.0`) dans `package.json`,
    `package-lock.json`, `src-tauri/Cargo.toml`, `src-tauri/Cargo.lock`,
    `src-tauri/tauri.conf.json`, `src/components/layout/Sidebar.tsx`,
    `src/lib/ipc.ts` et `src/lib/updates.ts` (aperçu).
@@ -114,13 +114,13 @@ launchers installés ne peuvent plus recevoir de mise à jour automatique.
 3. Envoie le code sur `main` et attends une CI verte.
 4. Crée et envoie l'étiquette :
    ```powershell
-   git tag v0.4.3
-   git push origin v0.4.3
+   git tag v0.5.0
+   git push origin v0.5.0
    ```
 5. Le workflow vérifie les versions, construit et signe l'installeur, puis crée
    la Release avec l'installeur, sa signature `.sig` et `latest.json`. GitHub
    remplace les espaces du nom de l'asset par des points
-   (`Eclat.Launcher_0.4.3_x64-setup.exe`) ; `latest.json` pointe vers ce nom.
+   (`Eclat.Launcher_0.5.0_x64-setup.exe`) ; `latest.json` pointe vers ce nom.
 
 La mise à jour automatique lit
 `https://github.com/RudyOfficiel/eclat-launcher/releases/latest/download/latest.json`.
@@ -130,8 +130,10 @@ version de l'application ; la configuration exige une version signée
 (`requireSignedVersion`).
 
 Les versions 0.4.0 à 0.4.2 ont été compilées et publiées avec succès (voir
-l'onglet Actions et les Releases). La 0.4.3 doit encore être compilée par la CI
-et testée sur un PC Windows.
+l'onglet Actions et les Releases). Le contrôle de version de la 0.4.3 a échoué
+sous PowerShell 7 à cause de la clé vide `packages[""]` de `package-lock.json` ;
+il est corrigé dans la 0.5.0 avec `ConvertFrom-Json -AsHashtable`. La 0.5.0 est
+compilée par la CI et reste à tester sur un PC Windows réel.
 
 ## 5. Comportement de l'installeur et désinstallation
 
@@ -190,7 +192,7 @@ et testée sur un PC Windows.
   développement.
 - Le jeu ne démarre pas : lis le message affiché par Éclat, vérifie le chemin
   Java dans Paramètres et ouvre Journaux pour chercher la première erreur.
-- Base ou réglages abîmés : la 0.4.3 met la base en cause de côté
+- Base ou réglages abîmés : la 0.5.0 met la base en cause de côté
   (`eclat.db.corrupt-*`) ou remet les réglages par défaut, puis repart sur des
   données saines. Conserve les fichiers `*.corrupt-*` si tu veux aider au
   diagnostic.

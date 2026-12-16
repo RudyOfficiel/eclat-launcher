@@ -119,4 +119,16 @@ export const sounds = {
   error(): void {
     tone({ freq: 233, endFreq: 174, duration: 0.2, type: "triangle", gain: 0.032 });
   },
+  badge(tier = "bronze"): void {
+    // Petit arpège de victoire, plus riche pour les paliers élevés.
+    tone({ freq: 523.25, duration: 0.16, type: "triangle", gain: 0.04 });
+    tone({ freq: 659.25, duration: 0.16, type: "triangle", gain: 0.038, delay: 0.09 });
+    tone({ freq: 783.99, duration: 0.18, type: "triangle", gain: 0.036, delay: 0.18 });
+    tone({ freq: 1046.5, duration: 0.34, type: "sine", gain: 0.042, delay: 0.27 });
+    tone({ freq: 1318.51, duration: 0.42, type: "sine", gain: 0.024, delay: 0.34 });
+    if (tier === "gold" || tier === "platinum" || tier === "special") {
+      tone({ freq: 392, duration: 0.5, type: "triangle", gain: 0.022, delay: 0.27 });
+      tone({ freq: 1567.98, duration: 0.55, type: "sine", gain: 0.018, delay: 0.42 });
+    }
+  },
 };

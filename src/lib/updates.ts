@@ -8,13 +8,13 @@ export const RELEASES_URL =
 
 /** Version fictive de l'aperçu navigateur : montre l'interface sans mentir. */
 const MOCK_UPDATE: UpdateInfo = {
-  currentVersion: "0.4.3",
-  version: "0.5.0",
+  currentVersion: "0.5.0",
+  version: "0.6.0",
   notes: [
+    "Aperçu navigateur : simulation d'une mise à jour disponible",
     "Téléchargement animé et installation en un clic depuis le launcher",
     "Vérification automatique au démarrage, au plus une fois par 24 h",
     "Message clair et lien de secours vers GitHub si la mise à jour échoue",
-    "Profils, réglages et sauvegardes de mondes conservés",
   ].join("\n"),
 };
 

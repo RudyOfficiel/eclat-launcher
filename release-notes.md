@@ -1,13 +1,21 @@
-- Sécurité des sauvegardes : l'import complet n'applique plus le chemin Java ni les arguments JVM de l'archive ; la restauration est limitée aux dossiers prévus (mondes, réglages, packs, shaders, captures) et les archives trop grosses ou avec trop de fichiers sont refusées.
-- Sécurité des mods : le manifeste local est validé (plus de suppression ou de lecture hors du dossier mods) et l'empreinte SHA-1 est obligatoire avant d'installer un fichier.
-- Forge et NeoForge : l'empreinte SHA-1 de l'installateur officiel est désormais exigée ; sans elle, l'installation s'arrête. Les bibliothèques avec classifieurs sont aussi téléchargées.
-- Export complet : l'emplacement doit être un fichier `.zip` hors du dossier de données, et l'archive est écrite puis renommée sans écrasement silencieux.
-- Téléchargements et Java : URLs HTTPS contrôlées, redirections limitées, plafonds de taille et d'entrées, nettoyage des fichiers temporaires ; les bibliothèques de loaders sans empreinte dans leurs métadonnées sont vérifiées avec le fichier `.sha1` de leur dépôt Maven ; un Java personnalisé doit être `java.exe` ou `javaw.exe` et sa détection a un délai maximal.
-- Profils : modifier un profil ne perd plus sa version de loader ; changer la version via « Utiliser » réinitialise le loader ; installer une version depuis l'onglet Versions ne change plus le profil actif.
-- Lancement : la largeur et la hauteur choisies dans Paramètres sont transmises au jeu en mode fenêtré, les chemins Windows dans les arguments JVM gardent leurs antislashs et les arguments JVM ne peuvent plus casser le classpath.
-- Sauvegardes : la restauration fonctionne sur un profil neuf ou importé, et le dialogue indique exactement ce qui est remplacé.
-- Interface : une tâche terminée ne reste plus bloquée à l'écran, l'activation d'un profil échouée n'affiche plus « Profil actif », les modifications de Paramètres ne sont plus perdues en cas d'échec d'enregistrement, les journaux « En direct » s'arrêtent à la fin du jeu et la liste des mods suit le changement de profil.
-- Démarrage : une base abîmée est mise de côté (`*.corrupt-*`) et les réglages illisibles sont remplacés par les valeurs par défaut, au lieu d'empêcher le lancement sans message.
-- Mise à jour : la version signée est exigée, un délai limite les attentes réseau, l'installation est bloquée pendant une partie ou une installation et les messages d'erreur sont plus justes.
-- Accessibilité et textes : contrastes renforcés en thème clair, erreurs de formulaire annoncées, focus clavier visible, étape de progression en français, aide de la RAM harmonisée (1 à 64 Go), mention Mojang toujours visible.
-- Publication : licence MIT ajoutée, workflow GitHub durci (permissions minimales, actions épinglées, secrets seulement pour les versions étiquetées, contrôle entre l'étiquette et le numéro de version), désinstalleur qui supprime réellement `%APPDATA%\EclatLauncher` si la case est cochée, documentation publique et politique de confidentialité.
+## Éclat Launcher 0.5.0
+
+### Statistiques locales
+- Nouvel onglet **Statistiques** : temps de jeu total, parties terminées, plus longue session, moyenne par partie, jours joués, série actuelle et record, meilleur jour, version et chargeur favoris, mods installés et mondes détectés.
+- Graphique des 14 derniers jours et historique des 10 dernières parties.
+- Chaque partie est enregistrée dans la base SQLite locale au lancement puis à la fermeture de Minecraft ; aucune donnée n'est envoyée sur Internet.
+
+### Badges facultatifs
+- Nouvel onglet **Badges**, séparé des Statistiques et désactivable dans Paramètres.
+- 20 badges : paliers de temps de jeu (1 h, 2 h, 5 h, 10 h, 25 h, 50 h et 100 h), nombre de parties, séries de jours, marathon de 2 h, mods installés, versions explorées et oiseau de nuit.
+- Célébration animée (confettis, halo, apparition) et son de déblocage ; le tout respecte les réglages Animations et Effets sonores.
+- Les badges sont évalués après chaque partie et chaque installation de mod ; les déblocages sont conservés par profil et supprimés avec lui.
+
+### Fluidité et performance
+- Chargement différé des pages : le bundle initial reste léger et chaque onglet n'est chargé qu'à son premier affichage.
+- L'attente de la fermeture de Minecraft ne bloque plus un worker Tokio.
+- Orbes de fond plus légers (flou réduit, `contain: paint`) et animations désactivables.
+
+### Auteur, licence et publication
+- Licence MIT complétée avec les informations publiques de l'auteur (RudyOfficiel et son profil GitHub) et section Auteur dans le README.
+- Workflow de publication corrigé : le contrôle de version lit `package-lock.json` avec `ConvertFrom-Json -AsHashtable`, car PowerShell 7 refusait la clé vide `packages[""]`.

@@ -19,6 +19,7 @@ pub struct Settings {
     pub language: String,
     pub animations: bool,
     pub sounds: bool,
+    pub badges_enabled: bool,
     pub minecraft_dir: Option<String>,
     pub profiles_dir: Option<String>,
     pub default_ram_mb: u32,
@@ -44,6 +45,7 @@ impl Default for Settings {
             language: "fr".to_string(),
             animations: true,
             sounds: true,
+            badges_enabled: true,
             minecraft_dir: None,
             profiles_dir: None,
             default_ram_mb: 4096,
@@ -225,6 +227,7 @@ mod tests {
         assert_eq!(settings.language, "fr");
         assert_eq!(settings.default_ram_mb, 4096);
         assert!(settings.sounds);
+        assert!(settings.badges_enabled);
     }
 
     #[test]

@@ -22,7 +22,7 @@ Interface React en français, moteur Rust, application Tauri 2.
 La dernière version publiée se trouve dans les
 [Releases GitHub](https://github.com/RudyOfficiel/eclat-launcher/releases/latest).
 Télécharge l'installeur publié (par exemple
-`Eclat.Launcher_0.4.3_x64-setup.exe` : GitHub remplace les espaces du nom par
+`Eclat.Launcher_0.5.0_x64-setup.exe` : GitHub remplace les espaces du nom par
 des points) et lance-le.
 
 - L'installeur s'installe pour l'utilisateur courant, sans droits
@@ -93,6 +93,22 @@ ces connexions. La connexion Microsoft n'est pas disponible dans cette version.
 - **Matériel et optimisation** : CPU, RAM et disque réels, usage en direct,
   RAM de jeu recommandée et arguments G1. Aucun gain de FPS n'est promis ; le
   GPU est annoncé indisponible.
+- **Statistiques locales** : onglet dédié avec temps de jeu total, parties
+  terminées, plus longue session, moyenne, jours joués, série actuelle et
+  record, meilleur jour, version et chargeur favoris, mods installés, mondes
+  détectés, graphique des 14 derniers jours et historique des 10 dernières
+  parties. Chaque partie est enregistrée dans la base SQLite locale au
+  lancement et à la fermeture de Minecraft ; rien n'est envoyé sur Internet.
+- **Badges facultatifs** : onglet séparé des Statistiques, avec 20 badges
+  (paliers de temps de jeu 1 h, 2 h, 5 h, 10 h, 25 h, 50 h et 100 h, nombre de
+  parties, séries de jours, marathon de 2 h, mods installés, versions
+  explorées et oiseau de nuit). Un déblocage déclenche une célébration animée
+  et un son. Les badges se désactivent dans Paramètres : l'onglet est masqué
+  et aucun son ni animation n'est déclenché. Les statistiques restent
+  enregistrées localement.
+- **Fluidité et performance** : pages chargées à la demande (le bundle initial
+  reste léger), attente de la fermeture de Minecraft hors des workers Tokio,
+  orbes de fond allégés et animations respectant le réglage d'accessibilité.
 - **Interface** : thème sombre par défaut, thème clair, couleur d'accent,
   animations légères, petits sons synthétisés désactivables, barre latérale
   adaptée jusqu'à 1000 × 600. La fenêtre s'ouvre en 1240 × 720.
@@ -159,6 +175,7 @@ crates/core-loaders/    Fabric, Quilt, Forge, NeoForge
 crates/core-mods/       recherche Modrinth, dépendances, installation
 crates/core-backup/     archives zip, restauration, import/export
 crates/core-system/     matériel réel et recommandations
+crates/core-stats/      statistiques locales, sessions et badges
 docs/                   architecture, guide Windows, captures
 scripts/                icône et vérification Windows
 ```
@@ -178,9 +195,20 @@ scripts/                icône et vérification Windows
 - Les captures d'écran et l'interface web sont vérifiées dans l'aperçu
   navigateur ; les comportements propres à WebView2 restent à confirmer.
 
+## Auteur
+
+Éclat Launcher est créé et maintenu par **RudyOfficiel**.
+
+- GitHub : [github.com/RudyOfficiel](https://github.com/RudyOfficiel)
+- Dépôt du projet : [github.com/RudyOfficiel/eclat-launcher](https://github.com/RudyOfficiel/eclat-launcher)
+
+Pour signaler un problème ou proposer une amélioration, utilise les issues du
+dépôt. Pour une faille de sécurité, suis le signalement privé décrit dans
+[SECURITY.md](SECURITY.md).
+
 ## Licence et documents
 
-Code publié sous licence [MIT](LICENSE).
+Code publié sous licence [MIT](LICENSE) par RudyOfficiel.
 
 - [Architecture technique](docs/ARCHITECTURE.md)
 - [Guide Windows et publication](docs/WINDOWS.md)

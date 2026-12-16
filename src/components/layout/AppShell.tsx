@@ -3,8 +3,10 @@ import type { ReactNode } from "react";
 import { X } from "lucide-react";
 import { installClickSounds } from "../../lib/sound";
 import { useAppStore } from "../../stores/app";
+import { useBadgesStore } from "../../stores/badges";
 import { useJobsStore } from "../../stores/jobs";
 import { ToastViewport } from "../ui/ToastViewport";
+import { BadgeCelebration } from "./BadgeCelebration";
 import { Sidebar } from "./Sidebar";
 import { TitleBar } from "./TitleBar";
 import { UpdateBanner } from "./UpdateBanner";
@@ -14,10 +16,17 @@ export function AppShell({ children }: { children: ReactNode }) {
   const saveError = useAppStore((state) => state.saveError);
   const clearSaveError = useAppStore((state) => state.clearSaveError);
   const ensureListeners = useJobsStore((state) => state.ensureListeners);
+  const ensureBadgeListeners = useBadgesStore((state) => state.ensureListeners);
+  const badgesEnabled = useAppStore((state) => state.settings.badgesEnabled);
 
   useEffect(() => {
     void ensureListeners();
-  }, [ensureListeners]);
+    void ensureBadgeListeners();
+  }, [ensureListeners, ensureBadgeListeners]);
+
+  useEffect(() => {
+    if (!badgesEnabled) useBadgesStore.getState().clear();
+  }, [badgesEnabled]);
 
   useEffect(() => installClickSounds(), []);
 
@@ -43,6 +52,7 @@ export function AppShell({ children }: { children: ReactNode }) {
 
       <ToastViewport />
       <UpdateDialog />
+      <BadgeCelebration />
 
       {saveError && (
         <div

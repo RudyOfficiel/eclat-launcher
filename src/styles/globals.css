@@ -146,9 +146,11 @@ textarea {
 .eclat-orb {
   position: absolute;
   border-radius: 9999px;
-  filter: blur(90px);
+  /* Flou plus léger qu'avant : même rendu, moins de pixels à recalculer. */
+  filter: blur(72px);
   opacity: 0.3;
   will-change: transform;
+  contain: paint;
   background: color-mix(in srgb, var(--accent) 55%, transparent);
 }
 
@@ -684,4 +686,192 @@ textarea {
   animation-duration: 0.001ms !important;
   animation-iteration-count: 1 !important;
   transition-duration: 0.001ms !important;
+}
+
+/* --- Badges et récompenses --- */
+
+.badge-tier-bronze {
+  --tier-ink: #fdba74;
+  --tier-border: rgba(251, 146, 60, 0.4);
+  --tier-bg: linear-gradient(135deg, rgba(251, 146, 60, 0.3), rgba(180, 83, 9, 0.14));
+}
+
+[data-theme="light"] .badge-tier-bronze {
+  --tier-ink: #9a3412;
+  --tier-border: rgba(154, 52, 18, 0.35);
+  --tier-bg: linear-gradient(135deg, rgba(251, 146, 60, 0.24), rgba(180, 83, 9, 0.1));
+}
+
+.badge-tier-silver {
+  --tier-ink: #e2e8f0;
+  --tier-border: rgba(203, 213, 225, 0.4);
+  --tier-bg: linear-gradient(135deg, rgba(226, 232, 240, 0.26), rgba(100, 116, 139, 0.14));
+}
+
+[data-theme="light"] .badge-tier-silver {
+  --tier-ink: #475569;
+  --tier-border: rgba(71, 85, 105, 0.35);
+  --tier-bg: linear-gradient(135deg, rgba(148, 163, 184, 0.24), rgba(100, 116, 139, 0.1));
+}
+
+.badge-tier-gold {
+  --tier-ink: #fde047;
+  --tier-border: rgba(250, 204, 21, 0.42);
+  --tier-bg: linear-gradient(135deg, rgba(250, 204, 21, 0.3), rgba(180, 83, 9, 0.14));
+}
+
+[data-theme="light"] .badge-tier-gold {
+  --tier-ink: #854d0e;
+  --tier-border: rgba(133, 77, 14, 0.35);
+  --tier-bg: linear-gradient(135deg, rgba(250, 204, 21, 0.26), rgba(180, 83, 9, 0.1));
+}
+
+.badge-tier-platinum {
+  --tier-ink: #bae6fd;
+  --tier-border: rgba(125, 211, 252, 0.42);
+  --tier-bg: linear-gradient(135deg, rgba(125, 211, 252, 0.3), rgba(14, 116, 144, 0.16));
+}
+
+[data-theme="light"] .badge-tier-platinum {
+  --tier-ink: #075985;
+  --tier-border: rgba(7, 89, 133, 0.35);
+  --tier-bg: linear-gradient(135deg, rgba(125, 211, 252, 0.24), rgba(14, 116, 144, 0.1));
+}
+
+.badge-tier-special {
+  --tier-ink: #f0abfc;
+  --tier-border: rgba(232, 121, 249, 0.42);
+  --tier-bg: linear-gradient(135deg, rgba(217, 70, 239, 0.3), rgba(109, 40, 217, 0.18));
+}
+
+[data-theme="light"] .badge-tier-special {
+  --tier-ink: #86198f;
+  --tier-border: rgba(134, 25, 143, 0.35);
+  --tier-bg: linear-gradient(135deg, rgba(217, 70, 239, 0.18), rgba(109, 40, 217, 0.1));
+}
+
+.badge-tier-icon {
+  color: var(--tier-ink);
+  border-color: var(--tier-border);
+  background: var(--tier-bg);
+}
+
+.badge-tier-pill {
+  color: var(--tier-ink);
+  border-color: var(--tier-border);
+  background: color-mix(in srgb, var(--tier-ink) 10%, transparent);
+}
+
+@keyframes badge-pop {
+  0% {
+    opacity: 0;
+    transform: scale(0.55) rotate(-10deg);
+  }
+  60% {
+    opacity: 1;
+    transform: scale(1.08) rotate(3deg);
+  }
+  100% {
+    opacity: 1;
+    transform: scale(1) rotate(0deg);
+  }
+}
+
+.badge-pop {
+  animation: badge-pop 0.6s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+@keyframes badge-halo {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+.badge-halo {
+  background: conic-gradient(
+    from 0deg,
+    transparent 0deg,
+    color-mix(in srgb, var(--accent) 85%, white) 90deg,
+    transparent 170deg,
+    color-mix(in srgb, var(--accent) 55%, #a855f7) 260deg,
+    transparent 340deg
+  );
+  animation: badge-halo 3.4s linear infinite;
+  will-change: transform;
+}
+
+@keyframes badge-glow {
+  0%,
+  100% {
+    box-shadow:
+      0 0 0 0 color-mix(in srgb, var(--accent) 30%, transparent),
+      0 30px 90px -30px color-mix(in srgb, var(--accent) 65%, transparent);
+  }
+  50% {
+    box-shadow:
+      0 0 0 14px transparent,
+      0 36px 110px -24px color-mix(in srgb, var(--accent) 85%, transparent);
+  }
+}
+
+.badge-glow {
+  animation: badge-glow 2.6s ease-in-out infinite;
+}
+
+@keyframes badge-rise {
+  from {
+    opacity: 0;
+    transform: translateY(22px) scale(0.94);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+.badge-rise {
+  animation: badge-rise 0.5s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+@keyframes badge-confetti {
+  0% {
+    opacity: 0;
+    transform: translate3d(0, -14vh, 0) rotate(0deg);
+  }
+  8% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+    transform: translate3d(var(--drift, 0px), 114vh, 0) rotate(var(--spin, 540deg));
+  }
+}
+
+.badge-confetti {
+  animation: badge-confetti var(--duration, 3.4s) cubic-bezier(0.2, 0.6, 0.4, 1)
+    var(--delay, 0s) both;
+  will-change: transform, opacity;
+}
+
+.badge-card {
+  position: relative;
+}
+
+.badge-card::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background: linear-gradient(
+    105deg,
+    transparent 35%,
+    rgba(255, 255, 255, 0.1) 50%,
+    transparent 65%
+  );
+  transform: translateX(-130%);
+  transition: transform 0.75s ease;
+}
+
+.badge-card:hover::after {
+  transform: translateX(130%);
 }

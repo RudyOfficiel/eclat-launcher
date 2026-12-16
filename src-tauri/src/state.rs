@@ -239,6 +239,9 @@ impl AppState {
                 })?
             }
         };
+        if let Err(error) = core_stats::close_open_sessions(&db) {
+            eprintln!("[Éclat] Sessions de jeu ouvertes non clôturées : {error}");
+        }
         let settings_store = SettingsStore::new(&db);
         let mut settings = match settings_store.load() {
             Ok(settings) => settings,

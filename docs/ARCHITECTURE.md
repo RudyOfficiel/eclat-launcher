@@ -2,7 +2,7 @@
 
 ## 1. Objectif
 
-Éclat Launcher (version 0.4.3, licence MIT) installe et lance Minecraft Java
+Éclat Launcher (version 0.5.0, licence MIT) installe et lance Minecraft Java
 Edition sur Windows, avec des profils isolés : fondations, interface, moteur
 Vanilla, loaders Fabric, Quilt, Forge et NeoForge, mods Modrinth, optimisation,
 matériel, sauvegardes, transfert complet des données et mise à jour intégrée du
@@ -45,7 +45,8 @@ eclat-launcher/
 │  ├─ core-loaders/          Fabric, Quilt, Forge et NeoForge, fusion et installation
 │  ├─ core-mods/             Modrinth, dépendances, fichiers de mods
 │  ├─ core-backup/           archives zip, restauration, sécurité
-│  └─ core-system/           matériel réel, recommandations, usage
+│  ├─ core-system/           matériel réel, recommandations, usage
+│  └─ core-stats/            sessions de jeu locales, statistiques et badges
 ├─ docs/                     architecture, guide Windows
 ├─ scripts/                  icône, vérification Windows
 └─ Cargo.toml                workspace des crates métier
@@ -71,6 +72,7 @@ code réel et testé.
 | `core-mods` | Recherche Modrinth (plus téléchargés sans requête, pertinence sinon), dépendances, installation | Livré |
 | `core-backup` | Sauvegardes zip, restauration, refus des chemins `..`, export et import complets | Livré |
 | `core-system` | Matériel réel, RAM recommandée, presets, usage | Livré |
+| `core-stats` | Sessions de jeu locales, statistiques par profil, 20 badges et déblocages | Livré |
 | `core-auth` | Microsoft, Xbox, XSTS, entitlements | Non commencé |
 | `core-diagnostics` | Crash reports, export | Non commencé |
 
@@ -101,6 +103,9 @@ read_latest_log() -> string[]
 start_install(profileId, versionId, installerVersion?) -> jobId
 start_launch(profileId) -> jobId
 cancel_job(jobId) -> bool
+
+get_player_stats(profileId) -> PlayerStats
+get_badges(profileId) -> BadgeSummary
 
 search_mods(query, mcVersion, loader, offset, limit) -> ModSearchResult
 install_mod(profileId, projectId) -> InstallReport
@@ -152,6 +157,7 @@ launch://log     { jobId, line }
 update://progress   { downloaded, total, percent }
 update://verifying {}
 update://installing {}
+badge://unlocked    { profileId, badges: BadgeState[] }
 ```
 
 Les progressions sont regroupées à environ 120 ms, ou à chaque changement
@@ -166,7 +172,7 @@ installation, sauvegarde, import, export ou mise à jour).
 
 ## 6. Données locales
 
-SQLite, versionné par `PRAGMA user_version`, migration actuelle : 3.
+SQLite, versionné par `PRAGMA user_version`, migration actuelle : 4.
 
 - `settings(id = 1, data JSON)` : un document validé.
 - `profiles(...)` : nom, pseudo en jeu (`player_name`, ajouté par la migration
@@ -176,6 +182,16 @@ SQLite, versionné par `PRAGMA user_version`, migration actuelle : 3.
   changé à tout moment par `update_profile`.
 - `versions(...)` : version installée, type, composant Java, version majeure,
   dates d'installation et de vérification.
+- `play_sessions(...)` : sessions de jeu par profil (version, chargeur, début,
+  fin, durée en secondes, fermeture normale ou non), ajoutées par la migration
+  4. Une session est ouverte après le démarrage réel de Java et clôturée à la
+  fermeture de Minecraft. Les sessions restées ouvertes après un arrêt brutal
+  sont refermées au démarrage suivant avec une durée nulle, pour ne pas
+  inventer de temps de jeu.
+- `unlocked_badges(...)` : badges débloqués par profil et date de déblocage,
+  ajoutés par la migration 4. Les deux tables ont une clé étrangère vers
+  `profiles(id)` avec suppression en cascade : supprimer un profil efface ses
+  statistiques et ses badges.
 
 Les mods et les sauvegardes ne créent pas de table : ils gardent leurs
 manifestes JSON et leurs archives sur disque. Une table de comptes sera ajoutée
@@ -368,11 +384,17 @@ avec un message clair.
 10. Lecture de `stdout` et `stderr`, écriture dans `latest.log` (rotation et
     taille plafonnées, lignes longues tronquées, encodage non UTF-8 toléré),
     événement `launch://log`.
-11. Attente du code de sortie et mise à jour de `lastPlayedAt`. Un arrêt
-    anormal est expliqué par `explain_exit` à partir des dernières lignes du
-    journal : mémoire insuffisante, mod incompatible ou manquant, Java trop
-    ancien, pilote graphique, option JVM refusée ou crash JVM. Le code brut
-    n'est pas affiché à l'utilisateur.
+11. Attente du code de sortie dans un thread bloquant dédié
+    (`spawn_blocking`) pour ne pas immobiliser un worker Tokio pendant toute la
+    partie, puis mise à jour de `lastPlayedAt`. Un arrêt anormal est expliqué
+    par `explain_exit` à partir des dernières lignes du journal : mémoire
+    insuffisante, mod incompatible ou manquant, Java trop ancien, pilote
+    graphique, option JVM refusée ou crash JVM. Le code brut n'est pas affiché
+    à l'utilisateur.
+12. Clôture de la session de jeu (durée réelle, code de fermeture) et
+    évaluation des badges du profil. Les nouveaux badges sont enregistrés puis
+    envoyés à l'interface par `badge://unlocked` si l'option des badges est
+    active.
 
 Le mode local utilise un UUID hors ligne stable (MD5 de
 `OfflinePlayer:<pseudo>`, version 3), le jeton `0` et la session `-`. Aucun jeton
@@ -380,6 +402,32 @@ Microsoft n'est stocké. Les serveurs en ligne qui exigent Mojang refusent ce mo
 
 L'annulation arrête le téléchargement ou tue le processus Java. Sous Windows,
 `taskkill /PID <pid> /T /F` arrête aussi les processus enfants.
+
+## 9.1 Statistiques et badges
+
+- `core-stats` calcule, à partir des sessions terminées de durée positive :
+  temps de jeu total, nombre de parties, plus longue session, moyenne, jours
+  joués, série actuelle (jours consécutifs jusqu'à aujourd'hui ou hier), record
+  de série, meilleur jour, version et chargeur favoris (au temps de jeu),
+  mods présents dans le manifeste, mondes détectés dans `saves`, 14 derniers
+  jours et 10 dernières parties.
+- Les 20 badges couvrent les paliers de temps (1 h, 2 h, 5 h, 10 h, 25 h,
+  50 h, 100 h), le nombre de parties (1, 10, 50, 100), les séries (3, 7, 14,
+  30 jours), le marathon de 2 h, les mods (1 et 10), trois versions différentes
+  et une partie lancée entre minuit et 5 h. Chaque badge a un palier (bronze,
+  argent, or, platine ou spécial), une icône et une progression.
+- `evaluate_badges` enregistre les nouveaux déblocages avec `INSERT OR IGNORE`
+  et ne renvoie dans `newly_unlocked` que ceux créés pendant l'appel, pour
+  déclencher une seule animation et un seul son. L'évaluation a lieu après une
+  partie, après l'installation d'un mod et à l'ouverture de l'onglet Badges.
+- Les badges sont facultatifs (`badgesEnabled`, activé par défaut). Désactivé,
+  l'onglet Badges disparaît de la barre latérale, l'interface ignore les
+  événements de déblocage et le moteur n'émet pas `badge://unlocked`. Les
+  statistiques continuent d'être enregistrées localement.
+- Côté interface, les pages sont chargées à la demande avec `React.lazy` et
+  `Suspense` ; les orbes décoratifs utilisent un flou réduit et
+  `contain: paint`. Les animations CSS et les transitions sont coupées par
+  `data-motion="off"` quand le réglage Animations est désactivé.
 
 ## 10. Sécurité
 
@@ -419,7 +467,7 @@ L'annulation arrête le téléchargement ou tue le processus Java. Sous Windows,
 
 | Vérification | Résultat |
 |---|---|
-| `cargo test --workspace` | 113 tests réussis et 2 tests réseau ignorés sous Linux lors de la vérification de la 0.4.3, dont les nouveaux tests ciblés (sécurité des chemins, archives, restauration, arguments JVM, charge utile, import, manifeste de mods) ; sous Windows, la CI exécute les tests unitaires et les tests multiplateformes |
+| `cargo test --workspace` | 119 tests réussis et 2 tests réseau ignorés sous Linux lors de la vérification de la 0.5.0, dont les 6 tests `core-stats` (sessions, totaux, séries, favoris, déblocage unique des badges, cascade de suppression) et les tests ciblés de la 0.4.3 (sécurité des chemins, archives, restauration, arguments JVM, charge utile, import, manifeste de mods) ; sous Windows, la CI exécute les tests unitaires et les tests multiplateformes |
 | Messages de mise à jour | Tests unitaires réussis : réseau, version absente, signature invalide, droits Windows, échec d'installation |
 | Export et import complets | Tests unitaires réussis : profils, réglages, sauvegardes, doublons renommés, archive étrangère refusée |
 | Mods les plus téléchargés sans requête | Test unitaire réussi ; aperçu navigateur vérifié : 4 751 mods Fabric 26.4, Fabric API en tête, icônes réelles |
@@ -427,10 +475,10 @@ L'annulation arrête le téléchargement ou tue le processus Java. Sous Windows,
 | Installation complète simulée | 1 test |
 | Test réseau Forge et NeoForge (`-- --ignored`) | Réussi le 15 décembre 2026 avec Java 25 : Forge 67.0.5 et NeoForge 26.4.0.34-beta installés pour 26.4, version fusionnée et plan de lancement vérifiés |
 | Test réseau Modrinth (`-- --ignored`) | Réussi |
-| `npm run build` | Réussi pour la 0.4.3 le 16 décembre 2026 (TypeScript strict + build Vite) |
-| Aperçu navigateur | Accueil, thème clair et sombre, profils, suppression, création d'un profil avec pseudo (refus d'un pseudo invalide), changement de pseudo depuis la barre latérale avec persistance après rechargement, mods les plus téléchargés sans recherche avec icônes, bandeau et fenêtre de mise à jour avec téléchargement animé simulé, Paramètres avec Mises à jour et Sauvegarde complète, versions. Barre latérale vérifiée de 1000 × 600 à 1920 × 1080 : tous les onglets restent visibles |
+| `npm run build` | Réussi pour la 0.5.0 le 16 décembre 2026 (TypeScript strict + build Vite, pages découpées en chunks séparés) |
+| Aperçu navigateur | Accueil, thème clair et sombre, profils, suppression, création d'un profil avec pseudo (refus d'un pseudo invalide), changement de pseudo depuis la barre latérale avec persistance après rechargement, mods les plus téléchargés sans recherche avec icônes, bandeau et fenêtre de mise à jour avec téléchargement animé simulé, Paramètres avec Mises à jour et Sauvegarde complète, versions. Vérifié pour la 0.5.0 le 16 décembre 2026 : onglet Statistiques (état vide, 8 cartes, graphique des 14 jours), onglet Badges (20 cartes, filtres, thème sombre et clair), désactivation des badges dans Paramètres (onglet masqué, écran « badges désactivés »), groupe Progression dans la barre latérale |
 | Compilation Tauri native sous Linux | Non exécutée : WebKit/GTK absent. La compilation Windows est faite par GitHub Actions |
-| Compilation Windows et installeur NSIS | Version 0.4.2 réussie le 16 décembre 2026 (exécution 49781347742, exécution `main` 49781345797 réussie aussi) : `Eclat Launcher_0.4.2_x64-setup.exe`, 6 592 506 octets, SHA-256 `778f99ee84a23c02bc6feaf99ec4acc80c32a21dc03b9a2d206eda0eefda2430` ; installeur français (`languages: ["French"]`, `src-tauri/nsis/French.nsh`) ; Release GitHub `v0.4.2` publiée avec l'installeur, `.sig` et `latest.json`. Releases `v0.4.1` et `v0.4.0` conservées. La compilation 0.4.3 n'est pas encore faite |
+| Compilation Windows et installeur NSIS | Version 0.4.2 réussie le 16 décembre 2026 (exécution 49781347742, exécution `main` 49781345797 réussie aussi) : `Eclat Launcher_0.4.2_x64-setup.exe`, 6 592 506 octets, SHA-256 `778f99ee84a23c02bc6feaf99ec4acc80c32a21dc03b9a2d206eda0eefda2430` ; installeur français (`languages: ["French"]`, `src-tauri/nsis/French.nsh`) ; Release GitHub `v0.4.2` publiée avec l'installeur, `.sig` et `latest.json`. Releases `v0.4.1` et `v0.4.0` conservées. Le contrôle de version de la 0.4.3 a échoué sous PowerShell 7 (`ConvertFrom-Json` refuse la clé vide `packages[""]`) ; corrigé dans la 0.5.0, dont la compilation est lancée par la CI |
 | Lancement réel de Minecraft | Non observé |
 
 Le test d'installation complet utilise un serveur HTTP simulé. Il vérifie le
@@ -481,7 +529,9 @@ Linux, mais ne lance pas le jeu.
 - Le shell Tauri n'est pas compilé sous Linux (WebKit/GTK absent) ; la
   compilation Windows est faite par GitHub Actions.
 - La fenêtre, les événements IPC et l'installeur doivent être testés sur Windows
-  réel, y compris pour la 0.4.3.
+  réel, y compris pour la 0.5.0. Les statistiques et badges sont couverts par
+  les tests Rust et l'aperçu navigateur ; le lancement réel de Minecraft sous
+  Windows reste à observer.
 - Aucun lancement réel de Minecraft n'a été observé, que ce soit Vanilla,
   Fabric, Quilt, Forge ou NeoForge.
 - Les tests d'intégration du moteur (`install_flow`, `loader_flow`) et le test

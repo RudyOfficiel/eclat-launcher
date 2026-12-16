@@ -10,5 +10,6 @@ members = [
     "crates/core-mods",
     "crates/core-backup",
     "crates/core-system",
+    "crates/core-stats",
 ]
 exclude = ["src-tauri"]
