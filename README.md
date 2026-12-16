@@ -30,7 +30,7 @@ Interface React en français, moteur Rust, application Tauri 2.
 La dernière version publiée se trouve dans les
 [Releases GitHub](https://github.com/RudyOfficiel/eclat-launcher/releases/latest).
 Télécharge l'installeur publié (par exemple
-`Eclat.Launcher_0.8.1_x64-setup.exe` : GitHub remplace les espaces du nom par
+`Eclat.Launcher_0.8.2_x64-setup.exe` : GitHub remplace les espaces du nom par
 des points) et lance-le.
 
 - L'installeur s'installe pour l'utilisateur courant, sans droits
@@ -119,12 +119,12 @@ ces connexions. La connexion Microsoft n'est pas disponible dans cette version.
   installation. La signature et la version du paquet sont vérifiées avant
   l'installation, puis le launcher redémarre. Un lien ouvre la page GitHub en
   cas d'échec.
-- **Statistiques locales** : onglet dédié avec temps de jeu total, parties
-  terminées, plus longue session, moyenne, jours joués, série actuelle et
-  record, meilleur jour, version et chargeur favoris, mods installés, mondes
-  détectés, graphique des 14 derniers jours et historique des 10 dernières
-  parties. Chaque partie est enregistrée dans la base SQLite locale au
-  lancement et à la fermeture de Minecraft ; rien n'est envoyé sur Internet.
+- **Statistiques locales** : onglet dédié avec temps de jeu total, plus longue
+  session, mods installés, mondes détectés, carte « Série actuelle » animée
+  avec série max et flammes interactives, graphique des 14 derniers jours et
+  historique des 10 dernières parties. Chaque partie est enregistrée dans la
+  base SQLite locale au lancement et à la fermeture de Minecraft ; rien n'est
+  envoyé sur Internet.
 - **Badges facultatifs** : onglet séparé des Statistiques, avec 20 badges
   (paliers de temps de jeu 1 h, 2 h, 5 h, 10 h, 25 h, 50 h et 100 h, nombre de
   parties, séries de jours, marathon de 2 h, mods installés, versions

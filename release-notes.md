@@ -1,3 +1,14 @@
+## Éclat Launcher 0.8.2
+
+### Statistiques
+- Retrait des cartes « Parties terminées », « Meilleur jour », « Jours joués » et « Version favorite ».
+- La carte « Série actuelle » devient une grande carte animée : flamme à plusieurs couches qui ondule, suit la souris, s'intensifie au survol et projette des étincelles au clic.
+- Ajout de la « Série max » avec la progression de la série actuelle vers le record, et un état « Record actuel » quand le record est égalé.
+- La flamme s'adapte quand aucune partie n'est enregistrée, en thème sombre comme en thème clair.
+
+### Technique
+- Version 0.8.2.
+
 ## Éclat Launcher 0.8.1
 
 ### Accueil et lancement

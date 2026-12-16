@@ -1,16 +1,16 @@
-import { useEffect, useState } from "react";
+import { Fragment, useEffect, useRef, useState } from "react";
+import type { CSSProperties, PointerEvent as ReactPointerEvent } from "react";
 import type { LucideIcon } from "lucide-react";
 import {
   BarChart3,
-  CalendarDays,
   Clock3,
   Flame,
   Gamepad2,
   Hourglass,
-  Layers3,
   Puzzle,
   RefreshCw,
   Rocket,
+  Sparkles,
   Trophy,
 } from "lucide-react";
 import { useNavigate } from "react-router-dom";
@@ -74,11 +74,310 @@ function StatCard({
   );
 }
 
+interface StreakSpark {
+  id: string;
+  x: number;
+  y: number;
+  dx: number;
+  dy: number;
+  size: number;
+  delay: number;
+  duration: number;
+  color: string;
+}
+
+interface StreakBurst {
+  id: string;
+  x: number;
+  y: number;
+  sparks: StreakSpark[];
+}
+
+const SPARK_COLORS = ["#ffe9b0", "#ffd166", "#ff9f1c", "#ff6b1a"];
+
+const AMBIENT_EMBERS = [
+  { left: "48%", delay: "0s", duration: "3.6s", drift: "-14px", size: 4 },
+  { left: "61%", delay: "0.7s", duration: "4.2s", drift: "10px", size: 3 },
+  { left: "70%", delay: "1.5s", duration: "3.4s", drift: "-6px", size: 5 },
+  { left: "78%", delay: "0.3s", duration: "4.6s", drift: "14px", size: 3 },
+  { left: "84%", delay: "1.1s", duration: "3.8s", drift: "-10px", size: 4 },
+  { left: "90%", delay: "2s", duration: "4.3s", drift: "8px", size: 3 },
+  { left: "55%", delay: "2.4s", duration: "3.2s", drift: "6px", size: 3 },
+] as const;
+
+function StreakCard({ current, best }: { current: number; best: number }) {
+  const cardRef = useRef<HTMLDivElement>(null);
+  const burstId = useRef(0);
+  const timers = useRef<number[]>([]);
+  const [bursts, setBursts] = useState<StreakBurst[]>([]);
+
+  useEffect(() => {
+    return () => {
+      for (const timer of timers.current) window.clearTimeout(timer);
+    };
+  }, []);
+
+  const active = current > 0;
+  const record = Math.max(best, current);
+  const atRecord = active && record > 0 && current >= record;
+  const remaining = Math.max(0, record - current);
+  const percent = record > 0 ? Math.min(100, Math.round((current / record) * 100)) : 0;
+  const dayWord = (value: number) => (value > 1 ? "jours" : "jour");
+  const message = active
+    ? atRecord
+      ? record > 1
+        ? "Tu es au niveau de ta série max. Continue demain pour battre le record."
+        : "Première journée de feu. Reviens demain pour lancer la série."
+      : `Encore ${remaining} ${dayWord(remaining)} pour égaler ta série max.`
+    : record > 0
+      ? "La flamme est en veille. Joue aujourd'hui pour rallumer la série."
+      : "Aucune série pour l'instant. Joue aujourd'hui pour allumer la flamme.";
+
+  function handlePointerMove(event: ReactPointerEvent<HTMLDivElement>) {
+    const node = cardRef.current;
+    if (!node) return;
+    const rect = node.getBoundingClientRect();
+    if (rect.width === 0 || rect.height === 0) return;
+    const ratioX = (event.clientX - rect.left) / rect.width;
+    const ratioY = (event.clientY - rect.top) / rect.height;
+    const shiftX = Math.max(-0.5, Math.min(0.5, ratioX - 0.5));
+    const shiftY = Math.max(-0.5, Math.min(0.5, ratioY - 0.5));
+    node.style.setProperty("--flame-x", shiftX.toFixed(3));
+    node.style.setProperty("--flame-y", shiftY.toFixed(3));
+    node.style.setProperty("--glow-x", `${(ratioX * 100).toFixed(1)}%`);
+    node.style.setProperty("--glow-y", `${(ratioY * 100).toFixed(1)}%`);
+  }
+
+  function handlePointerLeave() {
+    const node = cardRef.current;
+    if (!node) return;
+    node.style.setProperty("--flame-x", "0");
+    node.style.setProperty("--flame-y", "0");
+    node.style.removeProperty("--glow-x");
+    node.style.removeProperty("--glow-y");
+  }
+
+  function handlePointerDown(event: ReactPointerEvent<HTMLDivElement>) {
+    if (event.pointerType === "mouse" && event.button !== 0) return;
+    const node = cardRef.current;
+    if (!node) return;
+    const rect = node.getBoundingClientRect();
+    const x = event.clientX - rect.left;
+    const y = event.clientY - rect.top;
+    const id = `burst-${burstId.current++}`;
+    const count = 14;
+    const sparks: StreakSpark[] = Array.from({ length: count }, (_, index) => {
+      const angle = (
+        -155 +
+        (index / (count - 1)) * 130 +
+        (Math.random() * 16 - 8)
+      ) * (Math.PI / 180);
+      const distance = 48 + Math.random() * 78;
+      return {
+        id: `${id}-spark-${index}`,
+        x,
+        y,
+        dx: Math.cos(angle) * distance,
+        dy: Math.sin(angle) * distance,
+        size: 4 + Math.random() * 4.5,
+        delay: Math.random() * 90,
+        duration: 700 + Math.random() * 350,
+        color: SPARK_COLORS[index % SPARK_COLORS.length],
+      };
+    });
+    setBursts((previous) => [...previous.slice(-3), { id, x, y, sparks }]);
+    const timer = window.setTimeout(() => {
+      setBursts((previous) => previous.filter((burst) => burst.id !== id));
+      timers.current = timers.current.filter((item) => item !== timer);
+    }, 1350);
+    timers.current.push(timer);
+  }
+
+  return (
+    <Card
+      ref={cardRef}
+      className={cn(
+        "streak-card group select-none",
+        active ? "is-hot" : "is-cold",
+      )}
+      onPointerMove={handlePointerMove}
+      onPointerLeave={handlePointerLeave}
+      onPointerDown={handlePointerDown}
+    >
+      <div aria-hidden className="streak-aura" />
+      <div aria-hidden className="streak-grid" />
+
+      <div className="relative z-10 grid items-center gap-6 p-6 sm:p-7 lg:grid-cols-[minmax(0,1fr)_auto]">
+        <div className="min-w-0">
+          <p className="streak-eyebrow">
+            <Flame className="h-3.5 w-3.5" />
+            Série actuelle
+          </p>
+          <div className="mt-3 flex flex-wrap items-end gap-x-3 gap-y-1">
+            <span className="streak-count">{current}</span>
+            <span className="streak-unit">{dayWord(current)} d'affilée</span>
+          </div>
+          <p className="streak-copy mt-2 max-w-xl">{message}</p>
+
+          <div className="max-w-md">
+            {record > 0 && (
+              <>
+                <div className="mt-5 flex items-center justify-between gap-3 text-[10.5px] font-medium uppercase tracking-[0.12em]">
+                  <span className="streak-progress-label">
+                    Progression vers la série max
+                  </span>
+                  <span className="streak-progress-value tabular-nums">
+                    {current} / {record} {dayWord(record)}
+                  </span>
+                </div>
+                <div
+                  role="progressbar"
+                  aria-label="Progression de la série actuelle vers la série max"
+                  aria-valuemin={0}
+                  aria-valuemax={100}
+                  aria-valuenow={percent}
+                  className="streak-track mt-2 h-2 overflow-hidden rounded-full"
+                >
+                  <div
+                    className="streak-track-fill h-full rounded-full"
+                    style={{ width: `${percent}%` }}
+                  />
+                </div>
+              </>
+            )}
+            <p
+              className={cn(
+                "streak-hint flex items-center gap-1.5",
+                record > 0 ? "mt-3" : "mt-5",
+              )}
+            >
+              <Sparkles className="h-3 w-3 shrink-0" />
+              Bouge la souris ou touche la carte pour attiser la flamme.
+            </p>
+          </div>
+        </div>
+
+        <div className="flex flex-wrap items-center gap-4 sm:gap-5 lg:justify-end">
+          <div className="streak-record">
+            <div className="flex items-center gap-2">
+              <span className="streak-record-icon">
+                <Trophy className="h-3.5 w-3.5" />
+              </span>
+              <p className="streak-record-label">Série max</p>
+            </div>
+            <p className="streak-record-value mt-2">
+              {record} <span>{dayWord(record)}</span>
+            </p>
+            {atRecord && (
+              <span className="streak-record-tag mt-2 inline-flex items-center gap-1">
+                <Sparkles className="h-3 w-3" />
+                Record actuel
+              </span>
+            )}
+          </div>
+
+          <div className="streak-visual" aria-hidden="true">
+            <span className="streak-halo" />
+            <svg className="streak-flames" viewBox="0 0 140 160">
+              <defs>
+                <linearGradient id="streak-flame-outer" x1="0" y1="0" x2="0" y2="1">
+                  <stop offset="0%" stopColor="#ffb347" />
+                  <stop offset="52%" stopColor="#ff6a1a" />
+                  <stop offset="100%" stopColor="#d92d0f" />
+                </linearGradient>
+                <linearGradient id="streak-flame-mid" x1="0" y1="0" x2="0" y2="1">
+                  <stop offset="0%" stopColor="#ffe08a" />
+                  <stop offset="55%" stopColor="#ffa51f" />
+                  <stop offset="100%" stopColor="#ff6a00" />
+                </linearGradient>
+                <linearGradient id="streak-flame-core" x1="0" y1="0" x2="0" y2="1">
+                  <stop offset="0%" stopColor="#fffbe6" />
+                  <stop offset="58%" stopColor="#ffe08a" />
+                  <stop offset="100%" stopColor="#ffc247" />
+                </linearGradient>
+              </defs>
+              <g className="streak-flame streak-flame-back">
+                <path
+                  d="M42 68 C46 84 60 92 60 114 C60 132 46 144 31 140 C16 136 9 122 14 108 C18 96 28 90 32 76 C34 82 37 86 39 88 C39 80 40 74 42 68 Z"
+                  fill="url(#streak-flame-outer)"
+                  opacity="0.7"
+                />
+              </g>
+              <g className="streak-flame streak-flame-outer">
+                <path
+                  d="M72 6 C76 34 108 46 114 84 C119 116 96 148 66 152 C36 156 14 132 18 100 C21 76 42 62 48 34 C56 50 60 62 62 70 C66 52 68 28 72 6 Z"
+                  fill="url(#streak-flame-outer)"
+                />
+              </g>
+              <g className="streak-flame streak-flame-mid">
+                <path
+                  d="M72 46 C76 68 96 78 100 102 C103 124 88 143 68 145 C46 147 30 128 34 107 C37 89 52 78 58 60 C61 68 64 74 67 78 C68 66 70 56 72 46 Z"
+                  fill="url(#streak-flame-mid)"
+                />
+              </g>
+              <g className="streak-flame streak-flame-core">
+                <path
+                  d="M72 88 C76 100 88 108 88 122 C88 136 79 145 68 145 C56 145 48 136 51 123 C53 112 63 104 64 94 C66 99 69 102 71 104 C71 98 71 93 72 88 Z"
+                  fill="url(#streak-flame-core)"
+                />
+              </g>
+            </svg>
+            {AMBIENT_EMBERS.map((ember, index) => (
+              <span
+                key={index}
+                className="streak-ember"
+                style={
+                  {
+                    left: ember.left,
+                    "--ember-delay": ember.delay,
+                    "--ember-duration": ember.duration,
+                    "--ember-drift": ember.drift,
+                    "--ember-size": `${ember.size}px`,
+                  } as CSSProperties
+                }
+              />
+            ))}
+          </div>
+        </div>
+      </div>
+
+      <div aria-hidden="true" className="pointer-events-none absolute inset-0 z-20 overflow-hidden">
+        {bursts.map((burst) => (
+          <Fragment key={burst.id}>
+            <span
+              className="streak-ring"
+              style={{ left: `${burst.x}px`, top: `${burst.y}px` }}
+            />
+            {burst.sparks.map((spark) => (
+              <span
+                key={spark.id}
+                className="streak-spark"
+                style={
+                  {
+                    left: `${spark.x}px`,
+                    top: `${spark.y}px`,
+                    "--spark-dx": `${spark.dx}px`,
+                    "--spark-dy": `${spark.dy}px`,
+                    "--spark-size": `${spark.size}px`,
+                    "--spark-delay": `${spark.delay}ms`,
+                    "--spark-duration": `${spark.duration}ms`,
+                    "--spark-color": spark.color,
+                  } as CSSProperties
+                }
+              />
+            ))}
+          </Fragment>
+        ))}
+      </div>
+    </Card>
+  );
+}
+
 function StatsSkeleton() {
   return (
     <div className="space-y-5" aria-label="Chargement des statistiques">
-      <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-        {Array.from({ length: 8 }, (_, index) => (
+      <div className="grid gap-4 md:grid-cols-3">
+        {Array.from({ length: 3 }, (_, index) => (
           <Card key={index} className="animate-pulse p-5">
             <div className="h-3 w-24 rounded bg-panel-strong" />
             <div className="mt-4 h-7 w-28 rounded bg-panel-strong" />
@@ -86,6 +385,7 @@ function StatsSkeleton() {
           </Card>
         ))}
       </div>
+      <Card className="h-52 animate-pulse" />
       <div className="grid gap-5 xl:grid-cols-[1.35fr_1fr]">
         <Card className="h-72 animate-pulse" />
         <Card className="h-72 animate-pulse" />
@@ -136,10 +436,6 @@ export function StatsPage() {
   const periodTotal = stats
     ? stats.daily.reduce((sum, day) => sum + day.seconds, 0)
     : 0;
-  const favoriteLoaderLabel = stats?.favoriteLoader
-    ? (loaderLabels[stats.favoriteLoader as LoaderKind] ?? stats.favoriteLoader)
-    : null;
-
   return (
     <div className="space-y-6">
       <header className="flex flex-wrap items-end justify-between gap-4">
@@ -222,7 +518,7 @@ export function StatsPage() {
             </Card>
           )}
 
-          <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+          <div className="grid gap-4 md:grid-cols-3">
             <StatCard
               icon={Clock3}
               label="Temps de jeu total"
@@ -231,53 +527,10 @@ export function StatsPage() {
               accent
             />
             <StatCard
-              icon={Gamepad2}
-              label="Parties terminées"
-              value={String(stats.totalSessions)}
-              hint={`Moyenne : ${formatDuration(stats.averageSessionSeconds)}`}
-            />
-            <StatCard
               icon={Hourglass}
               label="Plus longue session"
               value={formatDuration(stats.longestSessionSeconds)}
               hint="Record personnel"
-            />
-            <StatCard
-              icon={Flame}
-              label="Série actuelle"
-              value={`${stats.currentStreakDays} j`}
-              hint={`Record : ${stats.bestStreakDays} jour${stats.bestStreakDays > 1 ? "s" : ""}`}
-              accent={stats.currentStreakDays > 0}
-            />
-            <StatCard
-              icon={CalendarDays}
-              label="Jours joués"
-              value={String(stats.daysPlayed)}
-              hint={
-                stats.firstPlayedAt
-                  ? `Depuis le ${formatDate(stats.firstPlayedAt, { dateStyle: "short" })}`
-                  : "Pas encore de partie"
-              }
-            />
-            <StatCard
-              icon={Trophy}
-              label="Meilleur jour"
-              value={formatDuration(stats.bestDaySeconds)}
-              hint={
-                stats.bestDayDate
-                  ? formatLongDay(stats.bestDayDate)
-                  : "Aucun record"
-              }
-            />
-            <StatCard
-              icon={Layers3}
-              label="Version favorite"
-              value={stats.favoriteVersion ?? "—"}
-              hint={
-                favoriteLoaderLabel
-                  ? `Chargeur : ${favoriteLoaderLabel}`
-                  : "Aucune partie"
-              }
             />
             <StatCard
               icon={Puzzle}
@@ -286,6 +539,11 @@ export function StatsPage() {
               hint={`${stats.worldsCount} monde${stats.worldsCount > 1 ? "s" : ""} détecté${stats.worldsCount > 1 ? "s" : ""}`}
             />
           </div>
+
+          <StreakCard
+            current={stats.currentStreakDays}
+            best={stats.bestStreakDays}
+          />
 
           <div className="grid gap-5 xl:grid-cols-[1.35fr_1fr]">
             <Card className="p-5">

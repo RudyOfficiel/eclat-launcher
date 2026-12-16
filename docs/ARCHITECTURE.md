@@ -2,7 +2,7 @@
 
 ## 1. Objectif
 
-Éclat Launcher (version 0.8.1, licence MIT) installe et lance Minecraft Java
+Éclat Launcher (version 0.8.2, licence MIT) installe et lance Minecraft Java
 Edition sur Windows, avec une instance de jeu unique et un choix simple de la
 version : fondations, interface, moteur Vanilla, loaders Fabric, Quilt, Forge et
 NeoForge, mods, modpacks `.mrpack`, packs de textures et shaders Modrinth, sauvegardes, transfert
@@ -464,6 +464,10 @@ L'annulation arrête le téléchargement ou tue le processus Java. Sous Windows,
   et ne renvoie dans `newly_unlocked` que ceux créés pendant l'appel, pour
   déclencher une seule animation et un seul son. L'évaluation a lieu après une
   partie, après l'installation d'un mod et à l'ouverture de l'onglet Badges.
+- L'onglet Statistiques affiche le temps de jeu total, la plus longue session,
+  les mods installés, les mondes détectés, la série actuelle avec la série max
+  dans une carte animée à flamme interactive, le graphique des 14 derniers jours
+  et les 10 dernières parties.
 - Les badges sont facultatifs (`badgesEnabled`, activé par défaut). Désactivé,
   l'onglet Badges disparaît de la barre latérale, l'interface ignore les
   événements de déblocage et le moteur n'émet pas `badge://unlocked`. Les
@@ -516,7 +520,7 @@ L'annulation arrête le téléchargement ou tue le processus Java. Sous Windows,
 
 | Vérification | Résultat |
 |---|---|
-| `cargo test --workspace` | 137 tests réussis et 4 tests réseau ignorés sous Linux lors de la vérification de la 0.8.1, dont le test de détection « En jeu » (`detects_when_minecraft_has_started`), 11 tests des modpacks `.mrpack` (facettes et refus Vanilla, installation avec overrides et manifeste, refus mauvais jeu/loader/format, chemins et URL interdits, lien symbolique, SHA-1 incorrect, conflit préalable, réinstallation, suppression conservant les fichiers modifiés, traversée de manifeste), les tests des packs de textures et shaders, le test de migration des réglages sans `onboardingCompleted`, les 6 tests `core-stats` et les tests ciblés de la 0.4.3 ; sous Windows, la CI exécute les tests unitaires et les tests multiplateformes |
+| `cargo test --workspace` | 137 tests réussis et 4 tests réseau ignorés sous Linux lors de la vérification de la 0.8.2, dont le test de détection « En jeu » (`detects_when_minecraft_has_started`), 11 tests des modpacks `.mrpack` (facettes et refus Vanilla, installation avec overrides et manifeste, refus mauvais jeu/loader/format, chemins et URL interdits, lien symbolique, SHA-1 incorrect, conflit préalable, réinstallation, suppression conservant les fichiers modifiés, traversée de manifeste), les tests des packs de textures et shaders, le test de migration des réglages sans `onboardingCompleted`, les 6 tests `core-stats` et les tests ciblés de la 0.4.3 ; sous Windows, la CI exécute les tests unitaires et les tests multiplateformes |
 | Messages de mise à jour | Tests unitaires réussis : réseau, version absente, signature invalide, droits Windows, échec d'installation |
 | Export et import complets | Tests unitaires réussis : profils, réglages, sauvegardes, doublons renommés, archive étrangère refusée |
 | Mods les plus téléchargés sans requête | Test unitaire réussi ; aperçu navigateur vérifié : 4 751 mods Fabric 26.4, Fabric API en tête, icônes réelles |
@@ -526,8 +530,8 @@ L'annulation arrête le téléchargement ou tue le processus Java. Sous Windows,
 | Installation complète simulée | 1 test |
 | Test réseau Forge et NeoForge (`-- --ignored`) | Réussi le 15 décembre 2026 avec Java 25 : Forge 67.0.5 et NeoForge 26.4.0.34-beta installés pour 26.4, version fusionnée et plan de lancement vérifiés |
 | Test réseau Modrinth (`-- --ignored`) | Réussi le 16 décembre 2026 : installation réelle d'un pack de textures (Fresh Animations) et d'un shader (Complementary Shaders - Reimagined) pour 1.21.1 sur une version Vanilla, fichiers présents dans `resourcepacks` et `shaderpacks` ; installation réelle du modpack Fabulously Optimized (projet `1KVo5zza`, 1.21.1 Fabric), fichiers vérifiés présents et suppression réussie |
-| `npm run build` | Réussi pour la 0.8.1 le 16 décembre 2026 (TypeScript strict + build Vite, pages découpées en chunks séparés) |
-| Aperçu navigateur | Vérifié pour la 0.8.1 le 16 décembre 2026 : accueil sans carte « État du launcher », étapes de lancement et état « En jeu » vérifiés dans l'aperçu navigateur (`01-accueil.png`, `03-bandeau-mise-a-jour.png`, `08-accueil-en-jeu.png`) ; vérifications 0.8.0 (onglet Modpacks avec les plus téléchargés en tête pour 26.4 Fabric, recherche par pertinence, bouton Vérifier, captures `01-accueil.png` à `07-modpacks.png` et GIF de mise à jour), 0.7.0 (Packs de textures, Shaders) et 0.6.0 (premier démarrage, pseudo synchronisé, Versions, Paramètres) conservées |
+| `npm run build` | Réussi pour la 0.8.2 le 16 décembre 2026 (TypeScript strict + build Vite, pages découpées en chunks séparés) |
+| Aperçu navigateur | Vérifié pour la 0.8.2 le 16 décembre 2026 : page Statistiques avec carte « Série actuelle » animée (flamme interactive, série max, états sans série et record égalé) en thèmes sombre et clair ; vérifié pour la 0.8.1 : accueil sans carte « État du launcher », étapes de lancement et état « En jeu » (`01-accueil.png`, `03-bandeau-mise-a-jour.png`, `08-accueil-en-jeu.png`) ; vérifications 0.8.0 (onglet Modpacks avec les plus téléchargés en tête pour 26.4 Fabric, recherche par pertinence, bouton Vérifier, captures `01-accueil.png` à `07-modpacks.png` et GIF de mise à jour), 0.7.0 (Packs de textures, Shaders) et 0.6.0 (premier démarrage, pseudo synchronisé, Versions, Paramètres) conservées |
 | Compilation Tauri native sous Linux | Non exécutée : WebKit/GTK absent. La compilation Windows est faite par GitHub Actions |
 | Compilation Windows et installeur NSIS | Version 0.4.2 réussie le 16 décembre 2026 (exécution 49781347742, exécution `main` 49781345797 réussie aussi) : `Eclat Launcher_0.4.2_x64-setup.exe`, 6 592 506 octets, SHA-256 `778f99ee84a23c02bc6feaf99ec4acc80c32a21dc03b9a2d206eda0eefda2430` ; installeur français (`languages: ["French"]`, `src-tauri/nsis/French.nsh`) ; Release GitHub `v0.4.2` publiée avec l'installeur, `.sig` et `latest.json`. Releases `v0.4.1` et `v0.4.0` conservées. Le contrôle de version de la 0.4.3 a échoué sous PowerShell 7 (`ConvertFrom-Json` refuse la clé vide `packages[""]`) ; corrigé dans la 0.5.0, dont la compilation est lancée par la CI |
 | Lancement réel de Minecraft | Non observé |

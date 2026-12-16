@@ -8,7 +8,7 @@ export const RELEASES_URL =
 
 /** Version fictive de l'aperçu navigateur : montre l'interface sans mentir. */
 const MOCK_UPDATE: UpdateInfo = {
-  currentVersion: "0.8.1",
+  currentVersion: "0.8.2",
   version: "0.9.0",
   notes: [
     "Aperçu navigateur : simulation d'une mise à jour disponible",
