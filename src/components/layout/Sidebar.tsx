@@ -14,6 +14,7 @@ import {
   Pencil,
   Puzzle,
   Settings,
+  Shirt,
   Sparkles,
   Sun,
   Trophy,
@@ -79,6 +80,7 @@ export function Sidebar() {
       items: [
         { to: "/", label: t("Accueil"), icon: Home, end: true },
         { to: "/versions", label: t("Versions"), icon: Layers3 },
+        { to: "/skins", label: t("Skins"), icon: Shirt },
         {
           to: "/worlds",
           label: t("Mondes & Serveurs"),

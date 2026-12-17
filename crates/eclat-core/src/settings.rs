@@ -37,6 +37,7 @@ pub struct Settings {
     pub advanced_mode: bool,
     pub close_launcher_on_game_start: bool,
     pub auto_backup_enabled: bool,
+    pub selected_skin_id: Option<String>,
     pub seen_changelog_version: Option<String>,
     pub active_profile_id: Option<String>,
 }
@@ -67,6 +68,7 @@ impl Default for Settings {
             advanced_mode: false,
             close_launcher_on_game_start: false,
             auto_backup_enabled: true,
+            selected_skin_id: None,
             seen_changelog_version: None,
             active_profile_id: None,
         }
@@ -133,6 +135,18 @@ impl Settings {
             if version.chars().count() > 32 || version.chars().any(char::is_control) {
                 return Err(EclatError::Validation(
                     "La version des nouveautés lues est invalide.".to_string(),
+                ));
+            }
+        }
+        if let Some(skin_id) = &self.selected_skin_id {
+            if skin_id.is_empty()
+                || skin_id.len() > 64
+                || !skin_id.chars().all(|character| {
+                    character.is_ascii_lowercase() || character.is_ascii_digit() || character == '-'
+                })
+            {
+                return Err(EclatError::Validation(
+                    "Le skin sélectionné est invalide.".to_string(),
                 ));
             }
         }
@@ -242,6 +256,7 @@ mod tests {
         assert!(!defaults.telemetry);
         assert!(!defaults.close_launcher_on_game_start);
         assert!(defaults.auto_backup_enabled);
+        assert_eq!(defaults.selected_skin_id, None);
         assert_eq!(defaults.seen_changelog_version, None);
 
         let mut changed = defaults.clone();
@@ -249,6 +264,7 @@ mod tests {
         changed.accent = "#22d3ee".to_string();
         changed.animations = false;
         changed.sounds = false;
+        changed.selected_skin_id = Some("citadin".to_string());
         store.save(&changed).expect("save");
 
         let reloaded = store.load().expect("reload");
@@ -267,7 +283,23 @@ mod tests {
         assert!(!settings.onboarding_completed);
         assert!(!settings.close_launcher_on_game_start);
         assert!(settings.auto_backup_enabled);
+        assert_eq!(settings.selected_skin_id, None);
         assert_eq!(settings.seen_changelog_version, None);
+    }
+
+    #[test]
+    fn validates_selected_skin_id() {
+        let mut settings = Settings::default();
+        settings.selected_skin_id = Some("citadin".to_string());
+        assert!(settings.validate().is_ok());
+        settings.selected_skin_id = Some("robot-de-neige".to_string());
+        assert!(settings.validate().is_ok());
+        for invalid in ["", "Citadin", "skin avec espace", "a/b", "../secret"] {
+            settings.selected_skin_id = Some(invalid.to_string());
+            assert!(settings.validate().is_err(), "{invalid}");
+        }
+        settings.selected_skin_id = Some("a".repeat(65));
+        assert!(settings.validate().is_err());
     }
 
     #[test]

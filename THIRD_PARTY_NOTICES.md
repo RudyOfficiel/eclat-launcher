@@ -29,6 +29,18 @@ complets de leurs licences sont fournis dans leurs propres paquets.
   `@tailwindcss/vite`) : utilisés pour compiler ou fabriquer les images, non
   redistribués dans l'application.
 
+## Agent de skin local
+
+- **OfflineSkinInjector 0.1.2** de NaivG : licence GNU GPL v3.0. Le fichier
+  `offlineskininjector-0.1.2.jar` est embarqué sans modification dans
+  l'installeur (`src-tauri/resources/offline-skin/`) et chargé par Java avec
+  `-javaagent` au lancement lorsqu'un skin intégré est choisi. Source :
+  <https://github.com/NaivG/OfflineSkinInjector>. La licence complète et le
+  fichier `SOURCE.txt` (provenance et empreinte SHA-256) sont installés à côté
+  du jar.
+- **ASM 9.9** : licence BSD-3-Clause, inclus et relocalisé dans le jar de
+  l'agent.
+
 ## Installeur et système
 
 - **NSIS** : licence zlib/libpng. Les paquets d'installation générés par NSIS
@@ -48,3 +60,5 @@ Microsoft.
 ## Ressources graphiques
 
 L'icône, les logos et les dégradés de l'interface ont été créés pour le projet.
+Les 30 skins intégrés ont été dessinés par un script du projet
+(`scripts/generate_skins.py`) et sont publiés sous la même licence MIT.

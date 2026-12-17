@@ -15,6 +15,8 @@ L'application range ses données dans `%APPDATA%\EclatLauncher` :
 - `backups` : sauvegardes de mondes ;
 - `shared` : fichiers Minecraft, bibliothèques et Java téléchargés ;
 - `cache` : fichiers temporaires et installateurs ;
+- `skins` : copie locale de l'agent de skin et image PNG du skin choisi,
+  utilisées au lancement ;
 - `logs\latest.log` : sortie de Minecraft et chemin Java utilisé. Ce journal
   peut contenir ton pseudo, des adresses de serveurs, la liste de tes mods et
   des informations système. Il n'est jamais envoyé automatiquement.
@@ -36,6 +38,15 @@ l'instance (`latest.log`) pour calculer le temps passé sur chaque serveur.
 Les noms, adresses et temps de jeu des serveurs favoris restent dans
 `eclat.db` et ne sont jamais envoyés sur Internet, pas plus que les données
 des mondes.
+
+Le skin choisi dans l'onglet Skins est enregistré dans `eclat.db` (identifiant
+du skin, ou « skin par défaut »). Au lancement, si un skin est choisi, le
+launcher copie l'agent local et l'image du skin dans
+`%APPDATA%\EclatLauncher\skins`, puis transmet ces fichiers à Java. Pendant la
+partie, l'agent sert cette image uniquement sur `http://127.0.0.1:<port>`, une
+adresse locale de ce PC : rien n'est envoyé sur Internet et le skin n'est
+visible que par le joueur. Le chemin du skin et l'UUID hors ligne peuvent
+apparaître dans `logs\latest.log`.
 
 L'export complet (« Exporter tout ») crée un fichier `.zip` en clair qui contient
 les réglages et les sauvegardes de mondes. Garde ce fichier en sécurité et ne le
@@ -64,6 +75,9 @@ partage pas.
   aussi être téléchargés depuis les hôtes autorisés par le format `.mrpack` :
   `cdn.modrinth.com`, `cdn-raw.modrinth.com`, `github.com`,
   `raw.githubusercontent.com` et `gitlab.com`.
+
+Le serveur local de l'agent de skin (`127.0.0.1`) ne contacte aucun service
+externe : il répond uniquement à Minecraft lancé sur ce PC.
 
 Comme toute requête Internet, ces échanges exposent ton adresse IP et ton
 logiciel client (User-Agent) au service contacté. Consulte les politiques de

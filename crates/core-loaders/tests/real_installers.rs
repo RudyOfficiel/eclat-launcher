@@ -104,6 +104,7 @@ async fn install_and_check(
             resolution_width: 1280,
             resolution_height: 720,
             fullscreen: false,
+            local_skin: None,
         },
         &java,
     )

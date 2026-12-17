@@ -36,6 +36,9 @@ const WorldsServersPage = lazy(() =>
     default: module.WorldsServersPage,
   })),
 );
+const SkinsPage = lazy(() =>
+  import("./features/skins/SkinsPage").then((module) => ({ default: module.SkinsPage })),
+);
 const ChangelogPage = lazy(() =>
   import("./features/changelog/ChangelogPage").then((module) => ({
     default: module.ChangelogPage,
@@ -298,6 +301,7 @@ export default function App() {
               <Routes>
                 <Route path="/" element={<HomePage />} />
                 <Route path="/versions" element={<VersionsPage />} />
+                <Route path="/skins" element={<SkinsPage />} />
                 <Route path="/worlds" element={<WorldsServersPage />} />
                 <Route path="/mods" element={<ModsPage />} />
                 <Route path="/modpacks" element={<ModpacksPage />} />

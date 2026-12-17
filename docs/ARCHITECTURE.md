@@ -2,13 +2,13 @@
 
 ## 1. Objectif
 
-Éclat Launcher (version 0.9.0, licence MIT) installe et lance Minecraft Java
+Éclat Launcher (version 0.9.1, licence MIT) installe et lance Minecraft Java
 Edition sur Windows, avec une instance de jeu unique et un choix simple de la
 version : fondations, interface en français et en anglais, moteur Vanilla,
 loaders Fabric, Quilt, Forge et NeoForge, mods avec mises à jour, modpacks
-`.mrpack`, packs de textures et shaders Modrinth, mondes et serveurs favoris,
-sauvegardes manuelles et automatiques, transfert complet des données, notes de
-version intégrées et mise à jour du launcher. Le profil technique interne reste utilisé par le
+`.mrpack`, packs de textures et shaders Modrinth, skins intégrés, mondes et
+serveurs favoris, sauvegardes manuelles et automatiques, transfert complet des
+données, notes de version intégrées et mise à jour du launcher. Le profil technique interne reste utilisé par le
 moteur (mods, sauvegardes, statistiques) mais n'est plus exposé comme système de
 profils dans l'interface. La connexion Microsoft n'est pas encore disponible.
 
@@ -39,6 +39,7 @@ eclat-launcher/
 │  ├─ src/commands.rs        commandes IPC et tâches
 │  ├─ src/state.rs           démarrage, chemins, SQLite, jobs
 │  ├─ capabilities/          permissions minimales
+│  ├─ resources/offline-skin/ agent Java de skin local (tiers, GPL-3.0)
 │  └─ tauri.conf.json        fenêtre, CSP, bundle NSIS
 ├─ crates/
 │  ├─ eclat-core/            erreurs, chemins, SQLite, réglages, versions
@@ -50,7 +51,8 @@ eclat-launcher/
 │  ├─ core-mods/             Modrinth : mods, modpacks .mrpack, packs de textures, shaders
 │  ├─ core-backup/           archives zip, restauration, sécurité
 │  ├─ core-system/           matériel réel, recommandations, usage
-│  └─ core-stats/            sessions, statistiques, badges, mondes et serveurs
+│  ├─ core-stats/            sessions, statistiques, badges, mondes et serveurs
+│  └─ core-skin/             skins intégrés, catalogue, préparation de l'agent
 ├─ docs/                     architecture, guide Windows
 ├─ scripts/                  icône, vérification Windows
 └─ Cargo.toml                workspace des crates métier
@@ -77,6 +79,7 @@ code réel et testé.
 | `core-backup` | Sauvegardes zip, restauration, refus des chemins `..`, export et import complets | Livré |
 | `core-system` | Matériel réel, RAM recommandée, presets, usage | Livré |
 | `core-stats` | Sessions de jeu locales persistantes, statistiques par profil, 20 badges, mondes (NBT et statistiques), serveurs favoris et temps par serveur | Livré |
+| `core-skin` | 30 skins intégrés (PNG 64×64 et catalogue), validation des identifiants, copie de l'agent local et du skin dans le dossier de données | Livré |
 | `core-auth` | Microsoft, Xbox, XSTS, entitlements | Non commencé |
 | `core-diagnostics` | Crash reports, export | Non commencé |
 
@@ -475,12 +478,19 @@ defaut des réglages pour un ancien profil sans pseudo), UUID hors ligne
 découpage des arguments JVM respecte les antislashs des chemins Windows ; les
 options qui écraseraient le classpath ou le dossier de natives sont refusées
 avec un message clair.
-8. Ajout de `--fullscreen` si le réglage est actif.
-9. Démarrage du processus Java sans shell et sans fenêtre de console
+8. Si le réglage `selectedSkinId` désigne un skin intégré, `core-skin`
+   copie l'agent `offlineskininjector-0.1.2.jar` (ressource Tauri
+   `offline-skin/`) et le PNG `<id>.png` dans `<données>/skins`, puis
+   `core-minecraft` ajoute avant la classe principale `-javaagent`, le chemin
+   du PNG, `mode=self`, `model=classic`, l'UUID hors ligne et le pseudo. Sans
+   skin choisi, aucun argument n'est ajouté. L'agent sert le PNG sur
+   `127.0.0.1` et l'injecte dans authlib pour le joueur local uniquement.
+9. Ajout de `--fullscreen` si le réglage est actif.
+10. Démarrage du processus Java sans shell et sans fenêtre de console
    (`CREATE_NO_WINDOW` sous Windows, également utilisé pour les installateurs
    de loaders, la détection Java et `taskkill`). Le processus Java est
    indépendant du launcher : fermer le launcher ne l'arrête pas.
-10. Ouverture de la session avec le PID du processus Java, puis lecture de
+11. Ouverture de la session avec le PID du processus Java, puis lecture de
     `stdout` et `stderr`, écriture dans `latest.log` (rotation et taille
     plafonnées, lignes longues tronquées, encodage non UTF-8 toléré),
     événement `launch://log`. Un battement de cœur est enregistré toutes les
@@ -490,20 +500,20 @@ avec un message clair.
     `closeLauncherOnGameStart` (désactivée par défaut) est active, le launcher
     appelle `app.exit(0)` à ce moment : seul le launcher se ferme, Minecraft
     continue.
-11. Au démarrage du launcher, `reconcile_open_sessions` clôture les sessions
+12. Au démarrage du launcher, `reconcile_open_sessions` clôture les sessions
     restées ouvertes avec la date du journal de l'instance ou le dernier
     battement de cœur, enregistre le temps par serveur, et laisse ouvertes les
     sessions dont le processus Java vit encore (un thread les surveille). Les
     commandes qui modifient les données d'un profil refusent aussi qu'une
     partie soit encore en cours.
-12. Attente du code de sortie dans un thread bloquant dédié
+13. Attente du code de sortie dans un thread bloquant dédié
     (`spawn_blocking`) pour ne pas immobiliser un worker Tokio pendant toute la
     partie, puis mise à jour de `lastPlayedAt`. Un arrêt anormal est expliqué
     par `explain_exit` à partir des dernières lignes du journal : mémoire
     insuffisante, mod incompatible ou manquant, Java trop ancien, pilote
     graphique, option JVM refusée ou crash JVM. Le code brut n'est pas affiché
     à l'utilisateur.
-13. Clôture de la session de jeu (durée réelle, code de fermeture,
+14. Clôture de la session de jeu (durée réelle, code de fermeture,
     enregistrement du temps par serveur depuis le journal de l'instance) et
     évaluation des badges du profil. Les nouveaux badges sont enregistrés puis
     envoyés à l'interface par `badge://unlocked` si l'option des badges est
@@ -570,6 +580,9 @@ L'annulation arrête le téléchargement ou tue le processus Java. Sous Windows,
 - Validation des identifiants de profil : ASCII, tiret, underscore. Les noms
   de profil refusent les caractères de contrôle et les marques de direction
   Unicode ; les dates sont vérifiées.
+- `selectedSkinId` doit appartenir au catalogue intégré (ou être vide) et le
+  jar de l'agent doit être une ressource de l'application ; les chemins
+  transmis à Java sont construits par le launcher, sans saisie du joueur.
 - Validation des composants de version, des chemins d'artefacts et des noms de
   fichiers venant de manifestes (`.eclat-mods.json`, `.eclat-modpacks.json`,
   `.eclat-resourcepacks.json`, `.eclat-shaders.json`, index d'assets,
@@ -614,7 +627,7 @@ L'annulation arrête le téléchargement ou tue le processus Java. Sous Windows,
 
 | Vérification | Résultat |
 |---|---|
-| `cargo test --workspace` | 178 tests réussis, 0 échec et 4 tests réseau ignorés sous Linux lors de la vérification de la 0.9.0 : migration SQLite 5, réglages 0.9.0, sessions (PID, battement de cœur, réconciliation, temps par serveur), normalisation d'adresses et favoris, mondes (NBT gzip, statistiques de jeu, icônes), sauvegarde automatique (échéance, rétention), mises à jour de mods (rapport, remplacement, fichier modifié refusé, tri par date), Quilt/Fabric triés, filtrage des natives par architecture, règles OS des bibliothèques de loader, nouvelles tentatives du téléchargeur, tests 0.8.x conservés ; sous Windows, la CI exécute les tests unitaires et les tests multiplateformes |
+| `cargo test --workspace` | 184 tests réussis, 0 échec et 4 tests réseau ignorés sous Linux le 17 décembre 2026 : skins (catalogue de 30 skins, validation de `selectedSkinId`, préparation de l'agent et du PNG, arguments JVM `-javaagent` et `-Dofflineskininjector.*`), migration SQLite 5, réglages 0.9.0, sessions (PID, battement de cœur, réconciliation, temps par serveur), normalisation d'adresses et favoris, mondes (NBT gzip, statistiques de jeu, icônes), sauvegarde automatique (échéance, rétention), mises à jour de mods (rapport, remplacement, fichier modifié refusé, tri par date), Quilt/Fabric triés, filtrage des natives par architecture, règles OS des bibliothèques de loader, nouvelles tentatives du téléchargeur, tests 0.8.x conservés ; sous Windows, la CI exécute les tests unitaires et les tests multiplateformes |
 | Messages de mise à jour | Tests unitaires réussis : réseau, version absente, signature invalide, droits Windows, échec d'installation |
 | Export et import complets | Tests unitaires réussis : profils, réglages, sauvegardes, doublons renommés, archive étrangère refusée |
 | Mods les plus téléchargés sans requête | Test unitaire réussi ; aperçu navigateur vérifié : 4 751 mods Fabric 26.4, Fabric API en tête, icônes réelles |
@@ -624,12 +637,14 @@ L'annulation arrête le téléchargement ou tue le processus Java. Sous Windows,
 | Installation complète simulée | 1 test |
 | Test réseau Forge et NeoForge (`-- --ignored`) | Réussi le 15 décembre 2026 avec Java 25 : Forge 67.0.5 et NeoForge 26.4.0.34-beta installés pour 26.4, version fusionnée et plan de lancement vérifiés |
 | Test réseau Modrinth (`-- --ignored`) | Réussi le 16 décembre 2026 : installation réelle d'un pack de textures (Fresh Animations) et d'un shader (Complementary Shaders - Reimagined) pour 1.21.1 sur une version Vanilla, fichiers présents dans `resourcepacks` et `shaderpacks` ; installation réelle du modpack Fabulously Optimized (projet `1KVo5zza`, 1.21.1 Fabric), fichiers vérifiés présents et suppression réussie |
-| `npm run build` | Réussi pour la 0.9.0 le 17 décembre 2026 (TypeScript strict + build Vite, pages découpées en chunks séparés, nouveaux chunks `WorldsServersPage` et `ChangelogPage`) |
-| Aperçu navigateur | Vérifié pour la 0.9.0 le 17 décembre 2026 avec les données simulées : onglet Mondes & Serveurs (mondes avec version, mode de jeu, temps de jeu, taille, alerte de version différente ; serveurs avec favori, ajout et retrait), mises à jour de mods (bandeau, « Tout mettre à jour », états À jour/Incompatible), page Nouveautés et pastille non lue, bascule français/anglais appliquée après enregistrement, nouveaux interrupteurs des Paramètres (fermeture du launcher désactivée par défaut, sauvegarde automatique activée par défaut), pages principales en anglais sans texte français résiduel ; vérifications 0.8.x conservées |
+| `npm run build` | Réussi pour la 0.9.0 le 17 décembre 2026 (TypeScript strict + build Vite, pages découpées en chunks séparés, nouveaux chunks `WorldsServersPage` et `ChangelogPage`) ; rebuild avec les skins réussi le 17 décembre 2026 (`SkinsPage` chargée à la demande, 30 skins embarqués) |
+| Aperçu navigateur | Vérifié pour la 0.9.0 le 17 décembre 2026 avec les données simulées : onglet Mondes & Serveurs (mondes avec version, mode de jeu, temps de jeu, taille, alerte de version différente ; serveurs avec favori, ajout et retrait), mises à jour de mods (bandeau, « Tout mettre à jour », états À jour/Incompatible), page Nouveautés et pastille non lue, bascule français/anglais appliquée après enregistrement, nouveaux interrupteurs des Paramètres (fermeture du launcher désactivée par défaut, sauvegarde automatique activée par défaut), pages principales en anglais sans texte français résiduel ; vérifications 0.8.x conservées ; onglet Skins vérifié le 17 décembre 2026 en français et en anglais (30 skins et skin par défaut, filtres par catégorie, sélection, persistance après rechargement, retour au skin par défaut, aucun débordement à 1000 × 600) |
+| Agent de skin local (hors jeu) | Vérifié le 17 décembre 2026 avec Java 25 et authlib 13.0.85 (Minecraft 26.4) : `getPackedTextures` et `unpackTextures` interceptés, textures renvoyées avec l'état `SIGNED`, PNG servi sur `127.0.0.1` identique (SHA-256) au skin choisi, chemin contenant un espace accepté ; aucun lancement réel du jeu |
 | Compilation Tauri native sous Linux | Non exécutée : WebKit/GTK absent. La compilation Windows est faite par GitHub Actions |
 | Compilation Windows et installeur NSIS | Version 0.4.2 réussie le 16 décembre 2026 (exécution 49781347742, exécution `main` 49781345797 réussie aussi) : `Eclat Launcher_0.4.2_x64-setup.exe`, 6 592 506 octets, SHA-256 `778f99ee84a23c02bc6feaf99ec4acc80c32a21dc03b9a2d206eda0eefda2430` ; installeur français (`languages: ["French"]`, `src-tauri/nsis/French.nsh`) ; Release GitHub `v0.4.2` publiée avec l'installeur, `.sig` et `latest.json`. Releases `v0.4.1` et `v0.4.0` conservées. Le contrôle de version de la 0.4.3 a échoué sous PowerShell 7 (`ConvertFrom-Json` refuse la clé vide `packages[""]`) ; corrigé dans la 0.5.0, dont la compilation est lancée par la CI |
 | Lancement réel de Minecraft sous Windows | Confirmé par le mainteneur (lancement, jeu et mise à jour fonctionnels sous Windows) |
 | Nouveautés 0.9.0 sous Windows | Compilation Tauri et comportements Windows (fermeture du launcher pendant une partie, sauvegarde automatique, lectures des journaux et des mondes réels) non exécutés dans cet environnement Linux ; à valider par la CI Windows et un essai réel |
+| Skins sous Windows | Compilation Tauri, ressource `offline-skin/` embarquée dans l'installeur et affichage en jeu (Vanilla et loaders) non exécutés dans cet environnement Linux ; à valider par la CI Windows et un essai réel |
 
 Le test d'installation complet utilise un serveur HTTP simulé. Il vérifie le
 téléchargement, les hashs, les natives, l'index des assets, Java et la base. Le

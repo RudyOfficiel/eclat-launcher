@@ -1,0 +1,242 @@
+[
+  {
+    "id": "citadin",
+    "nameFr": "Citadin",
+    "nameEn": "City Dweller",
+    "category": "classic",
+    "descFr": "Un look de tous les jours : hoodie moutarde et jean marine.",
+    "descEn": "An everyday look with a mustard hoodie and navy jeans."
+  },
+  {
+    "id": "riviera",
+    "nameFr": "Riviera",
+    "nameEn": "Riviera",
+    "category": "classic",
+    "descFr": "Chemise corail à fleurs et short en toile pour les beaux jours.",
+    "descEn": "A coral flower shirt and canvas shorts for sunny days."
+  },
+  {
+    "id": "atelier",
+    "nameFr": "Atelier",
+    "nameEn": "Studio",
+    "category": "classic",
+    "descFr": "Béret noir, marinière et écharpe rouge d'artiste.",
+    "descEn": "A black beret, striped sailor shirt and red artist scarf."
+  },
+  {
+    "id": "sportif",
+    "nameFr": "Sportif",
+    "nameEn": "Athlete",
+    "category": "classic",
+    "descFr": "Maillot rouge, bandeau et baskets pour courir partout.",
+    "descEn": "A red jersey, headband and sneakers for running everywhere."
+  },
+  {
+    "id": "automne",
+    "nameFr": "Automne",
+    "nameEn": "Autumn",
+    "category": "classic",
+    "descFr": "Pull olive, écharpe rouille et bottes pour une journée fraîche.",
+    "descEn": "An olive sweater, rust scarf and boots for a crisp day."
+  },
+  {
+    "id": "aventurier",
+    "nameFr": "Aventurier",
+    "nameEn": "Adventurer",
+    "category": "adventure",
+    "descFr": "Gilet de terrain, écharpe rouge et poches pleines de trésors.",
+    "descEn": "A field vest, red scarf and pockets full of treasures."
+  },
+  {
+    "id": "explorateur",
+    "nameFr": "Explorateur",
+    "nameEn": "Explorer",
+    "category": "adventure",
+    "descFr": "Chapeau à large bord, veste kaki et boussole en poche.",
+    "descEn": "A wide-brim hat, khaki vest and a compass in the pocket."
+  },
+  {
+    "id": "alpiniste",
+    "nameFr": "Alpiniste",
+    "nameEn": "Mountaineer",
+    "category": "adventure",
+    "descFr": "Parka orange à col de fourrure et lunettes de neige.",
+    "descEn": "An orange parka with a fur collar and snow goggles."
+  },
+  {
+    "id": "navigateur",
+    "nameFr": "Navigateur",
+    "nameEn": "Navigator",
+    "category": "adventure",
+    "descFr": "Capitaine au long cours : bicorne doré, redingote et ceinture rouge.",
+    "descEn": "A sea captain: gold-trimmed hat, navy coat and red sash."
+  },
+  {
+    "id": "ranger",
+    "nameFr": "Ranger",
+    "nameEn": "Ranger",
+    "category": "adventure",
+    "descFr": "Capuche forestière, gilet de cuir et carquois dans le dos.",
+    "descEn": "A forest hood, leather vest and a quiver on the back."
+  },
+  {
+    "id": "chevalier",
+    "nameFr": "Chevalier",
+    "nameEn": "Knight",
+    "category": "fantasy",
+    "descFr": "Armure d'acier, tabard bleu et plumet rouge.",
+    "descEn": "Steel armor, a blue tabard and a red plume."
+  },
+  {
+    "id": "mage",
+    "nameFr": "Mage",
+    "nameEn": "Mage",
+    "category": "fantasy",
+    "descFr": "Robe violette brodée d'or, cheveux argentés et chapeau pointu.",
+    "descEn": "A purple robe with gold trim, silver hair and a pointed hat."
+  },
+  {
+    "id": "elfe",
+    "nameFr": "Elfe",
+    "nameEn": "Elf",
+    "category": "fantasy",
+    "descFr": "Longue chevelure platine, diadème d'or et tunique des bois.",
+    "descEn": "Long platinum hair, a gold circlet and a forest tunic."
+  },
+  {
+    "id": "nain",
+    "nameFr": "Nain",
+    "nameEn": "Dwarf",
+    "category": "fantasy",
+    "descFr": "Barbe fournie, casque de fer et tunique de forge.",
+    "descEn": "A full beard, iron helm and forge tunic."
+  },
+  {
+    "id": "sorciere",
+    "nameFr": "Sorcière",
+    "nameEn": "Witch",
+    "category": "fantasy",
+    "descFr": "Chapeau violet, cheveux sombres et bas rayés pour jeter des sorts.",
+    "descEn": "A purple hat, dark hair and striped tights for casting spells."
+  },
+  {
+    "id": "flocon",
+    "nameFr": "Flocon",
+    "nameEn": "Snowflake",
+    "category": "winter",
+    "descFr": "Parka bleu glace bordée de fourrure blanche et écharpe assortie.",
+    "descEn": "An ice-blue parka with white fur trim and a matching scarf."
+  },
+  {
+    "id": "bonhomme",
+    "nameFr": "Bonhomme de neige",
+    "nameEn": "Snowman",
+    "category": "winter",
+    "descFr": "Chapeau haut de forme, écharpe rouge et boutons de charbon.",
+    "descEn": "A top hat, red scarf and coal buttons."
+  },
+  {
+    "id": "montagne",
+    "nameFr": "Montagne",
+    "nameEn": "Mountain",
+    "category": "winter",
+    "descFr": "Bonnet blanc, lunettes teintées et veste de ski turquoise.",
+    "descEn": "A white beanie, tinted goggles and a teal ski jacket."
+  },
+  {
+    "id": "feu",
+    "nameFr": "Feu de camp",
+    "nameEn": "Campfire",
+    "category": "winter",
+    "descFr": "Manteau vert forêt, col de fourrure et écharpe orange.",
+    "descEn": "A forest-green coat, fur collar and orange scarf."
+  },
+  {
+    "id": "banquise",
+    "nameFr": "Banquise",
+    "nameEn": "Ice Floe",
+    "category": "winter",
+    "descFr": "Manteau indigo à col blanc et chevelure argentée.",
+    "descEn": "An indigo coat with a white collar and silver hair."
+  },
+  {
+    "id": "cyber",
+    "nameFr": "Cyber",
+    "nameEn": "Cyber",
+    "category": "neon",
+    "descFr": "Coupe turquoise, visière lumineuse et veste à bandes néon.",
+    "descEn": "A teal undercut, glowing visor and neon-striped jacket."
+  },
+  {
+    "id": "arcade",
+    "nameFr": "Arcade",
+    "nameEn": "Arcade",
+    "category": "neon",
+    "descFr": "Casquette bleue, hoodie jaune et manches rouges.",
+    "descEn": "A blue cap, yellow hoodie and red sleeves."
+  },
+  {
+    "id": "pilote",
+    "nameFr": "Pilote",
+    "nameEn": "Racer",
+    "category": "neon",
+    "descFr": "Combinaison blanche à bandes course orange et bleues.",
+    "descEn": "A white racing suit with orange and blue racing stripes."
+  },
+  {
+    "id": "danseur",
+    "nameFr": "Danseur",
+    "nameEn": "Dancer",
+    "category": "neon",
+    "descFr": "Veste magenta, casque audio cyan et baskets blanches.",
+    "descEn": "A magenta jacket, cyan headphones and white sneakers."
+  },
+  {
+    "id": "hacker",
+    "nameFr": "Hacker",
+    "nameEn": "Hacker",
+    "category": "neon",
+    "descFr": "Hoodie noir, lunettes vertes et lignes de code lumineuses.",
+    "descEn": "A black hoodie, green glasses and glowing lines of code."
+  },
+  {
+    "id": "ninja",
+    "nameFr": "Ninja",
+    "nameEn": "Ninja",
+    "category": "mystery",
+    "descFr": "Tenue sombre, masque et bandeau rouge, silencieux comme l'ombre.",
+    "descEn": "A dark outfit, mask and red headband, silent as a shadow."
+  },
+  {
+    "id": "fantome",
+    "nameFr": "Fantôme",
+    "nameEn": "Ghost",
+    "category": "mystery",
+    "descFr": "Drap blanc bleuté, regard creux et petits plis moelleux.",
+    "descEn": "A pale blue-white sheet, hollow eyes and soft little folds."
+  },
+  {
+    "id": "robot",
+    "nameFr": "Robot",
+    "nameEn": "Robot",
+    "category": "mystery",
+    "descFr": "Métal brossé, yeux cyan et panneau de contrôle sur la poitrine.",
+    "descEn": "Brushed metal, cyan eyes and a chest control panel."
+  },
+  {
+    "id": "astronaute",
+    "nameFr": "Astronaute",
+    "nameEn": "Astronaut",
+    "category": "mystery",
+    "descFr": "Combinaison blanche, visière bleue et sac à dos de mission.",
+    "descEn": "A white suit, blue visor and mission backpack."
+  },
+  {
+    "id": "citrouille",
+    "nameFr": "Citrouille",
+    "nameEn": "Pumpkin",
+    "category": "mystery",
+    "descFr": "Tête de citrouille sculptée, tige verte et veste violette.",
+    "descEn": "A carved pumpkin head, green stem and purple jacket."
+  }
+]

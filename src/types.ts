@@ -34,6 +34,7 @@ export interface Settings {
   advancedMode: boolean;
   closeLauncherOnGameStart: boolean;
   autoBackupEnabled: boolean;
+  selectedSkinId: string | null;
   seenChangelogVersion: string | null;
   activeProfileId: string | null;
 }

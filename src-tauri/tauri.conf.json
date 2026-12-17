@@ -1,7 +1,7 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
   "productName": "Eclat Launcher",
-  "version": "0.9.0",
+  "version": "0.9.1",
   "identifier": "com.eclat.launcher",
   "build": {
     "beforeDevCommand": "npm run dev",
@@ -40,6 +40,11 @@
     "license": "MIT",
     "licenseFile": "../LICENSE",
     "shortDescription": "Launcher Minecraft Java Edition moderne et local",
+    "resources": {
+      "resources/offline-skin/offlineskininjector-0.1.2.jar": "offline-skin/offlineskininjector-0.1.2.jar",
+      "resources/offline-skin/LICENSE-OfflineSkinInjector-GPL-3.0.txt": "offline-skin/LICENSE-OfflineSkinInjector-GPL-3.0.txt",
+      "resources/offline-skin/SOURCE.txt": "offline-skin/SOURCE.txt"
+    },
     "icon": [
       "icons/32x32.png",
       "icons/128x128.png",

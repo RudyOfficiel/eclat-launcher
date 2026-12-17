@@ -23,6 +23,13 @@ pub struct LaunchProfile {
     pub ram_mb: u32,
 }
 
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct LocalSkin {
+    pub agent_jar: PathBuf,
+    pub skin_png: PathBuf,
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct LaunchSettings {
@@ -31,6 +38,8 @@ pub struct LaunchSettings {
     pub resolution_width: u32,
     pub resolution_height: u32,
     pub fullscreen: bool,
+    #[serde(default)]
+    pub local_skin: Option<LocalSkin>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -185,7 +194,7 @@ pub fn build_launch_plan(
     );
     substitutions.insert("assets_index_name".to_string(), asset_index_name);
     substitutions.insert("auth_player_name".to_string(), username.to_string());
-    substitutions.insert("auth_uuid".to_string(), uuid);
+    substitutions.insert("auth_uuid".to_string(), uuid.clone());
     substitutions.insert("auth_access_token".to_string(), "0".to_string());
     substitutions.insert("auth_session".to_string(), "-".to_string());
     substitutions.insert("clientid".to_string(), String::new());
@@ -269,6 +278,34 @@ pub fn build_launch_plan(
             ));
         }
         jvm_args.push(argument);
+    }
+
+    if let Some(skin) = &settings.local_skin {
+        if !skin.agent_jar.is_file() {
+            return Err(EclatError::NotFound(
+                "Le fichier d'application des skins est absent. Réinstalle le launcher."
+                    .to_string(),
+            ));
+        }
+        if !skin.skin_png.is_file() {
+            return Err(EclatError::NotFound(
+                "Le skin sélectionné est introuvable.".to_string(),
+            ));
+        }
+        let agent = skin.agent_jar.to_string_lossy();
+        let png = skin.skin_png.to_string_lossy();
+        if agent.contains('\n') || agent.contains('\r') || png.contains('\n') || png.contains('\r')
+        {
+            return Err(EclatError::Validation(
+                "Le chemin du skin sélectionné est invalide.".to_string(),
+            ));
+        }
+        jvm_args.push(format!("-javaagent:{agent}"));
+        jvm_args.push(format!("-Dofflineskininjector.skin={png}"));
+        jvm_args.push("-Dofflineskininjector.mode=self".to_string());
+        jvm_args.push("-Dofflineskininjector.model=classic".to_string());
+        jvm_args.push(format!("-Dofflineskininjector.uuid={uuid}"));
+        jvm_args.push(format!("-Dofflineskininjector.name={username}"));
     }
 
     if !jvm_args
@@ -702,6 +739,7 @@ mod tests {
             resolution_width: 1280,
             resolution_height: 720,
             fullscreen: false,
+            local_skin: None,
         };
         let java = JavaInstallation {
             path: directory.path().join("java"),
@@ -765,6 +803,7 @@ mod tests {
             resolution_width: 1280,
             resolution_height: 720,
             fullscreen: true,
+            local_skin: None,
         };
         let java = JavaInstallation {
             path: java_path.clone(),
@@ -865,6 +904,7 @@ mod tests {
             resolution_width: 1280,
             resolution_height: 720,
             fullscreen: false,
+            local_skin: None,
         };
 
         let plan = build_launch_plan(&paths, &version, &profile, &settings, &java)
@@ -882,5 +922,99 @@ mod tests {
         let fallback = build_launch_plan(&paths, &version, &without_name, &settings, &java)
             .expect("fallback plan");
         assert!(fallback.args.contains(&"Joueur".to_string()));
+    }
+
+    #[test]
+    fn adds_local_skin_agent_arguments_before_the_main_class() {
+        let directory = tempfile::tempdir().expect("temp dir");
+        let paths = AppPaths::with_root(directory.path());
+        let version = fixture();
+        let main_class = version.main_class.clone();
+        let version_dir = paths.version_dir("26.4").expect("version dir");
+        std::fs::create_dir_all(&version_dir).expect("version dir");
+        std::fs::write(version_dir.join("26.4.jar"), b"client").expect("client jar");
+        let context = RuleContext::current();
+        for library in &version.libraries {
+            if !rules_allow(&library.rules, &context) {
+                continue;
+            }
+            if let Some(artifact) = library.resolved_artifact() {
+                let path = artifact_path(&artifact, library, None).expect("artifact path");
+                let destination = paths.libraries_dir().join(path);
+                std::fs::create_dir_all(destination.parent().expect("parent")).expect("dir");
+                std::fs::write(destination, b"library").expect("library");
+            }
+        }
+        std::fs::create_dir_all(paths.natives_dir("26.4").expect("natives")).expect("natives");
+        let java = JavaInstallation {
+            path: directory.path().join("java"),
+            version: "25.0.1".to_string(),
+            major: 25,
+            source: core_java::JavaSource::Managed,
+        };
+        let profile = LaunchProfile {
+            id: "00000000-0000-4000-8000-000000000001".to_string(),
+            name: "Test".to_string(),
+            player_name: Some("Rudy_26".to_string()),
+            mc_version: "26.4".to_string(),
+            ram_mb: 4096,
+        };
+        let agent = directory.path().join("offlineskininjector.jar");
+        let skin = directory.path().join("skin.png");
+        std::fs::write(&agent, b"jar").expect("agent");
+        std::fs::write(&skin, b"png").expect("skin");
+        let settings = LaunchSettings {
+            local_username: "Joueur".to_string(),
+            jvm_args: "-Dcustom=1".to_string(),
+            resolution_width: 1280,
+            resolution_height: 720,
+            fullscreen: false,
+            local_skin: Some(LocalSkin {
+                agent_jar: agent.clone(),
+                skin_png: skin.clone(),
+            }),
+        };
+
+        let plan = build_launch_plan(&paths, &version, &profile, &settings, &java).expect("plan");
+        let main_index = plan
+            .args
+            .iter()
+            .position(|argument| argument == &main_class)
+            .expect("classe principale");
+        let expected = [
+            format!("-javaagent:{}", agent.display()),
+            format!("-Dofflineskininjector.skin={}", skin.display()),
+            "-Dofflineskininjector.mode=self".to_string(),
+            "-Dofflineskininjector.model=classic".to_string(),
+            format!("-Dofflineskininjector.uuid={}", offline_uuid("Rudy_26")),
+            "-Dofflineskininjector.name=Rudy_26".to_string(),
+        ];
+        for wanted in expected {
+            let index = plan
+                .args
+                .iter()
+                .position(|argument| argument == &wanted)
+                .unwrap_or_else(|| panic!("argument absent : {wanted}"));
+            assert!(
+                index < main_index,
+                "{wanted} doit précéder la classe principale"
+            );
+        }
+        assert!(plan.args.iter().any(|argument| argument == "-Dcustom=1"));
+
+        let mut without_skin = settings.clone();
+        without_skin.local_skin = None;
+        let plain = build_launch_plan(&paths, &version, &profile, &without_skin, &java)
+            .expect("plan sans skin");
+        assert!(!plain.args.iter().any(|argument| {
+            argument.starts_with("-javaagent:") || argument.starts_with("-Dofflineskininjector.")
+        }));
+
+        let mut missing_agent = settings.clone();
+        missing_agent.local_skin = Some(LocalSkin {
+            agent_jar: directory.path().join("absent.jar"),
+            skin_png: skin,
+        });
+        assert!(build_launch_plan(&paths, &version, &profile, &missing_agent, &java).is_err());
     }
 }

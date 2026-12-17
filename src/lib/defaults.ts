@@ -43,6 +43,7 @@ export const DEFAULT_SETTINGS: Settings = {
   advancedMode: false,
   closeLauncherOnGameStart: false,
   autoBackupEnabled: true,
+  selectedSkinId: null,
   seenChangelogVersion: null,
   activeProfileId: DEFAULT_PROFILE_ID,
 };

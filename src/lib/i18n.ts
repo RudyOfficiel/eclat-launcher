@@ -4,6 +4,7 @@ import { messages as libraryMessages, patterns as libraryPatterns } from "./i18n
 import { messages as accountMessages, patterns as accountPatterns } from "./i18n/en/account";
 import { messages as playMessages, patterns as playPatterns } from "./i18n/en/play";
 import { messages as changelogMessages, patterns as changelogPatterns } from "./i18n/en/changelog";
+import { messages as skinsMessages, patterns as skinsPatterns } from "./i18n/en/skins";
 
 export type Language = "fr" | "en";
 
@@ -16,6 +17,7 @@ const dictionary: Record<string, string> = {
   ...accountMessages,
   ...playMessages,
   ...changelogMessages,
+  ...skinsMessages,
 };
 
 const patterns: Pattern[] = [
@@ -24,6 +26,7 @@ const patterns: Pattern[] = [
   ...accountPatterns,
   ...playPatterns,
   ...changelogPatterns,
+  ...skinsPatterns,
 ];
 
 let language: Language = "fr";

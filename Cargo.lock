@@ -398,6 +398,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "core-skin"
+version = "0.1.0"
+dependencies = [
+ "serde",
+ "serde_json",
+ "tempfile",
+]
+
+[[package]]
 name = "core-stats"
 version = "0.1.0"
 dependencies = [

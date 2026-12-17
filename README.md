@@ -30,7 +30,7 @@ Interface React en français, moteur Rust, application Tauri 2.
 La dernière version publiée se trouve dans les
 [Releases GitHub](https://github.com/RudyOfficiel/eclat-launcher/releases/latest).
 Télécharge l'installeur publié (par exemple
-`Eclat.Launcher_0.9.0_x64-setup.exe` : GitHub remplace les espaces du nom par
+`Eclat.Launcher_0.9.1_x64-setup.exe` : GitHub remplace les espaces du nom par
 des points) et lance-le.
 
 - L'installeur s'installe pour l'utilisateur courant, sans droits
@@ -84,6 +84,12 @@ L'interface est disponible en français et en anglais.
   NeoForge), installe une version ou la sélectionne par défaut ; JOUER lance
   ensuite cette version. La largeur, la hauteur et le plein écran choisis dans
   Paramètres sont transmis au jeu.
+- **Skins** : 30 skins intégrés (classiques, aventure, fantastique, hiver,
+  néon et mystère) à choisir dans l'onglet Skins, avec aperçu et skin
+  Minecraft par défaut. Aucun fichier n'est importé. Le skin choisi est
+  appliqué au lancement suivant par l'agent Java tiers OfflineSkinInjector ;
+  il n'est visible que par le joueur, les autres joueurs voient le skin par
+  défaut.
 - **Mondes & Serveurs** : nouvel onglet en deux catégories. **Mondes** affiche
   chaque monde de la version sélectionnée avec son icône, son nom, sa version
   (lue dans `level.dat`), son mode de jeu, la présence du mode Hardcore, sa
@@ -184,6 +190,11 @@ L'interface est disponible en français et en anglais.
   sont contrôlées : chemins interdits et liens symboliques refusés, tailles et
   nombres d'entrées plafonnés, restauration limitée aux dossiers de jeu prévus
   et hôtes de téléchargement autorisés pour les modpacks.
+- Le skin local est appliqué par l'agent tiers **OfflineSkinInjector 0.1.2**
+  embarqué tel quel dans l'application (licence GPL-3.0, voir
+  [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)). Il lit uniquement le PNG
+  du skin intégré choisi et le sert sur `127.0.0.1` ; aucun fichier du joueur
+  n'est importé.
 - Les messages d'erreur sont simplifiés en français. Le détail technique reste
   dans les journaux locaux pour le diagnostic.
 - Aucun compte, aucun mot de passe, aucune télémétrie. Les requêtes réseau et
@@ -195,6 +206,8 @@ L'interface est disponible en français et en anglais.
 
 - **Connexion Microsoft** : absente (inscription Azure et accord Mojang
   nécessaires). Les serveurs en ligne exigeant Mojang ne sont pas accessibles.
+- **Skins personnalisés et visibles par les autres** : seuls les 30 skins
+  intégrés sont proposés ; le skin choisi n'est visible que par le joueur.
 - **Signature Windows de l'installeur** : absente (avertissement SmartScreen).
 - **Linux et macOS** : non pris en charge.
 
@@ -233,6 +246,7 @@ crates/core-mods/       recherche Modrinth, dépendances, mods, modpacks .mrpack
 crates/core-backup/     archives zip, restauration, import/export
 crates/core-system/     matériel réel et recommandations
 crates/core-stats/      statistiques locales, sessions, badges, mondes et serveurs
+crates/core-skin/       skins intégrés et préparation de l'agent local
 docs/                   architecture, guide Windows, captures
 scripts/                icône et vérification Windows
 ```
@@ -254,6 +268,11 @@ scripts/                icône et vérification Windows
   serveur vient du journal de Minecraft écrit dans l'instance : une partie sans
   journal exploitable n'ajoute aucun temps. Le temps par serveur n'est pas
   suivi en direct pendant la partie.
+- Les skins intégrés ne sont visibles que par le joueur et ne sont pas liés à
+  un compte Microsoft. Le jar de l'agent, les arguments JVM et l'injection
+  avec la bibliothèque d'authentification de Minecraft 26.4 sont vérifiés hors
+  jeu ; l'affichage réel du skin sous Windows (Vanilla et loaders) reste à
+  confirmer par un essai en jeu.
 - L'onglet Nouveautés et les autres pages sont vérifiés dans l'aperçu
   navigateur ; les comportements propres à WebView2 restent à confirmer.
 

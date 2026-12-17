@@ -1,3 +1,17 @@
+## Éclat Launcher 0.9.1
+
+### Skins
+- New **Skins** tab: choose from 30 built-in skins in 6 categories (Classics, Adventure, Fantasy, Winter, Neon, Mystery), with a preview of the selected skin.
+- No file to import: the gallery ships with the launcher, and the Minecraft default skin remains available.
+- The choice is saved in the settings and applied the next time Minecraft starts.
+- The skin is visible to the player only; other players see the default skin. It is not linked to a Microsoft account.
+
+### Technical
+- Version 0.9.1.
+- New `core-skin` module: catalogue of the 30 skins, choice validation and launch files preparation.
+- The local OfflineSkinInjector 0.1.2 agent is included with its GPL-3.0 licence and source.
+- Added tests for the gallery, the `selectedSkinId` setting and the skin JVM arguments.
+
 ## Éclat Launcher 0.9.0
 
 ### Worlds, servers and favorites

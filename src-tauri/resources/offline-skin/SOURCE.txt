@@ -1,0 +1,19 @@
+OfflineSkinInjector (OSI) 0.1.2
+================================
+
+Fichier : offlineskininjector-0.1.2.jar (non modifié)
+Projet  : https://github.com/NaivG/OfflineSkinInjector
+Version : v0.1.2 (3 novembre 2026)
+Source  : https://github.com/NaivG/OfflineSkinInjector/tree/v0.1.2
+Archive : https://github.com/NaivG/OfflineSkinInjector/archive/refs/tags/v0.1.2.tar.gz
+Licence : GNU General Public License v3.0 (voir LICENSE-OfflineSkinInjector-GPL-3.0.txt)
+SHA-256 : ca9586df45a1ca8065e575f24fbf1eb057f1ec17f1996d170346d654ea0b76c0
+
+Cet agent Java est distribué comme composant séparé d'Éclat Launcher. Il est
+lancé par la machine virtuelle Java du jeu avec l'option -javaagent lorsque le
+joueur choisit un skin intégré. Le code source correspondant est disponible
+gratuitement via les liens ci-dessus.
+
+L'archive embarque ASM 9.9 (https://asm.ow2.io/), déplacé dans le paquet
+github.naivg.offlineskininjector.internal.asm, sous licence BSD-3-Clause
+(Copyright (c) 2000-2011 INRIA, France Telecom). Voir THIRD_PARTY_NOTICES.md.

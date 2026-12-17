@@ -8,7 +8,7 @@ use std::time::{Duration, Instant};
 use core_java::{detect_java, resolve_java, JavaInstallation};
 use core_minecraft::install::{install_vanilla, InstallProgress};
 use core_minecraft::launch::{
-    build_launch_plan, read_version_json, spawn, LaunchProfile, LaunchSettings,
+    build_launch_plan, read_version_json, spawn, LaunchProfile, LaunchSettings, LocalSkin,
 };
 use core_minecraft::manifest::{fetch_manifest, VersionSummary};
 use core_profiles::{
@@ -28,6 +28,7 @@ use eclat_core::{
     versions::{remove_unused_versions, InstalledVersion, VersionStore},
 };
 use serde::{Deserialize, Deserializer, Serialize};
+use tauri::path::BaseDirectory;
 use tauri::{AppHandle, Emitter, Manager, State};
 
 use crate::state::AppState;
@@ -107,6 +108,13 @@ pub fn save_settings(
     state: State<'_, AppState>,
     settings: Settings,
 ) -> Result<Settings, CommandError> {
+    if let Some(skin_id) = settings.selected_skin_id.as_deref() {
+        if !core_skin::is_valid_id(skin_id) {
+            return Err(CommandError::from(EclatError::Validation(
+                "Le skin sélectionné est introuvable.".to_string(),
+            )));
+        }
+    }
     SettingsStore::new(&state.db)
         .save(&settings)
         .map_err(CommandError::from)?;
@@ -640,6 +648,35 @@ pub async fn start_launch(
             }
         };
 
+        let local_skin = match settings.selected_skin_id.as_deref() {
+            None => None,
+            Some(skin_id) => {
+                let runtime_dir = state.paths.root().join(core_skin::RUNTIME_DIR_NAME);
+                let agent_source = match app_for_task
+                    .path()
+                    .resolve(core_skin::AGENT_RESOURCE_PATH, BaseDirectory::Resource)
+                {
+                    Ok(path) => path,
+                    Err(_) => {
+                        let message = "Le fichier d'application des skins est absent. Réinstalle le launcher.".to_string();
+                        emit_finished(&app_for_task, &job_id_for_task, "launch", false, &message);
+                        state.jobs.finish(&job_id_for_task);
+                        return;
+                    }
+                };
+                match core_skin::prepare_runtime(&runtime_dir, skin_id, &agent_source) {
+                    Ok(prepared) => Some(LocalSkin {
+                        agent_jar: prepared.agent_jar,
+                        skin_png: prepared.skin_png,
+                    }),
+                    Err(message) => {
+                        emit_finished(&app_for_task, &job_id_for_task, "launch", false, &message);
+                        state.jobs.finish(&job_id_for_task);
+                        return;
+                    }
+                }
+            }
+        };
         let launch_profile = LaunchProfile {
             id: profile.id.clone(),
             name: profile.name.clone(),
@@ -653,6 +690,7 @@ pub async fn start_launch(
             resolution_width: settings.resolution_width,
             resolution_height: settings.resolution_height,
             fullscreen: settings.fullscreen,
+            local_skin,
         };
         let plan = match build_launch_plan(
             &state.paths,
