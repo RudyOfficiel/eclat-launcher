@@ -222,6 +222,9 @@ struct RawHit {
 pub struct InstalledMod {
     pub project_id: String,
     pub version_id: String,
+    /// Numéro de version lisible fourni par Modrinth (absent des anciens manifestes).
+    #[serde(default)]
+    pub version_number: Option<String>,
     pub name: String,
     pub filename: String,
     pub sha1: String,
@@ -241,6 +244,39 @@ pub struct InstallReport {
     pub dependencies: Vec<InstalledMod>,
     /// Dépendances requises qui n'ont pas pu être résolues, avec la raison.
     pub unresolved: Vec<String>,
+}
+
+/// État d'un mod installé par rapport à la dernière version compatible.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum ModUpdateStatus {
+    Update,
+    Latest,
+    Incompatible,
+    Unavailable,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ModUpdateInfo {
+    pub project_id: String,
+    pub name: String,
+    pub current_version_id: String,
+    pub current_version_number: Option<String>,
+    pub latest_version_id: Option<String>,
+    pub latest_version_number: Option<String>,
+    pub latest_file_name: Option<String>,
+    pub status: ModUpdateStatus,
+    pub error: Option<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ModUpdatesReport {
+    pub checked: u32,
+    pub updates: Vec<ModUpdateInfo>,
+    pub update_count: u32,
+    pub incompatible_count: u32,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, Default)]
@@ -330,7 +366,11 @@ struct RawVersion {
     #[serde(default)]
     version_number: String,
     #[serde(default)]
+    game_versions: Vec<String>,
+    #[serde(default)]
     loaders: Vec<String>,
+    #[serde(default)]
+    date_published: String,
     #[serde(default)]
     dependencies: Vec<RawDependency>,
     #[serde(default)]
@@ -582,6 +622,42 @@ fn clean_manifest_name(value: &str) -> String {
     }
 }
 
+fn clean_version_number(value: &str) -> Option<String> {
+    let cleaned: String = value
+        .chars()
+        .filter(|character| !character.is_control())
+        .take(64)
+        .collect();
+    let trimmed = cleaned.trim();
+    if trimmed.is_empty() {
+        None
+    } else {
+        Some(trimmed.to_string())
+    }
+}
+
+/// Refuse de supprimer ou remplacer un fichier suivi que le joueur a modifié.
+fn ensure_tracked_file_unmodified(
+    directory: &Path,
+    entry: &InstalledMod,
+    action: &str,
+) -> Result<(), EclatError> {
+    let path = directory.join(&entry.filename);
+    if !path.is_file() {
+        return Ok(());
+    }
+    let unchanged = sha1_file(&path)
+        .map(|hash| hash.eq_ignore_ascii_case(&entry.sha1))
+        .unwrap_or(false);
+    if !unchanged {
+        return Err(EclatError::Validation(format!(
+            "Le fichier {} a été modifié manuellement. Remets-le d'origine ou supprime-le toi-même avant de {}.",
+            entry.filename, action
+        )));
+    }
+    Ok(())
+}
+
 fn sha1_file(path: &Path) -> Result<String, EclatError> {
     use sha1::{Digest, Sha1};
     let mut file = std::fs::File::open(path)?;
@@ -664,7 +740,22 @@ async fn fetch_versions(
             status.as_u16()
         )));
     }
-    read_json_limited(response).await
+    let mut versions: Vec<RawVersion> = read_json_limited(response).await?;
+    sort_versions_newest_first(&mut versions);
+    Ok(versions)
+}
+
+/// Trie les versions de la plus récente à la plus ancienne. Les versions sans
+/// date de publication gardent l'ordre fourni par l'API.
+fn sort_versions_newest_first(versions: &mut [RawVersion]) {
+    versions.sort_by(|left, right| {
+        let key = |version: &RawVersion| {
+            chrono::DateTime::parse_from_rfc3339(&version.date_published)
+                .map(|date| date.timestamp_millis())
+                .unwrap_or(i64::MIN)
+        };
+        key(right).cmp(&key(left))
+    });
 }
 
 async fn fetch_version(api: &ModrinthClient, version_id: &str) -> Result<RawVersion, EclatError> {
@@ -812,6 +903,7 @@ pub async fn install_mod(
         let mut entry = InstalledMod {
             project_id: version.project_id.clone(),
             version_id: version.id.clone(),
+            version_number: clean_version_number(&version.version_number),
             name: clean_manifest_name(&title),
             filename: file.filename.clone(),
             sha1: expected_sha1.clone(),
@@ -831,6 +923,9 @@ pub async fn install_mod(
                 .into_iter()
                 .find(|item| item.project_id == version.project_id)
         };
+        if let Some(previous) = &previous_snapshot {
+            ensure_tracked_file_unmodified(&mods, previous, "le mettre à jour")?;
+        }
         let same_content = destination.is_file()
             && sha1_file(&destination)
                 .map(|hash| hash.eq_ignore_ascii_case(&expected_sha1))
@@ -856,7 +951,8 @@ pub async fn install_mod(
                 if previous.filename != file.filename {
                     let old_file = mods.join(&previous.filename);
                     if old_file.is_file() {
-                        std::fs::remove_file(&old_file)?;
+                        // Suppression au mieux : le manifeste est déjà cohérent.
+                        let _ = std::fs::remove_file(&old_file);
                     }
                 }
             }
@@ -995,7 +1091,13 @@ pub async fn install_mod(
                 continue;
             }
             let resolved = match dependency.version_id.clone() {
-                Some(version_id) => fetch_version(api, &version_id).await,
+                Some(version_id) => match fetch_version(api, &version_id).await {
+                    Ok(version) => {
+                        validate_pinned_dependency(&version, &project, loader, &profile.mc_version)
+                            .map(|_| version)
+                    }
+                    Err(error) => Err(error),
+                },
                 None => match fetch_versions(api, &project, loader, &profile.mc_version).await {
                     Ok(mut versions) => match versions.drain(..).next() {
                         Some(version) => Ok(version),
@@ -1039,6 +1141,34 @@ pub async fn install_mod(
         dependencies,
         unresolved,
     })
+}
+
+/// Vérifie qu'une dépendance épinglée par identifiant de version correspond
+/// bien au projet, à la version Minecraft et au loader du profil.
+fn validate_pinned_dependency(
+    version: &RawVersion,
+    project: &str,
+    loader: &str,
+    mc_version: &str,
+) -> Result<(), EclatError> {
+    if !version.project_id.is_empty() && version.project_id != project {
+        return Err(EclatError::Validation(format!(
+            "La dépendance {project} pointe vers un autre projet sur Modrinth."
+        )));
+    }
+    if !version.game_versions.is_empty()
+        && !version.game_versions.iter().any(|item| item == mc_version)
+    {
+        return Err(EclatError::Validation(format!(
+            "La dépendance {project} n'est pas compatible avec Minecraft {mc_version}."
+        )));
+    }
+    if !version.loaders.is_empty() && !version.loaders.iter().any(|item| item == loader) {
+        return Err(EclatError::Validation(format!(
+            "La dépendance {project} ne prend pas en charge {loader}."
+        )));
+    }
+    Ok(())
 }
 
 fn display_name(version: &RawVersion) -> String {
@@ -1089,14 +1219,143 @@ pub fn remove_mod(
     else {
         return Ok(false);
     };
+    ensure_filename(&manifest.mods[position].filename)?;
+    ensure_tracked_file_unmodified(&mods, &manifest.mods[position], "le supprimer")?;
     let entry = manifest.mods.remove(position);
-    ensure_filename(&entry.filename)?;
     let path = mods.join(&entry.filename);
     if path.is_file() {
         std::fs::remove_file(&path)?;
     }
     write_manifest(&mods, &manifest)?;
     Ok(true)
+}
+
+/// Vérifie, pour chaque mod installé présent, s'il existe une version plus
+/// récente compatible avec la version Minecraft et le loader du profil. Une
+/// erreur réseau sur un projet n'interrompt pas la vérification des autres.
+pub async fn check_mod_updates(
+    api: &ModrinthClient,
+    paths: &AppPaths,
+    profile: &Profile,
+) -> Result<ModUpdatesReport, EclatError> {
+    let mods = list_installed_mods(paths, &profile.id)?;
+    let loader = loader_key(profile.loader).ok();
+    let mc_version = profile.mc_version.trim().to_string();
+    let mut updates: Vec<ModUpdateInfo> = Vec::new();
+
+    for entry in mods.into_iter().filter(|entry| entry.present) {
+        let mut info = ModUpdateInfo {
+            project_id: entry.project_id.clone(),
+            name: entry.name.clone(),
+            current_version_id: entry.version_id.clone(),
+            current_version_number: entry.version_number.clone(),
+            latest_version_id: None,
+            latest_version_number: None,
+            latest_file_name: None,
+            status: ModUpdateStatus::Incompatible,
+            error: None,
+        };
+        let Some(loader) = loader else {
+            updates.push(info);
+            continue;
+        };
+        if entry.game_version.trim() != mc_version || entry.loader.trim() != loader {
+            updates.push(info);
+            continue;
+        }
+        match fetch_versions(api, &entry.project_id, loader, &mc_version).await {
+            Ok(versions) => {
+                if let Some(latest) = versions.first() {
+                    if !latest.project_id.is_empty() && latest.project_id != entry.project_id {
+                        info.status = ModUpdateStatus::Unavailable;
+                        info.error = Some(
+                            "La réponse de Modrinth ne correspond pas à ce mod.".to_string(),
+                        );
+                    } else {
+                        info.latest_version_id = Some(latest.id.clone());
+                        info.latest_version_number =
+                            clean_version_number(&latest.version_number);
+                        info.latest_file_name = latest
+                            .files
+                            .iter()
+                            .find(|file| file.primary)
+                            .or_else(|| latest.files.first())
+                            .map(|file| file.filename.clone())
+                            .filter(|name| !name.trim().is_empty());
+                        if latest.id == entry.version_id {
+                            info.status = ModUpdateStatus::Latest;
+                            if info.current_version_number.is_none() {
+                                info.current_version_number = info.latest_version_number.clone();
+                            }
+                        } else {
+                            info.status = ModUpdateStatus::Update;
+                        }
+                    }
+                }
+            }
+            Err(error) => {
+                info.status = ModUpdateStatus::Unavailable;
+                info.error = Some(eclat_core::error::friendly_message(&error));
+            }
+        }
+        updates.push(info);
+    }
+
+    updates.sort_by(|left, right| {
+        fn rank(status: ModUpdateStatus) -> u8 {
+            match status {
+                ModUpdateStatus::Update => 0,
+                ModUpdateStatus::Incompatible => 1,
+                ModUpdateStatus::Unavailable => 2,
+                ModUpdateStatus::Latest => 3,
+            }
+        }
+        rank(left.status)
+            .cmp(&rank(right.status))
+            .then_with(|| left.name.to_lowercase().cmp(&right.name.to_lowercase()))
+            .then_with(|| left.project_id.cmp(&right.project_id))
+    });
+    let update_count = updates
+        .iter()
+        .filter(|entry| entry.status == ModUpdateStatus::Update)
+        .count() as u32;
+    let incompatible_count = updates
+        .iter()
+        .filter(|entry| entry.status == ModUpdateStatus::Incompatible)
+        .count() as u32;
+    let checked = updates.len() as u32;
+    Ok(ModUpdatesReport {
+        checked,
+        updates,
+        update_count,
+        incompatible_count,
+    })
+}
+
+/// Met à jour un mod suivi en installant sa dernière version compatible.
+pub async fn update_mod(
+    api: &ModrinthClient,
+    paths: &AppPaths,
+    profile: &Profile,
+    project_id: &str,
+) -> Result<InstallReport, EclatError> {
+    let project_id = project_id.trim();
+    validate_modrinth_id(project_id)?;
+    let mods = mods_dir(paths, &profile.id)?;
+    {
+        let _guard = lock_manifest();
+        let manifest = read_manifest(&mods)?;
+        if !manifest
+            .mods
+            .iter()
+            .any(|entry| entry.project_id == project_id)
+        {
+            return Err(EclatError::Validation(
+                "Ce mod n'est pas installé dans cette version.".to_string(),
+            ));
+        }
+    }
+    install_mod(api, paths, profile, project_id).await
 }
 
 fn build_asset_facets(kind: AssetKind, mc_version: &str) -> String {
@@ -1269,7 +1528,9 @@ async fn fetch_asset_versions(
             status.as_u16()
         )));
     }
-    read_json_limited(response).await
+    let mut versions: Vec<RawVersion> = read_json_limited(response).await?;
+    sort_versions_newest_first(&mut versions);
+    Ok(versions)
 }
 
 /// Installe la dernière version compatible d'un pack de textures ou d'un shader
@@ -1313,6 +1574,7 @@ pub async fn install_asset(
     let mut entry = InstalledMod {
         project_id: version.project_id.clone(),
         version_id: version.id.clone(),
+        version_number: clean_version_number(&version.version_number),
         name: clean_manifest_name(&title),
         filename: file.filename.clone(),
         sha1: expected_sha1.clone(),
@@ -1336,6 +1598,9 @@ pub async fn install_asset(
             .into_iter()
             .find(|item| item.project_id == version.project_id)
     };
+    if let Some(previous) = &previous_snapshot {
+        ensure_tracked_file_unmodified(&directory, previous, "le mettre à jour")?;
+    }
     let same_content = destination.is_file()
         && sha1_file(&destination)
             .map(|hash| hash.eq_ignore_ascii_case(&expected_sha1))
@@ -1361,7 +1626,8 @@ pub async fn install_asset(
             if previous.filename != file.filename {
                 let old_file = directory.join(&previous.filename);
                 if old_file.is_file() {
-                    std::fs::remove_file(&old_file)?;
+                    // Suppression au mieux : le manifeste est déjà cohérent.
+                    let _ = std::fs::remove_file(&old_file);
                 }
             }
         }
@@ -1525,8 +1791,9 @@ pub fn remove_asset(
     else {
         return Ok(false);
     };
+    ensure_asset_filename(&manifest.items[position].filename, kind)?;
+    ensure_tracked_file_unmodified(&directory, &manifest.items[position], "le supprimer")?;
     let entry = manifest.items.remove(position);
-    ensure_asset_filename(&entry.filename, kind)?;
     let path = directory.join(&entry.filename);
     if path.is_file() {
         std::fs::remove_file(&path)?;
@@ -1886,6 +2153,7 @@ mod tests {
             mods: vec![InstalledMod {
                 project_id: "mod".to_string(),
                 version_id: "v1".to_string(),
+                version_number: Some("1.0".to_string()),
                 name: "Mod".to_string(),
                 filename: "mod.jar".to_string(),
                 sha1: sha1_of(b"jar"),
@@ -1954,6 +2222,7 @@ mod tests {
                 mods: vec![InstalledMod {
                     project_id: "mod".to_string(),
                     version_id: "v1".to_string(),
+                    version_number: Some("1.0".to_string()),
                     name: "Mod".to_string(),
                     filename: "mod.jar".to_string(),
                     sha1: sha1_of(b"old-jar"),
@@ -2066,6 +2335,7 @@ mod tests {
             mods: vec![InstalledMod {
                 project_id: "evil".to_string(),
                 version_id: "v1".to_string(),
+                version_number: None,
                 name: "Evil".to_string(),
                 filename: "../../../eclat.db".to_string(),
                 sha1: "a".repeat(40),
@@ -2339,6 +2609,7 @@ mod tests {
             items: vec![InstalledMod {
                 project_id: "evil".to_string(),
                 version_id: "v1".to_string(),
+                version_number: None,
                 name: "Evil".to_string(),
                 filename: "../../../eclat.db".to_string(),
                 sha1: "a".repeat(40),
@@ -2358,5 +2629,455 @@ mod tests {
         assert!(list_installed_assets(&paths, "profil-test", AssetKind::Shader).is_err());
         assert!(remove_asset(&paths, "profil-test", "evil", AssetKind::Shader).is_err());
         assert!(secret.is_file());
+    }
+
+    fn raw_version(id: &str, date_published: &str) -> RawVersion {
+        serde_json::from_value(serde_json::json!({
+            "id": id,
+            "project_id": "mod",
+            "name": id,
+            "version_number": "1.0",
+            "date_published": date_published
+        }))
+        .expect("raw version")
+    }
+
+    #[test]
+    fn sorts_versions_by_publication_date_newest_first() {
+        let mut versions = vec![
+            raw_version("middle", "2026-01-02T00:00:00Z"),
+            raw_version("oldest", "2025-12-31T00:00:00Z"),
+            raw_version("newest", "2026-02-01T12:00:00Z"),
+            raw_version("nodate", ""),
+        ];
+        sort_versions_newest_first(&mut versions);
+        let ids: Vec<&str> = versions.iter().map(|version| version.id.as_str()).collect();
+        assert_eq!(ids, vec!["newest", "middle", "oldest", "nodate"]);
+    }
+
+    fn stored_mod(
+        project: &str,
+        version: &str,
+        version_number: Option<&str>,
+        name: &str,
+        filename: &str,
+        loader: &str,
+        game_version: &str,
+    ) -> InstalledMod {
+        InstalledMod {
+            project_id: project.to_string(),
+            version_id: version.to_string(),
+            version_number: version_number.map(str::to_string),
+            name: name.to_string(),
+            filename: filename.to_string(),
+            sha1: sha1_of(b"jar"),
+            installed_at: "2026-01-01T00:00:00Z".to_string(),
+            game_version: game_version.to_string(),
+            loader: loader.to_string(),
+            dependencies: Vec::new(),
+            size_bytes: 3,
+            present: true,
+        }
+    }
+
+    #[tokio::test]
+    async fn check_updates_reports_update_latest_and_incompatible() {
+        let server = MockServer::start().await;
+        Mock::given(method("GET"))
+            .and(path_regex("^/project/modupdate/version$"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!([
+                {
+                    "id": "modupdate-v1",
+                    "project_id": "modupdate",
+                    "name": "Mod Update 1.0",
+                    "version_number": "1.0",
+                    "date_published": "2026-01-01T00:00:00Z",
+                    "game_versions": ["26.4"],
+                    "loaders": ["fabric"],
+                    "dependencies": [],
+                    "files": [{
+                        "url": "https://cdn.modrinth.com/data/modupdate/a.jar",
+                        "filename": "update.jar",
+                        "primary": true,
+                        "size": 3,
+                        "hashes": { "sha1": "a".repeat(40) }
+                    }]
+                },
+                {
+                    "id": "modupdate-v2",
+                    "project_id": "modupdate",
+                    "name": "Mod Update 2.0",
+                    "version_number": "2.0",
+                    "date_published": "2026-02-01T00:00:00Z",
+                    "game_versions": ["26.4"],
+                    "loaders": ["fabric"],
+                    "dependencies": [],
+                    "files": [{
+                        "url": "https://cdn.modrinth.com/data/modupdate/a-2.jar",
+                        "filename": "update-2.jar",
+                        "primary": true,
+                        "size": 3,
+                        "hashes": { "sha1": "b".repeat(40) }
+                    }]
+                }
+            ])))
+            .mount(&server)
+            .await;
+        Mock::given(method("GET"))
+            .and(path_regex("^/project/modlatest/version$"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!([{
+                "id": "modlatest-v1",
+                "project_id": "modlatest",
+                "name": "Mod Latest 1.0",
+                "version_number": "1.0",
+                "date_published": "2026-01-15T00:00:00Z",
+                "game_versions": ["26.4"],
+                "loaders": ["fabric"],
+                "dependencies": [],
+                "files": [{
+                    "url": "https://cdn.modrinth.com/data/modlatest/latest.jar",
+                    "filename": "latest.jar",
+                    "primary": true,
+                    "size": 3,
+                    "hashes": { "sha1": "c".repeat(40) }
+                }]
+            }])))
+            .mount(&server)
+            .await;
+
+        let directory = tempfile::tempdir().expect("temp dir");
+        let paths = AppPaths::with_root(directory.path());
+        let mods = mods_dir(&paths, "profil-test").expect("mods");
+        for filename in ["update.jar", "latest.jar", "other.jar"] {
+            std::fs::write(mods.join(filename), b"jar").expect("file");
+        }
+        write_manifest(
+            &mods,
+            &ModManifest {
+                version: MANIFEST_VERSION,
+                mods: vec![
+                    stored_mod(
+                        "modupdate",
+                        "modupdate-v1",
+                        Some("1.0"),
+                        "Mod Update",
+                        "update.jar",
+                        "fabric",
+                        "26.4",
+                    ),
+                    stored_mod(
+                        "modlatest",
+                        "modlatest-v1",
+                        None,
+                        "Mod Latest",
+                        "latest.jar",
+                        "fabric",
+                        "26.4",
+                    ),
+                    stored_mod(
+                        "modother",
+                        "modother-v1",
+                        None,
+                        "Other Loader",
+                        "other.jar",
+                        "forge",
+                        "26.4",
+                    ),
+                ],
+            },
+        )
+        .expect("manifest");
+
+        let api =
+            ModrinthClient::with_base_url(ModrinthClient::http_client().unwrap(), server.uri());
+        let report = check_mod_updates(&api, &paths, &profile(LoaderKind::Fabric))
+            .await
+            .expect("check updates");
+        assert_eq!(report.checked, 3);
+        assert_eq!(report.update_count, 1);
+        assert_eq!(report.incompatible_count, 1);
+        assert_eq!(report.updates[0].project_id, "modupdate");
+        assert_eq!(report.updates[0].status, ModUpdateStatus::Update);
+        assert_eq!(
+            report.updates[0].latest_version_id.as_deref(),
+            Some("modupdate-v2")
+        );
+        assert_eq!(
+            report.updates[0].latest_version_number.as_deref(),
+            Some("2.0")
+        );
+        assert_eq!(
+            report.updates[0].latest_file_name.as_deref(),
+            Some("update-2.jar")
+        );
+        assert_eq!(report.updates[0].current_version_number.as_deref(), Some("1.0"));
+
+        let latest = report
+            .updates
+            .iter()
+            .find(|entry| entry.project_id == "modlatest")
+            .expect("latest entry");
+        assert_eq!(latest.status, ModUpdateStatus::Latest);
+        assert_eq!(latest.current_version_number.as_deref(), Some("1.0"));
+        let incompatible = report
+            .updates
+            .iter()
+            .find(|entry| entry.project_id == "modother")
+            .expect("incompatible entry");
+        assert_eq!(incompatible.status, ModUpdateStatus::Incompatible);
+        assert!(incompatible.latest_version_id.is_none());
+
+        let report = check_mod_updates(&api, &paths, &profile(LoaderKind::Quilt))
+            .await
+            .expect("check updates for another loader");
+        assert_eq!(report.update_count, 0);
+        assert_eq!(report.incompatible_count, 3);
+    }
+
+    #[tokio::test]
+    async fn update_mod_replaces_previous_file_and_records_version_number() {
+        let server = MockServer::start().await;
+        let body = b"new-mod-jar".to_vec();
+        let mut payload = version_json("mod", "v2", "mod-2.jar", &body, &server.uri());
+        payload[0]["version_number"] = serde_json::json!("2.0");
+        Mock::given(method("GET"))
+            .and(path_regex("^/project/mod/version$"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(payload))
+            .mount(&server)
+            .await;
+        Mock::given(method("GET"))
+            .and(path_regex("^/project/mod$"))
+            .respond_with(
+                ResponseTemplate::new(200).set_body_json(serde_json::json!({"title": "Mod"})),
+            )
+            .mount(&server)
+            .await;
+        Mock::given(method("GET"))
+            .and(path_regex("^/files/mod-2.jar$"))
+            .respond_with(ResponseTemplate::new(200).set_body_bytes(body.clone()))
+            .mount(&server)
+            .await;
+
+        let directory = tempfile::tempdir().expect("temp dir");
+        let paths = AppPaths::with_root(directory.path());
+        let mods = mods_dir(&paths, "profil-test").expect("mods");
+        std::fs::write(mods.join("mod.jar"), b"old-jar").expect("old file");
+        let mut old = stored_mod("mod", "v1", Some("1.0"), "Mod", "mod.jar", "fabric", "26.4");
+        old.sha1 = sha1_of(b"old-jar");
+        old.size_bytes = 7;
+        write_manifest(
+            &mods,
+            &ModManifest {
+                version: MANIFEST_VERSION,
+                mods: vec![old],
+            },
+        )
+        .expect("manifest");
+
+        let api =
+            ModrinthClient::with_base_url(ModrinthClient::http_client().unwrap(), server.uri());
+        let error = update_mod(&api, &paths, &profile(LoaderKind::Fabric), "absent")
+            .await
+            .expect_err("unknown project");
+        assert!(error.to_string().contains("pas installé"), "{error}");
+
+        let report = update_mod(&api, &paths, &profile(LoaderKind::Fabric), "mod")
+            .await
+            .expect("update mod");
+        assert_eq!(report.installed.version_id, "v2");
+        assert_eq!(report.installed.version_number.as_deref(), Some("2.0"));
+        assert!(!mods.join("mod.jar").exists(), "ancien fichier conservé");
+        assert!(mods.join("mod-2.jar").is_file());
+        let listed = list_installed_mods(&paths, "profil-test").expect("list");
+        assert_eq!(listed.len(), 1);
+        assert_eq!(listed[0].version_number.as_deref(), Some("2.0"));
+        assert_eq!(listed[0].filename, "mod-2.jar");
+    }
+
+    #[tokio::test]
+    async fn refuses_to_update_or_remove_a_modified_file() {
+        let server = MockServer::start().await;
+        let body = b"new-jar".to_vec();
+        Mock::given(method("GET"))
+            .and(path_regex("^/project/mod/version$"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(version_json(
+                "mod",
+                "v2",
+                "mod-2.jar",
+                &body,
+                &server.uri(),
+            )))
+            .mount(&server)
+            .await;
+        Mock::given(method("GET"))
+            .and(path_regex("^/project/mod$"))
+            .respond_with(
+                ResponseTemplate::new(200).set_body_json(serde_json::json!({"title": "Mod"})),
+            )
+            .mount(&server)
+            .await;
+        Mock::given(method("GET"))
+            .and(path_regex("^/files/mod-2.jar$"))
+            .respond_with(ResponseTemplate::new(200).set_body_bytes(body.clone()))
+            .mount(&server)
+            .await;
+
+        let directory = tempfile::tempdir().expect("temp dir");
+        let paths = AppPaths::with_root(directory.path());
+        let mods = mods_dir(&paths, "profil-test").expect("mods");
+        std::fs::write(mods.join("mod.jar"), b"edited-by-player").expect("modified file");
+        let mut stored = stored_mod("mod", "v1", Some("1.0"), "Mod", "mod.jar", "fabric", "26.4");
+        stored.sha1 = sha1_of(b"original-jar");
+        stored.size_bytes = 12;
+        write_manifest(
+            &mods,
+            &ModManifest {
+                version: MANIFEST_VERSION,
+                mods: vec![stored],
+            },
+        )
+        .expect("manifest");
+
+        let error = remove_mod(&paths, "profil-test", "mod").expect_err("must refuse removal");
+        assert!(
+            error.to_string().contains("modifié manuellement"),
+            "message inattendu : {error}"
+        );
+        assert_eq!(
+            std::fs::read(mods.join("mod.jar")).expect("read"),
+            b"edited-by-player"
+        );
+        assert_eq!(list_installed_mods(&paths, "profil-test").expect("list").len(), 1);
+
+        let api =
+            ModrinthClient::with_base_url(ModrinthClient::http_client().unwrap(), server.uri());
+        let error = update_mod(&api, &paths, &profile(LoaderKind::Fabric), "mod")
+            .await
+            .expect_err("must refuse update");
+        assert!(
+            error.to_string().contains("modifié manuellement"),
+            "message inattendu : {error}"
+        );
+        assert_eq!(
+            std::fs::read(mods.join("mod.jar")).expect("read"),
+            b"edited-by-player"
+        );
+        assert!(!mods.join("mod-2.jar").exists());
+        let listed = list_installed_mods(&paths, "profil-test").expect("list");
+        assert_eq!(listed[0].version_id, "v1");
+
+        // Même contrôle pour les packs de textures et shaders suivis.
+        let folder = assets_dir(&paths, "profil-test", AssetKind::ResourcePack).expect("assets");
+        std::fs::write(folder.join("pack.zip"), b"edited-pack").expect("modified pack");
+        let mut asset = stored_mod("pack", "pack-v1", None, "Pack", "pack.zip", "resourcepack", "26.4");
+        asset.sha1 = sha1_of(b"original-pack");
+        asset.size_bytes = 12;
+        write_asset_manifest(
+            &folder,
+            AssetKind::ResourcePack,
+            &AssetManifest {
+                version: MANIFEST_VERSION,
+                items: vec![asset],
+            },
+        )
+        .expect("asset manifest");
+        let error = remove_asset(&paths, "profil-test", "pack", AssetKind::ResourcePack)
+            .expect_err("must refuse asset removal");
+        assert!(error.to_string().contains("modifié manuellement"), "{error}");
+        assert_eq!(std::fs::read(folder.join("pack.zip")).expect("read"), b"edited-pack");
+        assert_eq!(
+            list_installed_assets(&paths, "profil-test", AssetKind::ResourcePack)
+                .expect("list assets")
+                .len(),
+            1
+        );
+    }
+
+    #[tokio::test]
+    async fn leaves_an_incompatible_pinned_dependency_unresolved() {
+        let server = MockServer::start().await;
+        let root_body = b"root-mod-jar".to_vec();
+        let dep_body = b"dep-jar".to_vec();
+        Mock::given(method("GET"))
+            .and(path_regex("^/project/rootmod/version$"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!([{
+                "id": "root-v1",
+                "project_id": "rootmod",
+                "name": "Root 1.0",
+                "version_number": "1.0",
+                "game_versions": ["26.4"],
+                "loaders": ["fabric"],
+                "dependencies": [{
+                    "version_id": "dep-pinned",
+                    "project_id": "depmod",
+                    "dependency_type": "required"
+                }],
+                "files": [{
+                    "url": format!("{}/files/root.jar", server.uri()),
+                    "filename": "root.jar",
+                    "primary": true,
+                    "size": root_body.len(),
+                    "hashes": { "sha1": sha1_of(&root_body) }
+                }]
+            }])))
+            .mount(&server)
+            .await;
+        Mock::given(method("GET"))
+            .and(path_regex("^/project/rootmod$"))
+            .respond_with(
+                ResponseTemplate::new(200).set_body_json(serde_json::json!({"title": "Root"})),
+            )
+            .mount(&server)
+            .await;
+        Mock::given(method("GET"))
+            .and(path_regex("^/version/dep-pinned$"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                "id": "dep-pinned",
+                "project_id": "depmod",
+                "name": "Dependency 1.0",
+                "version_number": "1.0",
+                "game_versions": ["1.20.1"],
+                "loaders": ["fabric"],
+                "dependencies": [],
+                "files": [{
+                    "url": format!("{}/files/dep.jar", server.uri()),
+                    "filename": "dep.jar",
+                    "primary": true,
+                    "size": dep_body.len(),
+                    "hashes": { "sha1": sha1_of(&dep_body) }
+                }]
+            })))
+            .mount(&server)
+            .await;
+        Mock::given(method("GET"))
+            .and(path_regex("^/files/root.jar$"))
+            .respond_with(ResponseTemplate::new(200).set_body_bytes(root_body.clone()))
+            .mount(&server)
+            .await;
+        Mock::given(method("GET"))
+            .and(path_regex("^/files/dep.jar$"))
+            .respond_with(ResponseTemplate::new(200).set_body_bytes(dep_body.clone()))
+            .mount(&server)
+            .await;
+
+        let directory = tempfile::tempdir().expect("temp dir");
+        let paths = AppPaths::with_root(directory.path());
+        let api =
+            ModrinthClient::with_base_url(ModrinthClient::http_client().unwrap(), server.uri());
+        let report = install_mod(&api, &paths, &profile(LoaderKind::Fabric), "rootmod")
+            .await
+            .expect("install root");
+        assert_eq!(report.installed.project_id, "rootmod");
+        assert!(report.dependencies.is_empty());
+        assert_eq!(report.unresolved.len(), 1);
+        assert!(
+            report.unresolved[0].contains("depmod")
+                && report.unresolved[0].contains("compatible"),
+            "raison inattendue : {}",
+            report.unresolved[0]
+        );
+        let mods = mods_dir(&paths, "profil-test").expect("mods");
+        assert!(mods.join("root.jar").is_file());
+        assert!(!mods.join("dep.jar").exists());
     }
 }

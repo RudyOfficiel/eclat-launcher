@@ -35,6 +35,9 @@ pub struct Settings {
     pub check_updates: bool,
     pub telemetry: bool,
     pub advanced_mode: bool,
+    pub close_launcher_on_game_start: bool,
+    pub auto_backup_enabled: bool,
+    pub seen_changelog_version: Option<String>,
     pub active_profile_id: Option<String>,
 }
 
@@ -62,6 +65,9 @@ impl Default for Settings {
             check_updates: true,
             telemetry: false,
             advanced_mode: false,
+            close_launcher_on_game_start: false,
+            auto_backup_enabled: true,
+            seen_changelog_version: None,
             active_profile_id: None,
         }
     }
@@ -121,6 +127,13 @@ impl Settings {
                 {
                     return Err(EclatError::Validation(format!("{label} est invalide.")));
                 }
+            }
+        }
+        if let Some(version) = &self.seen_changelog_version {
+            if version.chars().count() > 32 || version.chars().any(char::is_control) {
+                return Err(EclatError::Validation(
+                    "La version des nouveautés lues est invalide.".to_string(),
+                ));
             }
         }
         if let Some(id) = &self.active_profile_id {
@@ -227,6 +240,9 @@ mod tests {
         assert_eq!(defaults.local_username, "Joueur");
         assert!(!defaults.onboarding_completed);
         assert!(!defaults.telemetry);
+        assert!(!defaults.close_launcher_on_game_start);
+        assert!(defaults.auto_backup_enabled);
+        assert_eq!(defaults.seen_changelog_version, None);
 
         let mut changed = defaults.clone();
         changed.theme = Theme::Light;
@@ -249,6 +265,9 @@ mod tests {
         assert!(settings.sounds);
         assert!(settings.badges_enabled);
         assert!(!settings.onboarding_completed);
+        assert!(!settings.close_launcher_on_game_start);
+        assert!(settings.auto_backup_enabled);
+        assert_eq!(settings.seen_changelog_version, None);
     }
 
     #[test]
@@ -304,6 +323,14 @@ mod tests {
 
         settings = Settings::default();
         settings.java_path = Some("C:\\Java\\java.exe\n".to_string());
+        assert!(settings.validate().is_err());
+
+        settings = Settings::default();
+        settings.seen_changelog_version = Some("0.9.0".to_string());
+        assert!(settings.validate().is_ok());
+        settings.seen_changelog_version = Some("0.9.0\n".to_string());
+        assert!(settings.validate().is_err());
+        settings.seen_changelog_version = Some("x".repeat(33));
         assert!(settings.validate().is_err());
     }
 }

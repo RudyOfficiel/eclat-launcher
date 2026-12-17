@@ -12,6 +12,8 @@ import { Badge } from "../../components/ui/Badge";
 import { Button } from "../../components/ui/Button";
 import { Card } from "../../components/ui/Card";
 import { ProgressBar } from "../../components/ui/ProgressBar";
+import { formatBytes, formatDate } from "../../lib/format";
+import { useT } from "../../lib/i18n";
 import { isTauri } from "../../lib/ipc";
 import { useJobsStore } from "../../stores/jobs";
 
@@ -26,28 +28,8 @@ const stageLabels: Record<string, string> = {
   running: "En jeu",
 };
 
-function formatBytes(value: number): string {
-  if (!Number.isFinite(value) || value <= 0) return "0 o";
-  const units = ["o", "Ko", "Mo", "Go"];
-  let size = value;
-  let unit = 0;
-  while (size >= 1024 && unit < units.length - 1) {
-    size /= 1024;
-    unit += 1;
-  }
-  return `${size.toFixed(unit === 0 ? 0 : 1)} ${units[unit]}`;
-}
-
-function formatDate(value: string): string {
-  const date = new Date(value);
-  if (Number.isNaN(date.getTime())) return value;
-  return new Intl.DateTimeFormat("fr-FR", {
-    dateStyle: "short",
-    timeStyle: "short",
-  }).format(date);
-}
-
 export function DownloadsPage() {
+  const t = useT();
   const jobs = useJobsStore((state) => state.jobs);
   const finished = useJobsStore((state) => state.finished);
   const cancel = useJobsStore((state) => state.cancel);
@@ -65,18 +47,19 @@ export function DownloadsPage() {
         <div>
           <div className="flex flex-wrap items-center gap-2">
             <h1 className="font-display text-2xl font-semibold tracking-tight">
-              Téléchargements
+              {t("Téléchargements")}
             </h1>
           </div>
           <p className="mt-2 max-w-2xl text-sm leading-relaxed text-muted">
-            Les fichiers sont téléchargés en parallèle, repris après une coupure
-            et vérifiés par SHA-1. Un fichier déjà valide n'est pas retéléchargé.
+            {t(
+              "Les fichiers sont téléchargés en parallèle, repris après une coupure et vérifiés par SHA-1. Un fichier déjà valide n'est pas retéléchargé.",
+            )}
           </p>
         </div>
         <Link to="/versions">
           <Button variant="secondary" size="sm">
             <Download className="h-3.5 w-3.5" />
-            Voir les versions
+            {t("Voir les versions")}
           </Button>
         </Link>
       </header>
@@ -84,8 +67,9 @@ export function DownloadsPage() {
       {!isTauri && (
         <Card className="border-warning/25 bg-warning/5 p-4">
           <p className="text-[12.5px] leading-relaxed text-warning">
-            Aperçu navigateur : aucun téléchargement réel n'est possible ici.
-            Utilise l'application Windows pour installer Minecraft.
+            {t(
+              "Aperçu navigateur : aucun téléchargement réel n'est possible ici. Utilise l'application Windows pour installer Minecraft.",
+            )}
           </p>
         </Card>
       )}
@@ -94,12 +78,15 @@ export function DownloadsPage() {
         <div className="flex items-center justify-between gap-3">
           <div>
             <h2 className="font-display text-base font-semibold">
-              Tâches en cours
+              {t("Tâches en cours")}
             </h2>
             <p className="mt-1 text-xs text-muted">
               {activeJobs.length === 0
-                ? "Aucune tâche active."
-                : `${activeJobs.length} tâche${activeJobs.length > 1 ? "s" : ""} en cours.`}
+                ? t("Aucune tâche active.")
+                : t("{count} tâche{s} en cours.", {
+                    count: activeJobs.length,
+                    s: activeJobs.length > 1 ? "s" : "",
+                  })}
             </p>
           </div>
           {activeJobs.length > 0 && (
@@ -110,10 +97,13 @@ export function DownloadsPage() {
         {activeJobs.length === 0 ? (
           <div className="mt-4 flex flex-col items-center justify-center rounded-xl border border-dashed border-line px-4 py-10 text-center">
             <Download className="h-6 w-6 text-subtle" />
-            <p className="mt-3 text-sm font-medium">Aucun téléchargement</p>
+            <p className="mt-3 text-sm font-medium">
+              {t("Aucun téléchargement")}
+            </p>
             <p className="mt-1 max-w-sm text-xs leading-relaxed text-subtle">
-              Lance une installation depuis l'onglet Versions. La progression
-              réelle apparaîtra ici.
+              {t(
+                "Lance une installation depuis l'onglet Versions. La progression réelle apparaîtra ici.",
+              )}
             </p>
           </div>
         ) : (
@@ -128,22 +118,26 @@ export function DownloadsPage() {
                   <div className="flex flex-wrap items-start justify-between gap-3">
                     <div className="min-w-0">
                       <div className="flex flex-wrap items-center gap-2">
-                        <Badge variant={job.kind === "install" ? "accent" : "success"}>
-                          {job.kind === "install" ? "Installation" : "Lancement"}
+                        <Badge
+                          variant={job.kind === "install" ? "accent" : "success"}
+                        >
+                          {job.kind === "install"
+                            ? t("Installation")
+                            : t("Lancement")}
                         </Badge>
                         {!running && (
                           <span className="text-[11px] font-medium text-muted">
-                            {stageLabels[job.stage] ?? job.stage}
+                            {t(stageLabels[job.stage] ?? job.stage)}
                           </span>
                         )}
                       </div>
                       <p className="mt-1.5 truncate text-[12.5px] text-text">
-                        {job.message || "En attente…"}
+                        {job.message ? t(job.message) : t("En attente…")}
                       </p>
                     </div>
                     <div className="flex items-center gap-2">
                       {running ? (
-                        <Badge variant="success">En jeu</Badge>
+                        <Badge variant="success">{t("En jeu")}</Badge>
                       ) : (
                         <span className="font-display text-sm font-semibold text-accent">
                           {Math.round(job.percent)} %
@@ -155,7 +149,7 @@ export function DownloadsPage() {
                         onClick={() => void cancel(job.jobId)}
                       >
                         <XCircle className="h-3.5 w-3.5" />
-                        {running ? "Arrêter" : "Annuler"}
+                        {running ? t("Arrêter") : t("Annuler")}
                       </Button>
                     </div>
                   </div>
@@ -166,8 +160,8 @@ export function DownloadsPage() {
                         className="mt-3"
                         label={
                           job.kind === "install"
-                            ? "Progression de l'installation"
-                            : "Progression du lancement"
+                            ? t("Progression de l'installation")
+                            : t("Progression du lancement")
                         }
                       />
                       <div className="mt-2 flex flex-wrap justify-between gap-2 text-[11px] text-subtle">
@@ -175,12 +169,18 @@ export function DownloadsPage() {
                           {job.bytesTotal > 0
                             ? `${formatBytes(job.bytesDownloaded)} / ${formatBytes(job.bytesTotal)}`
                             : job.total > 0
-                              ? `${job.current} / ${job.total} fichiers`
-                              : "Préparation"}
+                              ? t("{current} / {total} fichiers", {
+                                  current: job.current,
+                                  total: job.total,
+                                })
+                              : t("Préparation")}
                         </span>
                         {job.bytesTotal > 0 && job.total > 0 && (
                           <span>
-                            {job.current} / {job.total} fichiers
+                            {t("{current} / {total} fichiers", {
+                              current: job.current,
+                              total: job.total,
+                            })}
                           </span>
                         )}
                       </div>
@@ -196,22 +196,24 @@ export function DownloadsPage() {
       <Card className="p-5">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
-            <h2 className="font-display text-base font-semibold">Terminés</h2>
+            <h2 className="font-display text-base font-semibold">
+              {t("Terminés")}
+            </h2>
             <p className="mt-1 text-xs text-muted">
-              Les 20 dernières tâches de cette session.
+              {t("Les 20 dernières tâches de cette session.")}
             </p>
           </div>
           {finished.length > 0 && (
             <Button variant="ghost" size="sm" onClick={clearFinished}>
               <Trash2 className="h-3.5 w-3.5" />
-              Effacer
+              {t("Effacer")}
             </Button>
           )}
         </div>
 
         {finished.length === 0 ? (
           <p className="mt-4 rounded-xl border border-dashed border-line px-4 py-6 text-center text-xs text-subtle">
-            Aucune tâche terminée pour l'instant.
+            {t("Aucune tâche terminée pour l'instant.")}
           </p>
         ) : (
           <div className="mt-4 space-y-2">
@@ -228,13 +230,15 @@ export function DownloadsPage() {
                 <div className="min-w-0 flex-1">
                   <div className="flex flex-wrap items-center gap-2">
                     <Badge variant={job.ok ? "success" : "danger"}>
-                      {job.kind === "install" ? "Installation" : "Lancement"}
+                      {job.kind === "install" ? t("Installation") : t("Lancement")}
                     </Badge>
                     <span className="text-[11px] text-subtle">
-                      {formatDate(job.at)}
+                      {formatDate(job.at, { dateStyle: "short", timeStyle: "short" })}
                     </span>
                   </div>
-                  <p className="mt-1 text-[12.5px] text-muted">{job.message}</p>
+                  <p className="mt-1 text-[12.5px] text-muted">
+                    {t(job.message)}
+                  </p>
                 </div>
               </div>
             ))}

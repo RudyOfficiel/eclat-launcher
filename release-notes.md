@@ -1,3 +1,34 @@
+## Éclat Launcher 0.9.0
+
+### Mondes, serveurs et favoris
+- Nouvel onglet **Mondes & Serveurs** : la catégorie Mondes affiche le nom, la version, le mode de jeu, la taille, la dernière partie, le temps de jeu et l'icône de chaque monde. La catégorie Serveurs affiche le nom, l'adresse, le temps de jeu et la dernière connexion.
+- Ajout et suppression de serveurs favoris depuis l'onglet, avec le temps de jeu cumulé sur chaque serveur.
+- Le temps de jeu par serveur est calculé à partir du journal de Minecraft, même si le launcher a été fermé pendant la partie.
+
+### Mods
+- Vérification des mises à jour des mods installés sur Modrinth.
+- Bouton **Mettre à jour** pour un mod et **Tout mettre à jour** pour la version sélectionnée, avec un bilan des réussites et des échecs.
+- Un mod modifié manuellement n'est plus supprimé sans contrôle lors d'une mise à jour ou d'une désinstallation.
+
+### Lancement et sauvegardes
+- Nouvelle option **Fermer le launcher au démarrage de Minecraft** dans Paramètres, désactivée par défaut : le jeu continue de tourner et le launcher redémarre normalement à la prochaine ouverture.
+- Une partie en cours n'est plus effacée des statistiques quand le launcher se ferme : la session est clôturée à la prochaine ouverture avec la durée réelle.
+- Nouvelle option **Sauvegarde automatique**, activée par défaut : une sauvegarde des mondes est créée au plus une fois par 24 h, et les 5 dernières sauvegardes automatiques sont conservées.
+
+### Interface
+- Interface disponible en **français et en anglais** (réglage Langue dans Paramètres).
+- Nouvel onglet **Nouveautés** : les notes de version sont lisibles dans le launcher, avec un repère quand une nouvelle version n'a pas encore été lue.
+
+### Corrections
+- Quilt installe désormais la dernière version stable du chargeur au lieu d'une ancienne version bêta.
+- Les bibliothèques natives Windows sont filtrées selon l'architecture du PC.
+- Les bibliothèques de loader inutiles sur Windows ne sont plus téléchargées.
+- Un téléchargement corrompu est de nouveau tenté au lieu d'échouer immédiatement.
+- Installer une version Vanilla la sélectionne automatiquement.
+
+### Technique
+- Version 0.9.0.
+
 ## Éclat Launcher 0.8.2
 
 ### Statistiques

@@ -472,6 +472,78 @@ pub fn list_backups(paths: &AppPaths) -> Result<Vec<BackupInfo>, EclatError> {
     Ok(backups)
 }
 
+/// Intervalle minimal entre deux sauvegardes automatiques d'un même profil.
+pub const AUTO_BACKUP_INTERVAL_HOURS: i64 = 24;
+/// Nombre de sauvegardes automatiques conservées par profil.
+pub const AUTO_BACKUP_KEEP: usize = 5;
+
+fn parse_created_at(value: &str) -> Option<chrono::DateTime<chrono::Utc>> {
+    chrono::DateTime::parse_from_rfc3339(value)
+        .ok()
+        .map(|date| date.with_timezone(&chrono::Utc))
+}
+
+fn newest_first(left: &BackupInfo, right: &BackupInfo) -> std::cmp::Ordering {
+    match (
+        parse_created_at(&left.created_at),
+        parse_created_at(&right.created_at),
+    ) {
+        (Some(left_date), Some(right_date)) => right_date
+            .cmp(&left_date)
+            .then_with(|| right.id.cmp(&left.id)),
+        _ => right
+            .created_at
+            .cmp(&left.created_at)
+            .then_with(|| right.id.cmp(&left.id)),
+    }
+}
+
+/// Indique si une sauvegarde automatique doit être créée pour ce profil :
+/// aucune sauvegarde automatique, ou la plus récente date de plus de 24 h.
+pub fn auto_backup_due(
+    backups: &[BackupInfo],
+    profile_id: &str,
+    now: chrono::DateTime<chrono::Utc>,
+) -> bool {
+    let latest = backups
+        .iter()
+        .filter(|backup| {
+            backup.profile_id == profile_id && backup.kind == BackupKind::Automatic
+        })
+        .filter_map(|backup| parse_created_at(&backup.created_at))
+        .max();
+    match latest {
+        Some(created) => {
+            now.signed_duration_since(created)
+                >= chrono::Duration::hours(AUTO_BACKUP_INTERVAL_HOURS)
+        }
+        None => true,
+    }
+}
+
+/// Variante pratique de `auto_backup_due` avec l'heure courante.
+pub fn auto_backup_due_now(backups: &[BackupInfo], profile_id: &str) -> bool {
+    auto_backup_due(backups, profile_id, chrono::Utc::now())
+}
+
+/// Sauvegardes automatiques du profil au-delà des `AUTO_BACKUP_KEEP` plus
+/// récentes. Les sauvegardes manuelles et celles des autres profils ne sont
+/// jamais renvoyées.
+pub fn automatic_backups_to_prune(backups: &[BackupInfo], profile_id: &str) -> Vec<BackupInfo> {
+    let mut automatic: Vec<&BackupInfo> = backups
+        .iter()
+        .filter(|backup| {
+            backup.profile_id == profile_id && backup.kind == BackupKind::Automatic
+        })
+        .collect();
+    automatic.sort_by(|left, right| newest_first(left, right));
+    automatic
+        .into_iter()
+        .skip(AUTO_BACKUP_KEEP)
+        .cloned()
+        .collect()
+}
+
 fn read_manifest(path: &Path) -> Result<BackupManifest, EclatError> {
     let file = File::open(path).map_err(|error| io_error("Sauvegarde non lue", error))?;
     let mut archive =
@@ -721,4 +793,128 @@ pub fn delete_backup(
         let _ = std::fs::remove_dir(&directory);
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod auto_backup_tests {
+    use super::*;
+    use chrono::{TimeZone, Utc};
+
+    fn backup(
+        id: &str,
+        profile_id: &str,
+        kind: BackupKind,
+        created_at: chrono::DateTime<Utc>,
+    ) -> BackupInfo {
+        BackupInfo {
+            id: id.to_string(),
+            profile_id: profile_id.to_string(),
+            profile_name: "Test".to_string(),
+            file_name: format!("{id}.zip"),
+            path: format!("/tmp/{id}.zip"),
+            size_bytes: 10,
+            created_at: created_at.to_rfc3339(),
+            kind,
+            mc_version: "26.4".to_string(),
+        }
+    }
+
+    fn at(day: u32, hour: u32) -> chrono::DateTime<Utc> {
+        Utc.with_ymd_and_hms(2026, 12, day, hour, 0, 0)
+            .single()
+            .expect("date")
+    }
+
+    #[test]
+    fn due_when_no_automatic_backup_exists() {
+        let now = at(17, 12);
+        assert!(auto_backup_due(&[], "profil-a", now));
+        let manual = vec![backup("manual", "profil-a", BackupKind::Manual, now)];
+        assert!(auto_backup_due(&manual, "profil-a", now));
+        let other = vec![backup(
+            "other",
+            "profil-b",
+            BackupKind::Automatic,
+            now,
+        )];
+        assert!(auto_backup_due(&other, "profil-a", now));
+    }
+
+    #[test]
+    fn respects_the_24_hour_interval() {
+        let now = at(17, 12);
+        let recent = vec![backup(
+            "auto-recent",
+            "profil-a",
+            BackupKind::Automatic,
+            at(17, 0),
+        )];
+        assert!(!auto_backup_due(&recent, "profil-a", now));
+
+        let old = vec![backup(
+            "auto-old",
+            "profil-a",
+            BackupKind::Automatic,
+            at(16, 11),
+        )];
+        assert!(auto_backup_due(&old, "profil-a", now));
+
+        let manual_recent = vec![backup(
+            "manual",
+            "profil-a",
+            BackupKind::Manual,
+            at(17, 11),
+        )];
+        assert!(auto_backup_due(&manual_recent, "profil-a", now));
+    }
+
+    #[test]
+    fn prunes_only_the_oldest_automatic_backups_of_the_profile() {
+        let mut list = Vec::new();
+        // Sept sauvegardes automatiques, dans le désordre.
+        for (id, day) in [
+            ("auto-1", 10),
+            ("auto-7", 16),
+            ("auto-3", 12),
+            ("auto-5", 14),
+            ("auto-2", 11),
+            ("auto-6", 15),
+            ("auto-4", 13),
+        ] {
+            list.push(backup(id, "profil-a", BackupKind::Automatic, at(day, 12)));
+        }
+        list.push(backup(
+            "manual-old",
+            "profil-a",
+            BackupKind::Manual,
+            at(1, 12),
+        ));
+        list.push(backup(
+            "other-auto",
+            "profil-b",
+            BackupKind::Automatic,
+            at(1, 12),
+        ));
+        list.push(backup(
+            "restore",
+            "profil-a",
+            BackupKind::BeforeRestore,
+            at(1, 12),
+        ));
+
+        let to_prune = automatic_backups_to_prune(&list, "profil-a");
+        let ids: Vec<&str> = to_prune.iter().map(|item| item.id.as_str()).collect();
+        assert_eq!(ids, vec!["auto-2", "auto-1"]);
+        // La plus récente reste prise en compte pour le délai de 24 h.
+        assert!(!auto_backup_due(&list, "profil-a", at(17, 11)));
+    }
+
+    #[test]
+    fn keeps_fewer_than_the_limit_untouched() {
+        let list = vec![
+            backup("auto-1", "profil-a", BackupKind::Automatic, at(1, 0)),
+            backup("auto-2", "profil-a", BackupKind::Automatic, at(2, 0)),
+        ];
+        assert!(automatic_backups_to_prune(&list, "profil-a").is_empty());
+    }
 }

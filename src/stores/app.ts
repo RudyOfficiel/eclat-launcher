@@ -1,5 +1,6 @@
 import { create } from "zustand";
 import { applyTheme } from "../hooks/useTheme";
+import { setLanguage, t } from "../lib/i18n";
 import { errorMessage, ipc } from "../lib/ipc";
 import { DEFAULT_SETTINGS } from "../lib/defaults";
 import type {
@@ -18,6 +19,7 @@ interface AppStore {
   bootError: string | null;
   saveError: string | null;
   saving: boolean;
+  appVersion: string | null;
   settings: Settings;
   profiles: Profile[];
   activeProfile: Profile | null;
@@ -41,6 +43,7 @@ export const useAppStore = create<AppStore>((set, get) => ({
   bootError: null,
   saveError: null,
   saving: false,
+  appVersion: null,
   settings: DEFAULT_SETTINGS,
   profiles: [],
   activeProfile: null,
@@ -51,11 +54,13 @@ export const useAppStore = create<AppStore>((set, get) => ({
     // doit pas apparaître pendant le chargement.
     set({ bootError: null, ready: false });
     try {
-      const [settings, profiles, installedVersions] = await Promise.all([
+      const [settings, profiles, installedVersions, info] = await Promise.all([
         ipc.getSettings(),
         ipc.listProfiles(),
         ipc.listInstalledVersions(),
+        ipc.appInfo().catch(() => null),
       ]);
+      setLanguage(settings.language);
       const active =
         profiles.find((profile) => profile.id === settings.activeProfileId) ??
         profiles[0] ??
@@ -117,8 +122,10 @@ export const useAppStore = create<AppStore>((set, get) => ({
         ) ??
         nextProfiles[0] ??
         null;
+      setLanguage(nextSettings.language);
       set({
         ready: true,
+        appVersion: info?.version ?? null,
         settings: nextSettings,
         profiles: nextProfiles,
         activeProfile: nextActive,
@@ -171,10 +178,12 @@ export const useAppStore = create<AppStore>((set, get) => ({
     // Le thème et les autres réglages visuels s'appliquent tout de suite,
     // sans attendre l'écriture en base.
     applyTheme(next.theme, next.animations, next.accent);
+    setLanguage(next.language);
     set({ settings: next, saveError: null, saving: true });
     try {
       const saved = await ipc.saveSettings(next);
       applyTheme(saved.theme, saved.animations, saved.accent);
+      setLanguage(saved.language);
       set({ settings: saved, saving: false });
     } catch (error) {
       const themeOnly =
@@ -184,6 +193,7 @@ export const useAppStore = create<AppStore>((set, get) => ({
         set({ settings: next, saveError: errorMessage(error), saving: false });
       } else {
         applyTheme(previous.theme, previous.animations, previous.accent);
+        setLanguage(previous.language);
         set({
           settings: previous,
           saveError: errorMessage(error),
@@ -196,7 +206,7 @@ export const useAppStore = create<AppStore>((set, get) => ({
   setActiveProfile: async (id) => {
     const profile = get().profiles.find((item) => item.id === id) ?? null;
     if (!profile) {
-      throw new Error("Ce profil n'existe plus. Rafraîchis la liste des profils.");
+      throw new Error(t("Ce profil n'existe plus. Rafraîchis la liste des profils."));
     }
     const previous = get().settings;
     const next = { ...previous, activeProfileId: id };
@@ -270,6 +280,7 @@ export const useAppStore = create<AppStore>((set, get) => ({
     try {
       const settings = await ipc.getSettings();
       applyTheme(settings.theme, settings.animations, settings.accent);
+      setLanguage(settings.language);
       set({ settings });
     } catch {
       // L'état local sera resynchronisé au prochain démarrage.
@@ -304,6 +315,7 @@ export const useAppStore = create<AppStore>((set, get) => ({
       profiles[0] ??
       null;
     applyTheme(settings.theme, settings.animations, settings.accent);
+    setLanguage(settings.language);
     set({ settings, profiles, activeProfile: active, installedVersions });
   },
 

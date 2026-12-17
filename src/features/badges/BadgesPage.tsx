@@ -10,14 +10,15 @@ import {
 } from "lucide-react";
 import { Button } from "../../components/ui/Button";
 import { Card } from "../../components/ui/Card";
+import { localizeBadge } from "../../lib/badgeCatalog";
 import { badgeIcon } from "../../lib/badgeIcons";
-import { badgeTierLabels } from "../../lib/badgeTiers";
+import { badgeTierLabel } from "../../lib/badgeTiers";
 import { cn } from "../../lib/cn";
 import {
   formatBadgeProgress,
   formatDate,
-  formatDuration,
 } from "../../lib/format";
+import { useT } from "../../lib/i18n";
 import { errorMessage, ipc } from "../../lib/ipc";
 import { useAppStore } from "../../stores/app";
 import { useBadgesStore } from "../../stores/badges";
@@ -26,24 +27,26 @@ import type { BadgeState, BadgeSummary } from "../../types";
 type BadgeFilter = "all" | "unlocked" | "locked";
 
 function BadgeCard({ badge }: { badge: BadgeState }) {
-  const Icon = badgeIcon(badge.icon);
-  const tierClass = `badge-tier-${badge.tier}`;
-  const tierLabel = badgeTierLabels[badge.tier] ?? "Badge";
+  const t = useT();
+  const shown = localizeBadge(badge);
+  const Icon = badgeIcon(shown.icon);
+  const tierClass = `badge-tier-${shown.tier}`;
+  const tierLabel = badgeTierLabel(shown.tier);
   const percent = Math.max(
     0,
-    Math.min(100, badge.unlocked ? 100 : badge.progressPercent),
+    Math.min(100, shown.unlocked ? 100 : shown.progressPercent),
   );
 
   return (
     <Card
       className={cn(
         "badge-card card-hover relative overflow-hidden p-4",
-        badge.unlocked
+        shown.unlocked
           ? "border-accent/25 bg-panel/85"
           : "bg-panel/45",
       )}
     >
-      {badge.unlocked && (
+      {shown.unlocked && (
         <span
           aria-hidden
           className="pointer-events-none absolute -right-10 -top-10 h-28 w-28 rounded-full bg-accent/15 blur-2xl"
@@ -54,7 +57,7 @@ function BadgeCard({ badge }: { badge: BadgeState }) {
           className={cn(
             "badge-tier-icon grid h-12 w-12 shrink-0 place-items-center rounded-2xl border",
             tierClass,
-            !badge.unlocked && "opacity-55 saturate-50",
+            !shown.unlocked && "opacity-55 saturate-50",
           )}
         >
           <Icon className="h-6 w-6" />
@@ -64,23 +67,23 @@ function BadgeCard({ badge }: { badge: BadgeState }) {
             <h3
               className={cn(
                 "font-display text-sm font-semibold",
-                badge.unlocked ? "text-text" : "text-muted",
+                shown.unlocked ? "text-text" : "text-muted",
               )}
             >
-              {badge.title}
+              {shown.title}
             </h3>
             <span
               className={cn(
                 "badge-tier-pill inline-flex shrink-0 items-center gap-1 rounded-full border px-2 py-0.5 text-[9.5px] font-semibold uppercase tracking-wider",
                 tierClass,
-                !badge.unlocked && "opacity-70",
+                !shown.unlocked && "opacity-70",
               )}
             >
               {tierLabel}
             </span>
           </div>
           <p className="mt-1 text-[11.5px] leading-relaxed text-subtle">
-            {badge.description}
+            {shown.description}
           </p>
         </div>
       </div>
@@ -90,32 +93,32 @@ function BadgeCard({ badge }: { badge: BadgeState }) {
           <span
             className={cn(
               "flex min-w-0 items-center gap-1 truncate font-medium",
-              badge.unlocked ? "text-success" : "text-muted",
+              shown.unlocked ? "text-success" : "text-muted",
             )}
           >
-            {badge.unlocked ? (
+            {shown.unlocked ? (
               <>
                 <Check className="h-3 w-3 shrink-0" />
-                Débloqué
+                {t("Débloqué")}
               </>
             ) : (
               <>
                 <Lock className="h-3 w-3 shrink-0" />
-                {formatBadgeProgress(badge)}
+                {formatBadgeProgress(shown)}
               </>
             )}
           </span>
           <span className="shrink-0 text-subtle">
-            {badge.unlocked
-              ? formatDate(badge.unlockedAt, { dateStyle: "short" })
-              : `${Math.round(badge.progressPercent)} %`}
+            {shown.unlocked
+              ? formatDate(shown.unlockedAt, { dateStyle: "short" })
+              : `${Math.round(shown.progressPercent)} %`}
           </span>
         </div>
         <div className="mt-1.5 h-1.5 overflow-hidden rounded-full bg-panel-strong">
           <div
             className={cn(
               "h-full rounded-full transition-[width] duration-700",
-              badge.unlocked
+              shown.unlocked
                 ? "bg-gradient-to-r from-accent to-[#ffca63]"
                 : "bg-accent/55",
             )}
@@ -147,6 +150,7 @@ function BadgesSkeleton() {
 }
 
 export function BadgesPage() {
+  const t = useT();
   const profile = useAppStore((state) => state.activeProfile);
   const settings = useAppStore((state) => state.settings);
   const updateSettings = useAppStore((state) => state.updateSettings);
@@ -216,10 +220,12 @@ export function BadgesPage() {
     totalCount > 0 ? Math.round((unlockedCount / totalCount) * 100) : 0;
 
   const filters: Array<{ key: BadgeFilter; label: string; count: number }> = [
-    { key: "all", label: "Tous", count: totalCount },
-    { key: "unlocked", label: "Débloqués", count: unlockedCount },
-    { key: "locked", label: "À débloquer", count: lockedCount },
+    { key: "all", label: t("Tous"), count: totalCount },
+    { key: "unlocked", label: t("Débloqués"), count: unlockedCount },
+    { key: "locked", label: t("À débloquer"), count: lockedCount },
   ];
+
+  const shownNext = nextBadge ? localizeBadge(nextBadge) : null;
 
   return (
     <div className="space-y-6">
@@ -227,12 +233,13 @@ export function BadgesPage() {
         <div>
           <p className="flex items-center gap-2 text-[11px] font-semibold uppercase tracking-[0.2em] text-accent">
             <Sparkles className="h-3.5 w-3.5" />
-            Récompenses optionnelles
+            {t("Récompenses optionnelles")}
           </p>
-          <h1 className="mt-1.5 font-display text-2xl font-semibold">Badges</h1>
+          <h1 className="mt-1.5 font-display text-2xl font-semibold">{t("Badges")}</h1>
           <p className="mt-1 text-sm text-muted">
-            {totalCount} défis locaux à débloquer en jouant. Aucune donnée ne
-            quitte ton PC.
+            {t("{count} défis locaux à débloquer en jouant. Aucune donnée ne quitte ton PC.", {
+              count: totalCount,
+            })}
           </p>
         </div>
         {settings.badgesEnabled && (
@@ -245,7 +252,7 @@ export function BadgesPage() {
             <RefreshCw
               className={cn("h-3.5 w-3.5", loading && "animate-spin")}
             />
-            Actualiser
+            {t("Actualiser")}
           </Button>
         )}
       </header>
@@ -258,12 +265,10 @@ export function BadgesPage() {
             </div>
             <div className="min-w-0 flex-1">
               <h2 className="font-display text-base font-semibold">
-                Les badges sont désactivés
+                {t("Les badges sont désactivés")}
               </h2>
               <p className="mt-1 text-[12.5px] leading-relaxed text-muted">
-                L'onglet Badges est masqué et aucun son ni animation de
-                déblocage n'est déclenché. Tes statistiques restent enregistrées
-                localement.
+                {t("L'onglet Badges est masqué et aucun son ni animation de déblocage n'est déclenché. Tes statistiques restent enregistrées localement.")}
               </p>
             </div>
             <Button
@@ -271,29 +276,28 @@ export function BadgesPage() {
               size="sm"
               onClick={() => void updateSettings({ badgesEnabled: true })}
             >
-              Activer les badges
+              {t("Activer les badges")}
             </Button>
           </div>
         </Card>
       ) : !profile ? (
         <Card className="p-8 text-center">
           <p className="text-sm text-muted">
-            Aucune version sélectionnée. Choisis une version dans l'onglet
-            Versions pour débloquer des badges.
+            {t("Aucune version sélectionnée. Choisis une version dans l'onglet Versions pour débloquer des badges.")}
           </p>
         </Card>
       ) : loading && !summary ? (
         <BadgesSkeleton />
       ) : error && !summary ? (
         <Card className="border-danger/25 bg-danger/5 p-5">
-          <p className="text-sm text-danger">{error}</p>
+          <p className="text-sm text-danger">{t(error)}</p>
           <Button
             className="mt-4"
             variant="secondary"
             size="sm"
             onClick={() => setReloadKey((value) => value + 1)}
           >
-            Réessayer
+            {t("Réessayer")}
           </Button>
         </Card>
       ) : summary ? (
@@ -313,20 +317,23 @@ export function BadgesPage() {
                 </div>
                 <div>
                   <p className="font-display text-lg font-semibold">
-                    {unlockedCount} badge{unlockedCount > 1 ? "s" : ""}{" "}
-                    débloqué{unlockedCount > 1 ? "s" : ""}
+                    {unlockedCount > 1
+                      ? t("{count} badges débloqués", { count: unlockedCount })
+                      : t("{count} badge débloqué", { count: unlockedCount })}
                   </p>
                   <p className="mt-0.5 text-[12px] text-muted">
                     {unlockedCount === totalCount
-                      ? "Tous les badges sont débloqués. Bravo !"
-                      : `Encore ${lockedCount} badge${lockedCount > 1 ? "s" : ""} à découvrir.`}
+                      ? t("Tous les badges sont débloqués. Bravo !")
+                      : lockedCount > 1
+                        ? t("Encore {count} badges à découvrir.", { count: lockedCount })
+                        : t("Encore {count} badge à découvrir.", { count: lockedCount })}
                   </p>
                 </div>
               </div>
 
               <div className="min-w-0 flex-1">
                 <div className="flex items-center justify-between text-[10.5px] text-subtle">
-                  <span>Progression globale</span>
+                  <span>{t("Progression globale")}</span>
                   <span className="font-semibold text-muted">
                     {overallPercent} %
                   </span>
@@ -339,29 +346,27 @@ export function BadgesPage() {
                 </div>
               </div>
 
-              {nextBadge ? (
+              {shownNext ? (
                 <div className="flex min-w-0 items-center gap-3 rounded-xl border border-line bg-bg/35 px-3.5 py-3 lg:max-w-xs">
                   <div className="grid h-9 w-9 shrink-0 place-items-center rounded-xl border border-line bg-panel-strong text-accent">
                     <Target className="h-4 w-4" />
                   </div>
                   <div className="min-w-0">
                     <p className="text-[10px] font-semibold uppercase tracking-[0.14em] text-subtle">
-                      Prochain objectif
+                      {t("Prochain objectif")}
                     </p>
                     <p className="truncate text-[12.5px] font-medium text-text">
-                      {nextBadge.title}
+                      {shownNext.title}
                     </p>
                     <p className="mt-0.5 truncate text-[10.5px] text-subtle">
-                      {nextBadge.unit === "seconds"
-                        ? `${formatDuration(nextBadge.progress)} / ${formatDuration(nextBadge.target)}`
-                        : formatBadgeProgress(nextBadge)}
+                      {formatBadgeProgress(shownNext)}
                     </p>
                   </div>
                 </div>
               ) : (
                 <div className="flex items-center gap-2 rounded-xl border border-success/20 bg-success/10 px-3.5 py-3 text-[12px] font-medium text-success">
                   <Check className="h-4 w-4" />
-                  Collection complète
+                  {t("Collection complète")}
                 </div>
               )}
             </div>
@@ -400,10 +405,10 @@ export function BadgesPage() {
             <Card className="flex flex-col items-center justify-center p-10 text-center">
               <Award className="h-7 w-7 text-subtle" />
               <p className="mt-3 text-sm font-medium">
-                Aucun badge dans ce filtre
+                {t("Aucun badge dans ce filtre")}
               </p>
               <p className="mt-1 text-xs text-subtle">
-                Change de filtre ou lance une partie pour progresser.
+                {t("Change de filtre ou lance une partie pour progresser.")}
               </p>
             </Card>
           ) : (

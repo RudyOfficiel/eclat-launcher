@@ -9,7 +9,7 @@ use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
 use crate::install::artifact_path;
-use crate::rules::{rules_allow, RuleContext};
+use crate::rules::{native_library_name_matches, rules_allow, RuleContext};
 use crate::version::{Argument, VersionJson};
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -123,6 +123,11 @@ pub fn build_launch_plan(
     let mut classpath_entries = vec![client_jar.clone()];
     for library in &version.libraries {
         if !rules_allow(&library.rules, &context) {
+            continue;
+        }
+        // Ne jamais placer dans le classpath un jar natif d'une autre
+        // architecture (natives-windows-arm64 ou -x86 sur un PC x64).
+        if !native_library_name_matches(&library.name, &context) {
             continue;
         }
         let Some(artifact) = library.resolved_artifact() else {

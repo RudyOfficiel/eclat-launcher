@@ -29,6 +29,7 @@ export interface ModSearchResult {
 export interface InstalledMod {
   projectId: string;
   versionId: string;
+  versionNumber?: string | null;
   name: string;
   filename: string;
   sha1: string;
@@ -80,6 +81,27 @@ export interface ModpackRemovalReport {
   removed: boolean;
   removedFiles: number;
   keptFiles: number;
+}
+
+export type ModUpdateStatus = "update" | "latest" | "incompatible" | "unavailable";
+
+export interface ModUpdateInfo {
+  projectId: string;
+  name: string;
+  currentVersionId: string;
+  currentVersionNumber: string | null;
+  latestVersionId: string | null;
+  latestVersionNumber: string | null;
+  latestFileName: string | null;
+  status: ModUpdateStatus;
+  error: string | null;
+}
+
+export interface ModUpdatesReport {
+  checked: number;
+  updates: ModUpdateInfo[];
+  updateCount: number;
+  incompatibleCount: number;
 }
 
 interface RawHit {
@@ -246,6 +268,166 @@ async function browserModpackSearch(
   };
 }
 
+/* --------------------------------------------------------------------------
+ * Mode démo de l'aperçu navigateur pour les mises à jour de mods.
+ * Activé uniquement si localStorage["eclat.preview.mods"] === "1". Par défaut
+ * l'aperçu navigateur ne simule aucun mod installé.
+ * ------------------------------------------------------------------------ */
+const PREVIEW_MODS_FLAG = "eclat.preview.mods";
+const PREVIEW_MODS_KEY = "eclat.preview.mods.state.v1";
+
+function previewModsEnabled(): boolean {
+  try {
+    return localStorage.getItem(PREVIEW_MODS_FLAG) === "1";
+  } catch {
+    return false;
+  }
+}
+
+function demoBaseMods(): InstalledMod[] {
+  const now = new Date().toISOString();
+  return [
+    {
+      projectId: "sodium",
+      versionId: "sodium-demo-v1",
+      versionNumber: "0.5.11",
+      name: "Sodium",
+      filename: "sodium-fabric-0.5.11+mc26.4.jar",
+      sha1: "a".repeat(40),
+      installedAt: now,
+      gameVersion: "26.4",
+      loader: "fabric",
+      dependencies: [],
+      sizeBytes: 1_234_567,
+      present: true,
+    },
+    {
+      projectId: "lithium",
+      versionId: "lithium-demo-v2",
+      versionNumber: "0.14.3",
+      name: "Lithium",
+      filename: "lithium-fabric-0.14.3+mc26.4.jar",
+      sha1: "b".repeat(40),
+      installedAt: now,
+      gameVersion: "26.4",
+      loader: "fabric",
+      dependencies: [],
+      sizeBytes: 812_345,
+      present: true,
+    },
+    {
+      projectId: "iris-demo-old",
+      versionId: "iris-demo-v1",
+      versionNumber: "1.8.0",
+      name: "Iris Shaders",
+      filename: "iris-mc1.20.1-1.8.0.jar",
+      sha1: "c".repeat(40),
+      installedAt: now,
+      gameVersion: "1.20.1",
+      loader: "fabric",
+      dependencies: [],
+      sizeBytes: 2_345_678,
+      present: true,
+    },
+  ];
+}
+
+function readDemoUpdated(): string[] {
+  try {
+    const raw = localStorage.getItem(PREVIEW_MODS_KEY);
+    const parsed = raw ? (JSON.parse(raw) as unknown) : [];
+    return Array.isArray(parsed)
+      ? parsed.filter((value): value is string => typeof value === "string")
+      : [];
+  } catch {
+    return [];
+  }
+}
+
+function writeDemoUpdated(ids: string[]): void {
+  try {
+    localStorage.setItem(PREVIEW_MODS_KEY, JSON.stringify(ids));
+  } catch {
+    // Stockage indisponible : la démo reste en mémoire de la page.
+  }
+}
+
+function demoInstalledMods(): InstalledMod[] {
+  const updated = new Set(readDemoUpdated());
+  return demoBaseMods().map((mod) => {
+    if (mod.projectId === "sodium" && updated.has("sodium")) {
+      return {
+        ...mod,
+        versionId: "sodium-demo-v2",
+        versionNumber: "0.6.0",
+        filename: "sodium-fabric-0.6.0+mc26.4.jar",
+      };
+    }
+    return mod;
+  });
+}
+
+function demoCheckUpdates(): ModUpdatesReport {
+  const updated = new Set(readDemoUpdated());
+  const sodiumUpToDate = updated.has("sodium");
+  const updates: ModUpdateInfo[] = [
+    {
+      projectId: "sodium",
+      name: "Sodium",
+      currentVersionId: sodiumUpToDate ? "sodium-demo-v2" : "sodium-demo-v1",
+      currentVersionNumber: sodiumUpToDate ? "0.6.0" : "0.5.11",
+      latestVersionId: "sodium-demo-v2",
+      latestVersionNumber: "0.6.0",
+      latestFileName: "sodium-fabric-0.6.0+mc26.4.jar",
+      status: sodiumUpToDate ? "latest" : "update",
+      error: null,
+    },
+    {
+      projectId: "iris-demo-old",
+      name: "Iris Shaders",
+      currentVersionId: "iris-demo-v1",
+      currentVersionNumber: "1.8.0",
+      latestVersionId: null,
+      latestVersionNumber: null,
+      latestFileName: null,
+      status: "incompatible",
+      error: null,
+    },
+    {
+      projectId: "lithium",
+      name: "Lithium",
+      currentVersionId: "lithium-demo-v2",
+      currentVersionNumber: "0.14.3",
+      latestVersionId: "lithium-demo-v2",
+      latestVersionNumber: "0.14.3",
+      latestFileName: "lithium-fabric-0.14.3+mc26.4.jar",
+      status: "latest",
+      error: null,
+    },
+  ];
+  return {
+    checked: updates.length,
+    updates,
+    updateCount: updates.filter((entry) => entry.status === "update").length,
+    incompatibleCount: updates.filter((entry) => entry.status === "incompatible").length,
+  };
+}
+
+function demoUpdateMod(projectId: string): InstallReport {
+  if (projectId !== "sodium") {
+    throw new Error("Aucune mise à jour n'est disponible pour ce mod.");
+  }
+  const updated = readDemoUpdated();
+  if (!updated.includes("sodium")) {
+    writeDemoUpdated([...updated, "sodium"]);
+  }
+  const installed = demoInstalledMods().find((mod) => mod.projectId === "sodium");
+  if (!installed) {
+    throw new Error("Ce mod n'est pas installé dans cette version.");
+  }
+  return { installed, dependencies: [], unresolved: [] };
+}
+
 const browserInstallError =
   "L'installation réelle des mods nécessite l'application Windows. L'aperçu navigateur ne copie aucun fichier.";
 
@@ -278,13 +460,29 @@ export const modsIpc = {
   },
 
   async listInstalled(profileId: string): Promise<InstalledMod[]> {
-    if (!isTauri) return [];
+    if (!isTauri) return previewModsEnabled() ? demoInstalledMods() : [];
     return invoke<InstalledMod[]>("list_installed_mods", { profileId });
   },
 
   async remove(profileId: string, projectId: string): Promise<boolean> {
     if (!isTauri) throw new Error(browserInstallError);
     return invoke<boolean>("remove_mod", { profileId, projectId });
+  },
+
+  async checkUpdates(profileId: string): Promise<ModUpdatesReport> {
+    if (!isTauri) {
+      if (previewModsEnabled()) return demoCheckUpdates();
+      return { checked: 0, updates: [], updateCount: 0, incompatibleCount: 0 };
+    }
+    return invoke<ModUpdatesReport>("check_mod_updates", { profileId });
+  },
+
+  async update(profileId: string, projectId: string): Promise<InstallReport> {
+    if (!isTauri) {
+      if (previewModsEnabled()) return demoUpdateMod(projectId);
+      throw new Error(browserInstallError);
+    }
+    return invoke<InstallReport>("update_mod", { profileId, projectId });
   },
 };
 

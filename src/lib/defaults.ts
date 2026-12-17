@@ -41,5 +41,8 @@ export const DEFAULT_SETTINGS: Settings = {
   checkUpdates: true,
   telemetry: false,
   advancedMode: false,
+  closeLauncherOnGameStart: false,
+  autoBackupEnabled: true,
+  seenChangelogVersion: null,
   activeProfileId: DEFAULT_PROFILE_ID,
 };

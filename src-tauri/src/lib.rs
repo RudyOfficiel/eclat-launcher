@@ -5,6 +5,7 @@ mod commands_modpacks;
 mod commands_stats;
 mod commands_system;
 mod commands_update;
+mod commands_worlds;
 mod state;
 
 use tauri::Manager;
@@ -54,10 +55,17 @@ pub fn run() {
             commands_backup::delete_backup,
             commands_backup::export_all_data,
             commands_backup::import_all_data,
+            commands_backup::auto_backup_if_due,
+            commands_worlds::list_worlds,
+            commands_worlds::list_servers,
+            commands_worlds::add_server_favorite,
+            commands_worlds::remove_server_favorite,
             commands_mods::search_mods,
             commands_mods::install_mod,
             commands_mods::list_installed_mods,
             commands_mods::remove_mod,
+            commands_mods::check_mod_updates,
+            commands_mods::update_mod,
             commands_mods::search_modrinth_assets,
             commands_mods::install_modrinth_asset,
             commands_mods::list_installed_modrinth_assets,

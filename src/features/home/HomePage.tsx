@@ -27,6 +27,8 @@ import {
   DialogDescription,
   DialogTitle,
 } from "../../components/ui/Dialog";
+import { formatBytes, formatDate } from "../../lib/format";
+import { useT } from "../../lib/i18n";
 import { isTauri } from "../../lib/ipc";
 import { useAppStore } from "../../stores/app";
 import { useJobsStore } from "../../stores/jobs";
@@ -88,31 +90,6 @@ function stagePosition(stage: string, kind: JobKind): number {
   return -1;
 }
 
-function formatBytes(value: number): string {
-  if (!Number.isFinite(value) || value <= 0) return "0 o";
-  const units = ["o", "Ko", "Mo", "Go"];
-  let size = value;
-  let unit = 0;
-  while (size >= 1024 && unit < units.length - 1) {
-    size /= 1024;
-    unit += 1;
-  }
-  return `${size.toFixed(unit === 0 ? 0 : 1)} ${units[unit]}`;
-}
-
-function formatDate(value: string): string {
-  const date = new Date(value);
-  if (Number.isNaN(date.getTime())) return "—";
-  try {
-    return new Intl.DateTimeFormat("fr-FR", {
-      dateStyle: "short",
-      timeStyle: "short",
-    }).format(date);
-  } catch {
-    return "—";
-  }
-}
-
 function FoundationCard({
   icon: Icon,
   title,
@@ -134,6 +111,7 @@ function FoundationCard({
 }
 
 export function HomePage() {
+  const t = useT();
   const profile = useAppStore((state) => state.activeProfile);
   const installedVersions = useAppStore((state) => state.installedVersions);
   const settings = useAppStore((state) => state.settings);
@@ -170,8 +148,8 @@ export function HomePage() {
     if (!profile) {
       push({
         tone: "error",
-        title: "Aucune version sélectionnée",
-        message: "Ouvre l'onglet Versions pour choisir une version à lancer.",
+        title: t("Aucune version sélectionnée"),
+        message: t("Ouvre l'onglet Versions pour choisir une version à lancer."),
       });
       return;
     }
@@ -205,11 +183,16 @@ export function HomePage() {
       setDialog(null);
       push({
         tone: "info",
-        title: "Installation lancée",
+        title: t("Installation lancée"),
         message:
           profile.loader === "vanilla"
-            ? `${profile.mcVersion} est en cours de téléchargement.`
-            : `${loaderLabels[profile.loader]} pour ${profile.mcVersion} est en cours d'installation.`
+            ? t("{version} est en cours de téléchargement.", {
+                version: profile.mcVersion,
+              })
+            : t("{loader} pour {version} est en cours d'installation.", {
+                loader: loaderLabels[profile.loader],
+                version: profile.mcVersion,
+              }),
       });
     } catch {
       // The jobs store shows the error toast.
@@ -255,12 +238,12 @@ export function HomePage() {
           <div className="max-w-xl">
             <Badge variant="accent">Vanilla · Fabric · Quilt · Forge · NeoForge</Badge>
             <h1 className="text-balance mt-4 font-display text-3xl font-semibold tracking-tight md:text-[40px] md:leading-[1.08]">
-              Votre prochain monde commence ici.
+              {t("Votre prochain monde commence ici.")}
             </h1>
             <p className="mt-3 max-w-lg text-sm leading-relaxed text-muted">
               {isTauri
-                ? "Le moteur est prêt : téléchargements vérifiés, Java automatique, loaders Fabric, Quilt, Forge et NeoForge, mods, modpacks .mrpack, packs de textures et shaders Modrinth, sauvegardes."
-                : "Aperçu navigateur : l'interface est complète, mais l'installation et le lancement réels nécessitent l'application Windows."}
+                ? t("Le moteur est prêt : téléchargements vérifiés, Java automatique, loaders Fabric, Quilt, Forge et NeoForge, mods, modpacks .mrpack, packs de textures et shaders Modrinth, sauvegardes.")
+                : t("Aperçu navigateur : l'interface est complète, mais l'installation et le lancement réels nécessitent l'application Windows.")}
             </p>
           </div>
 
@@ -271,7 +254,7 @@ export function HomePage() {
               </div>
               <div>
                 <p className="text-[10px] font-medium uppercase tracking-[0.18em] text-subtle">
-                  Joueur
+                  {t("Joueur")}
                 </p>
                 <p className="mt-1 font-display text-lg font-semibold">
                   {playerName}
@@ -282,7 +265,7 @@ export function HomePage() {
                     {profile ? loaderLabels[profile.loader] : "—"}
                   </Badge>
                   <Badge variant={installed ? "success" : "warning"}>
-                    {installed ? "Version installée" : "Non installé"}
+                    {installed ? t("Version installée") : t("Non installé")}
                   </Badge>
                   {inGame && (
                     <Badge variant="success" className="border-success/40">
@@ -290,7 +273,7 @@ export function HomePage() {
                         <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-success opacity-70" />
                         <span className="relative inline-flex h-1.5 w-1.5 rounded-full bg-success" />
                       </span>
-                      En jeu
+                      {t("En jeu")}
                     </Badge>
                   )}
                 </div>
@@ -306,7 +289,7 @@ export function HomePage() {
                   onClick={() => void cancel(activeJob.jobId)}
                 >
                   <StopCircle className="h-4 w-4" />
-                  {inGame ? "ARRÊTER LE JEU" : "ANNULER"}
+                  {inGame ? t("ARRÊTER LE JEU") : t("ANNULER")}
                 </Button>
               ) : (
                 <Button
@@ -322,15 +305,15 @@ export function HomePage() {
                   ) : (
                     <Play className="h-4 w-4 fill-current" />
                   )}
-                  JOUER
+                  {t("JOUER")}
                 </Button>
               )}
               <p className="max-w-[260px] text-center text-[11px] leading-relaxed text-subtle sm:text-right">
                 {inGame
-                  ? "Minecraft est lancé. Bon jeu !"
+                  ? t("Minecraft est lancé. Bon jeu !")
                   : activeJob
-                    ? activeJob.message
-                    : "Moteurs : Vanilla, Fabric, Quilt, Forge, NeoForge · Compte : local"}
+                    ? t(activeJob.message)
+                    : t("Moteurs : Vanilla, Fabric, Quilt, Forge, NeoForge · Compte : local")}
               </p>
             </div>
           </div>
@@ -343,29 +326,29 @@ export function HomePage() {
             <div>
               <h2 className="font-display text-base font-semibold">
                 {inGame
-                  ? "En jeu"
+                  ? t("En jeu")
                   : activeJob
                     ? activeJob.kind === "install"
-                      ? "Installation en cours"
-                      : "Lancement en cours"
-                    : "Progression"}
+                      ? t("Installation en cours")
+                      : t("Lancement en cours")
+                    : t("Progression")}
               </h2>
               <p className="mt-1 text-xs text-muted">
                 {inGame
-                  ? "Minecraft est lancé. Bon jeu !"
+                  ? t("Minecraft est lancé. Bon jeu !")
                   : activeJob
-                    ? "Progression réelle de la tâche en cours."
-                    : "Les étapes réelles du lancement et de l'installation."}
+                    ? t("Progression réelle de la tâche en cours.")
+                    : t("Les étapes réelles du lancement et de l'installation.")}
               </p>
             </div>
             {inGame ? (
-              <Badge variant="success">En jeu</Badge>
+              <Badge variant="success">{t("En jeu")}</Badge>
             ) : activeJob ? (
               <Badge variant="accent">
-                {activeJob.kind === "install" ? "Installation" : "Lancement"}
+                {activeJob.kind === "install" ? t("Installation") : t("Lancement")}
               </Badge>
             ) : (
-              <Badge variant="outline">Moteur</Badge>
+              <Badge variant="outline">{t("Moteur")}</Badge>
             )}
           </div>
 
@@ -426,7 +409,7 @@ export function HomePage() {
                             : "mt-2.5 text-[11.5px] font-medium text-subtle"
                     }
                   >
-                    {step.label}
+                    {t(step.label)}
                   </span>
                 </li>
               );
@@ -440,10 +423,9 @@ export function HomePage() {
                 <span className="relative inline-flex h-2.5 w-2.5 rounded-full bg-success" />
               </span>
               <div className="min-w-0">
-                <p className="text-[12.5px] font-medium text-success">En jeu</p>
+                <p className="text-[12.5px] font-medium text-success">{t("En jeu")}</p>
                 <p className="mt-0.5 text-[11.5px] leading-relaxed text-muted">
-                  Minecraft est lancé. Tu peux jouer, puis fermer le jeu ou
-                  l'arrêter depuis Accueil.
+                  {t("Minecraft est lancé. Tu peux jouer, puis fermer le jeu ou l'arrêter depuis Accueil.")}
                 </p>
               </div>
             </div>
@@ -452,7 +434,7 @@ export function HomePage() {
           {activeJob && !inGame && (
             <div className="animate-eclat-rise mt-5 rounded-xl border border-line bg-bg/35 p-4">
               <div className="flex flex-wrap items-center justify-between gap-2">
-                <p className="text-[12px] font-medium">{activeJob.message}</p>
+                <p className="text-[12px] font-medium">{t(activeJob.message)}</p>
                 {hasProgress && (
                   <span className="font-display text-sm font-semibold text-accent">
                     {Math.round(activeJob.percent)} %
@@ -462,7 +444,9 @@ export function HomePage() {
               {hasProgress ? (
                 <div
                   role="progressbar"
-                  aria-label={`Progression de la tâche : ${stageLabels[activeJob.stage] ?? activeJob.stage}`}
+                  aria-label={t("Progression de la tâche : {stage}", {
+                    stage: t(stageLabels[activeJob.stage] ?? activeJob.stage),
+                  })}
                   aria-valuemin={0}
                   aria-valuemax={100}
                   aria-valuenow={Math.round(activeJob.percent)}
@@ -478,18 +462,23 @@ export function HomePage() {
               ) : (
                 <div
                   role="progressbar"
-                  aria-label={`Progression de la tâche : ${stageLabels[activeJob.stage] ?? activeJob.stage}`}
+                  aria-label={t("Progression de la tâche : {stage}", {
+                    stage: t(stageLabels[activeJob.stage] ?? activeJob.stage),
+                  })}
                   className="progress-indeterminate mt-2.5 h-2 overflow-hidden rounded-full bg-panel-strong"
                 />
               )}
               <div className="mt-2 flex justify-between text-[11px] text-subtle">
-                <span>{stageLabels[activeJob.stage] ?? activeJob.stage}</span>
+                <span>{t(stageLabels[activeJob.stage] ?? activeJob.stage)}</span>
                 <span>
                   {activeJob.bytesTotal > 0
                     ? `${formatBytes(activeJob.bytesDownloaded)} / ${formatBytes(activeJob.bytesTotal)}`
                     : activeJob.total > 0
-                      ? `${activeJob.current} / ${activeJob.total} fichiers`
-                      : "En cours"}
+                      ? t("{current} / {total} fichiers", {
+                          current: activeJob.current,
+                          total: activeJob.total,
+                        })
+                      : t("En cours")}
                 </span>
               </div>
             </div>
@@ -497,17 +486,16 @@ export function HomePage() {
         </Card>
 
         <Card className="p-6">
-          <h2 className="font-display text-base font-semibold">Activité</h2>
+          <h2 className="font-display text-base font-semibold">{t("Activité")}</h2>
           <p className="mt-1 text-xs text-muted">
-            Historique local de cette session, sans télémétrie.
+            {t("Historique local de cette session, sans télémétrie.")}
           </p>
           {finished.length === 0 ? (
             <div className="mt-5 flex flex-col items-center justify-center rounded-xl border border-dashed border-line px-4 py-8 text-center">
               <Clock3 className="h-6 w-6 text-subtle" />
-              <p className="mt-3 text-sm font-medium">Aucune activité</p>
+              <p className="mt-3 text-sm font-medium">{t("Aucune activité")}</p>
               <p className="mt-1 text-xs leading-relaxed text-subtle">
-                Lance une installation ou un jeu pour commencer. Rien n'est
-                inventé.
+                {t("Lance une installation ou un jeu pour commencer. Rien n'est inventé.")}
               </p>
             </div>
           ) : (
@@ -526,14 +514,14 @@ export function HomePage() {
                       }
                     />
                     <p className="text-[11px] font-medium text-muted">
-                      {job.kind === "install" ? "Installation" : "Lancement"}
+                      {job.kind === "install" ? t("Installation") : t("Lancement")}
                     </p>
                     <span className="ml-auto text-[10px] text-subtle">
-                      {formatDate(job.at)}
+                      {formatDate(job.at, { dateStyle: "short", timeStyle: "short" })}
                     </span>
                   </div>
                   <p className="mt-1 text-[11.5px] leading-relaxed text-muted">
-                    {job.message}
+                    {t(job.message)}
                   </p>
                 </li>
               ))}
@@ -545,18 +533,18 @@ export function HomePage() {
       <div className="grid gap-4 md:grid-cols-3">
         <FoundationCard
           icon={Boxes}
-          title="Moteur Vanilla"
-          text="Téléchargement officiel depuis Mojang, bibliothèques, ressources et composants natifs extraits. Le Java requis est préparé automatiquement."
+          title={t("Moteur Vanilla")}
+          text={t("Téléchargement officiel depuis Mojang, bibliothèques, ressources et composants natifs extraits. Le Java requis est préparé automatiquement.")}
         />
         <FoundationCard
           icon={ShieldCheck}
-          title="Téléchargements vérifiés"
-          text="SHA-1 sur chaque fichier, reprise après coupure et conservation des fichiers déjà valides."
+          title={t("Téléchargements vérifiés")}
+          text={t("SHA-1 sur chaque fichier, reprise après coupure et conservation des fichiers déjà valides.")}
         />
         <FoundationCard
           icon={WifiOff}
-          title="Compte local"
-          text="Ton pseudo hors ligne est modifiable à tout moment. La connexion Microsoft n'est pas encore disponible ; aucun jeton n'est stocké."
+          title={t("Compte local")}
+          text={t("Ton pseudo hors ligne est modifiable à tout moment. La connexion Microsoft n'est pas encore disponible ; aucun jeton n'est stocké.")}
         />
       </div>
 
@@ -569,24 +557,27 @@ export function HomePage() {
         <DialogContent>
           {dialog === "install" && (
             <>
-              <Badge variant="accent">Installation</Badge>
+              <Badge variant="accent">{t("Installation")}</Badge>
               <DialogTitle className="mt-3 font-display text-xl font-semibold">
                 {profile && profile.loader !== "vanilla"
-                  ? `Installer ${loaderLabels[profile.loader]} pour Minecraft ${profile.mcVersion}`
-                  : `Installer Minecraft ${profile?.mcVersion}`}
+                  ? t("Installer {loader} pour Minecraft {version}", {
+                      loader: loaderLabels[profile.loader],
+                      version: profile.mcVersion,
+                    })
+                  : t("Installer Minecraft {version}", {
+                      version: profile?.mcVersion ?? "",
+                    })}
               </DialogTitle>
               <DialogDescription className="mt-2 text-sm leading-relaxed">
-                Le moteur va télécharger le client, les bibliothèques, les
-                assets et Java depuis Mojang. Chaque fichier est vérifié par
-                SHA-1. Cette opération peut prendre plusieurs minutes.
+                {t("Le moteur va télécharger le client, les bibliothèques, les assets et Java depuis Mojang. Chaque fichier est vérifié par SHA-1. Cette opération peut prendre plusieurs minutes.")}
                 {profile && profile.loader !== "vanilla"
-                  ? " La version Vanilla de base est installée d'abord, puis le loader officiel."
+                  ? ` ${t("La version Vanilla de base est installée d'abord, puis le loader officiel.")}`
                   : ""}
               </DialogDescription>
               <DialogActions>
                 <DialogClose asChild>
                   <Button variant="secondary" size="sm" disabled={busy}>
-                    Annuler
+                    {t("Annuler")}
                   </Button>
                 </DialogClose>
                 <Button
@@ -600,7 +591,7 @@ export function HomePage() {
                   ) : (
                     <Download className="h-3.5 w-3.5" />
                   )}
-                  Installer maintenant
+                  {t("Installer maintenant")}
                 </Button>
               </DialogActions>
             </>
@@ -608,19 +599,17 @@ export function HomePage() {
 
           {dialog === "browser" && (
             <>
-              <Badge variant="warning">Aperçu navigateur</Badge>
+              <Badge variant="warning">{t("Aperçu navigateur")}</Badge>
               <DialogTitle className="mt-3 font-display text-xl font-semibold">
-                Application Windows requise
+                {t("Application Windows requise")}
               </DialogTitle>
               <DialogDescription className="mt-2 text-sm leading-relaxed">
-                L'aperçu navigateur ne peut pas installer ni lancer Minecraft.
-                Le moteur Rust est compilé dans l'application Windows ; aucun
-                lancement simulé n'est affiché.
+                {t("L'aperçu navigateur ne peut pas installer ni lancer Minecraft. Le moteur Rust est compilé dans l'application Windows ; aucun lancement simulé n'est affiché.")}
               </DialogDescription>
               <DialogActions>
                 <DialogClose asChild>
                   <Button variant="secondary" size="sm">
-                    Compris
+                    {t("Compris")}
                   </Button>
                 </DialogClose>
               </DialogActions>

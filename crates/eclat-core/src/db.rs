@@ -5,7 +5,7 @@ use rusqlite::Connection;
 
 use crate::error::EclatError;
 
-pub const SCHEMA_VERSION: i64 = 4;
+pub const SCHEMA_VERSION: i64 = 5;
 
 #[derive(Debug, Clone)]
 pub struct Database {
@@ -142,6 +142,35 @@ impl Database {
             )?;
         }
 
+        if version < 5 {
+            connection.execute_batch(
+                r#"
+                BEGIN;
+                ALTER TABLE play_sessions ADD COLUMN pid INTEGER;
+                ALTER TABLE play_sessions ADD COLUMN last_seen_at TEXT;
+                CREATE TABLE IF NOT EXISTS server_playtime (
+                    profile_id TEXT NOT NULL,
+                    address TEXT NOT NULL,
+                    name TEXT,
+                    seconds INTEGER NOT NULL DEFAULT 0,
+                    last_played_at TEXT,
+                    PRIMARY KEY (profile_id, address),
+                    FOREIGN KEY (profile_id) REFERENCES profiles(id) ON DELETE CASCADE
+                );
+                CREATE TABLE IF NOT EXISTS server_favorites (
+                    profile_id TEXT NOT NULL,
+                    address TEXT NOT NULL,
+                    name TEXT NOT NULL,
+                    created_at TEXT NOT NULL,
+                    PRIMARY KEY (profile_id, address),
+                    FOREIGN KEY (profile_id) REFERENCES profiles(id) ON DELETE CASCADE
+                );
+                PRAGMA user_version = 5;
+                COMMIT;
+                "#,
+            )?;
+        }
+
         Ok(())
     }
 }
@@ -189,7 +218,23 @@ mod tests {
             .collect();
         assert!(columns.iter().any(|column| column == "player_name"));
 
-        for table in ["play_sessions", "unlocked_badges"] {
+        let mut session_statement = connection
+            .prepare("PRAGMA table_info(play_sessions)")
+            .expect("table info");
+        let session_columns: Vec<String> = session_statement
+            .query_map([], |row| row.get::<_, String>(1))
+            .expect("columns")
+            .filter_map(Result::ok)
+            .collect();
+        assert!(session_columns.iter().any(|column| column == "pid"));
+        assert!(session_columns.iter().any(|column| column == "last_seen_at"));
+
+        for table in [
+            "play_sessions",
+            "unlocked_badges",
+            "server_playtime",
+            "server_favorites",
+        ] {
             let count: i64 = connection
                 .query_row(
                     "SELECT count(*) FROM sqlite_master WHERE type = 'table' AND name = ?1",
@@ -262,6 +307,100 @@ mod tests {
             .expect("profile kept");
         assert_eq!(name, "Mon profil");
         assert_eq!(player_name, None);
+    }
+
+    #[test]
+    fn migrates_a_version_four_database_with_open_sessions() {
+        let directory = tempfile::tempdir().expect("temp dir");
+        let path = directory.path().join("eclat.db");
+        {
+            let connection = Connection::open(&path).expect("open old db");
+            connection
+                .execute_batch(
+                    r#"
+                    CREATE TABLE settings (
+                        id INTEGER PRIMARY KEY CHECK (id = 1),
+                        data TEXT NOT NULL
+                    );
+                    CREATE TABLE profiles (
+                        id TEXT PRIMARY KEY NOT NULL,
+                        name TEXT NOT NULL,
+                        player_name TEXT,
+                        description TEXT NOT NULL DEFAULT '',
+                        mc_version TEXT NOT NULL,
+                        loader TEXT NOT NULL,
+                        loader_version TEXT,
+                        ram_mb INTEGER NOT NULL,
+                        game_dir TEXT NOT NULL,
+                        icon TEXT,
+                        cover TEXT,
+                        created_at TEXT NOT NULL,
+                        updated_at TEXT NOT NULL,
+                        last_played_at TEXT
+                    );
+                    CREATE TABLE versions (
+                        id TEXT PRIMARY KEY NOT NULL,
+                        version_type TEXT NOT NULL,
+                        java_component TEXT,
+                        java_major INTEGER,
+                        installed_at TEXT NOT NULL,
+                        last_verified_at TEXT
+                    );
+                    CREATE TABLE play_sessions (
+                        id INTEGER PRIMARY KEY AUTOINCREMENT,
+                        profile_id TEXT NOT NULL,
+                        version_id TEXT NOT NULL,
+                        loader TEXT NOT NULL,
+                        started_at TEXT NOT NULL,
+                        ended_at TEXT,
+                        duration_seconds INTEGER NOT NULL DEFAULT 0,
+                        ok INTEGER NOT NULL DEFAULT 0,
+                        FOREIGN KEY (profile_id) REFERENCES profiles(id) ON DELETE CASCADE
+                    );
+                    CREATE TABLE unlocked_badges (
+                        profile_id TEXT NOT NULL,
+                        badge_id TEXT NOT NULL,
+                        unlocked_at TEXT NOT NULL,
+                        PRIMARY KEY (profile_id, badge_id),
+                        FOREIGN KEY (profile_id) REFERENCES profiles(id) ON DELETE CASCADE
+                    );
+                    INSERT INTO profiles
+                        (id, name, description, mc_version, loader, ram_mb, game_dir, created_at, updated_at)
+                    VALUES
+                        ('00000000-0000-4000-8000-000000000001', 'Mon profil', '', '26.4', 'vanilla', 4096, 'instances/00000000-0000-4000-8000-000000000001', '2026-01-01T00:00:00Z', '2026-01-01T00:00:00Z');
+                    INSERT INTO play_sessions (profile_id, version_id, loader, started_at)
+                    VALUES ('00000000-0000-4000-8000-000000000001', '26.4', 'vanilla', '2026-01-01T00:00:00Z');
+                    PRAGMA user_version = 4;
+                    "#,
+                )
+                .expect("old schema");
+        }
+
+        let db = Database::open(&path).expect("migrate");
+        let connection = db.connect().expect("connect");
+        let version: i64 = connection
+            .query_row("PRAGMA user_version", [], |row| row.get(0))
+            .expect("schema version");
+        assert_eq!(version, SCHEMA_VERSION);
+        let (pid, last_seen): (Option<i64>, Option<String>) = connection
+            .query_row(
+                "SELECT pid, last_seen_at FROM play_sessions LIMIT 1",
+                [],
+                |row| Ok((row.get(0)?, row.get(1)?)),
+            )
+            .expect("session kept");
+        assert_eq!(pid, None);
+        assert_eq!(last_seen, None);
+        for table in ["server_playtime", "server_favorites"] {
+            let count: i64 = connection
+                .query_row(
+                    "SELECT count(*) FROM sqlite_master WHERE type = 'table' AND name = ?1",
+                    [table],
+                    |row| row.get(0),
+                )
+                .expect("server table");
+            assert_eq!(count, 1, "table {table}");
+        }
     }
 
     #[test]

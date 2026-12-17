@@ -1,6 +1,7 @@
 import { useEffect } from "react";
 import type { ReactNode } from "react";
 import { X } from "lucide-react";
+import { useT } from "../../lib/i18n";
 import { installClickSounds } from "../../lib/sound";
 import { useAppStore } from "../../stores/app";
 import { useBadgesStore } from "../../stores/badges";
@@ -13,6 +14,7 @@ import { UpdateBanner } from "./UpdateBanner";
 import { UpdateDialog } from "./UpdateDialog";
 
 export function AppShell({ children }: { children: ReactNode }) {
+  const t = useT();
   const saveError = useAppStore((state) => state.saveError);
   const clearSaveError = useAppStore((state) => state.clearSaveError);
   const ensureListeners = useJobsStore((state) => state.ensureListeners);
@@ -64,7 +66,7 @@ export function AppShell({ children }: { children: ReactNode }) {
           </span>
           <button
             type="button"
-            aria-label="Fermer l'alerte"
+            aria-label={t("Fermer l'alerte")}
             onClick={clearSaveError}
             className="grid h-6 w-6 place-items-center rounded-md text-subtle hover:bg-white/5 hover:text-text focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/60"
           >

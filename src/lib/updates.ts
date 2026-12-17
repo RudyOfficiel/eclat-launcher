@@ -1,22 +1,25 @@
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import type { UpdateInfo, UpdateProgress } from "../types";
+import { locale, t } from "./i18n";
 import { isTauri } from "./ipc";
 
 export const RELEASES_URL =
   "https://github.com/RudyOfficiel/eclat-launcher/releases/latest";
 
 /** Version fictive de l'aperçu navigateur : montre l'interface sans mentir. */
-const MOCK_UPDATE: UpdateInfo = {
-  currentVersion: "0.8.2",
-  version: "0.9.0",
-  notes: [
-    "Aperçu navigateur : simulation d'une mise à jour disponible",
-    "Téléchargement animé et installation en un clic depuis le launcher",
-    "Vérification automatique au démarrage, au plus une fois par 24 h",
-    "Message clair et lien de secours vers GitHub si la mise à jour échoue",
-  ].join("\n"),
-};
+function mockUpdateInfo(): UpdateInfo {
+  return {
+    currentVersion: "0.9.0",
+    version: "0.9.1",
+    notes: [
+      t("Aperçu navigateur : simulation d'une mise à jour disponible"),
+      t("Téléchargement animé et installation en un clic depuis le launcher"),
+      t("Vérification automatique au démarrage, au plus une fois par 24 h"),
+      t("Message clair et lien de secours vers GitHub si la mise à jour échoue"),
+    ].join("\n"),
+  };
+}
 
 const MOCK_SIZE_BYTES = 6_140_672;
 const MOCK_DURATION_MS = 4600;
@@ -84,7 +87,7 @@ export async function subscribeUpdateEvents(
 export async function checkLauncherUpdate(): Promise<UpdateInfo | null> {
   if (!isTauri) {
     await new Promise((resolve) => window.setTimeout(resolve, 650));
-    return { ...MOCK_UPDATE };
+    return mockUpdateInfo();
   }
   return invoke<UpdateInfo | null>("check_update");
 }
@@ -149,16 +152,19 @@ export function updateNotesLines(notes: string): string[] {
 }
 
 export function formatDownloadSize(bytes: number): string {
-  if (!Number.isFinite(bytes) || bytes <= 0) return "0 Mo";
+  if (!Number.isFinite(bytes) || bytes <= 0) return `0 ${t("Mo")}`;
   const mo = bytes / (1024 * 1024);
-  return `${mo.toFixed(mo >= 10 ? 0 : 1).replace(".", ",")} Mo`;
+  const formatted = new Intl.NumberFormat(locale(), {
+    maximumFractionDigits: mo >= 10 ? 0 : 1,
+  }).format(mo);
+  return `${formatted} ${t("Mo")}`;
 }
 
 export function formatCheckDate(iso: string | null): string | null {
   if (!iso) return null;
   const date = new Date(iso);
   if (Number.isNaN(date.getTime())) return null;
-  return new Intl.DateTimeFormat("fr-FR", {
+  return new Intl.DateTimeFormat(locale(), {
     day: "numeric",
     month: "long",
     hour: "2-digit",

@@ -19,7 +19,10 @@ use crate::manifest::{
     VERSION_MANIFEST_URL,
 };
 use crate::maven::{maven_path, parse_maven_name};
-use crate::rules::{rules_allow, OsName, RuleContext};
+use crate::maven::is_native_classifier;
+use crate::rules::{
+    native_classifier_matches, native_library_name_matches, rules_allow, OsArch, OsName, RuleContext,
+};
 use crate::version::{Artifact, Library};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -163,6 +166,12 @@ pub async fn install_vanilla_from_urls(
         if !rules_allow(&library.rules, &context) {
             continue;
         }
+        // Les manifestes récents déclarent les natives Windows x64, arm64 et
+        // x86 comme des bibliothèques séparées avec la même règle OS. Seule
+        // celle de l'architecture du PC doit être téléchargée et extraite.
+        if !native_library_name_matches(&library.name, &context) {
+            continue;
+        }
         if let Some(artifact) = library.resolved_artifact() {
             let path = artifact_path(&artifact, library, None)?;
             tasks.push(task_from_artifact(
@@ -172,7 +181,7 @@ pub async fn install_vanilla_from_urls(
             )?);
         }
         if library.is_native() {
-            if let Some((artifact, classifier)) = library.resolved_native_artifact(os_key) {
+            if let Some((artifact, classifier)) = native_artifact_for_context(library, &context, os_key) {
                 let path = artifact_path(&artifact, library, Some(&classifier))?;
                 let destination = paths.libraries_dir().join(path);
                 tasks.push(task_from_artifact(
@@ -393,6 +402,46 @@ fn emit(
         bytes_downloaded,
         bytes_total,
     });
+}
+
+/// Sélectionne le classifieur natif correspondant à l'OS et à l'architecture.
+/// Gère les anciens manifestes (`natives` + `classifiers`) comme les nouveaux
+/// (`artifact` direct avec classifieur dans le nom Maven).
+fn native_artifact_for_context(
+    library: &Library,
+    context: &RuleContext,
+    os_key: &str,
+) -> Option<(Artifact, String)> {
+    if let Some(downloads) = library.downloads.as_ref() {
+        if let Some(base) = library.natives.get(os_key) {
+            let candidate = match context.arch {
+                OsArch::Arm64 => format!("{base}-arm64"),
+                OsArch::X86 => format!("{base}-x86"),
+                OsArch::X86_64 => base.clone(),
+            };
+            let chosen = if downloads.classifiers.contains_key(&candidate) {
+                candidate
+            } else {
+                base.clone()
+            };
+            if let Some(artifact) = downloads.classifiers.get(&chosen) {
+                if native_classifier_matches(&chosen, context) {
+                    return Some((artifact.clone(), chosen));
+                }
+                return None;
+            }
+        }
+    }
+    let coordinate = parse_maven_name(&library.name)?;
+    let classifier = coordinate.classifier?;
+    if !is_native_classifier(Some(&classifier)) || !native_classifier_matches(&classifier, context) {
+        return None;
+    }
+    library
+        .downloads
+        .as_ref()
+        .and_then(|downloads| downloads.artifact.clone())
+        .map(|artifact| (artifact, classifier))
 }
 
 fn os_key(context: &RuleContext) -> &'static str {
@@ -678,5 +727,52 @@ mod tests {
         extract_natives(&[(jar, Vec::new())], &natives).expect("extract");
         assert!(natives.join("lwjgl.dll").is_file());
         assert!(!natives.join("META-INF/MANIFEST.MF").exists());
+    }
+
+    #[test]
+    fn keeps_only_the_matching_native_architecture_for_windows_x64() {
+        let raw = include_str!("../tests/fixtures/26.4.json");
+        let version: crate::version::VersionJson = serde_json::from_str(raw).expect("fixture");
+        let context = RuleContext {
+            os: OsName::Windows,
+            arch: OsArch::X86_64,
+            features: Default::default(),
+        };
+        let selected: Vec<&str> = version
+            .libraries
+            .iter()
+            .filter(|library| {
+                rules_allow(&library.rules, &context)
+                    && native_library_name_matches(&library.name, &context)
+            })
+            .map(|library| library.name.as_str())
+            .filter(|name| name.contains(":natives-") && name.contains("windows"))
+            .collect();
+        assert!(!selected.is_empty());
+        assert!(selected
+            .iter()
+            .any(|name| name.ends_with(":natives-windows")));
+        assert!(!selected.iter().any(|name| name.contains("arm64")));
+        assert!(!selected.iter().any(|name| name.ends_with("-x86")));
+        assert!(selected
+            .iter()
+            .all(|name| name.ends_with(":natives-windows")));
+
+        let arm = RuleContext {
+            os: OsName::Windows,
+            arch: OsArch::Arm64,
+            features: Default::default(),
+        };
+        let arm_selected: Vec<&str> = version
+            .libraries
+            .iter()
+            .filter(|library| {
+                rules_allow(&library.rules, &arm) && native_library_name_matches(&library.name, &arm)
+            })
+            .map(|library| library.name.as_str())
+            .filter(|name| name.contains("natives-windows"))
+            .collect();
+        assert!(!arm_selected.is_empty());
+        assert!(arm_selected.iter().all(|name| name.ends_with("-arm64")));
     }
 }

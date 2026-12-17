@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import type { ReactNode } from "react";
 import { Copy, Minus, Moon, Square, Sun, X } from "lucide-react";
+import { useT } from "../../lib/i18n";
 import { isTauri } from "../../lib/ipc";
 import { useAppStore } from "../../stores/app";
 import { useToastStore } from "../../stores/toasts";
@@ -48,6 +49,7 @@ function WindowButton({
 }
 
 export function TitleBar() {
+  const t = useT();
   const settings = useAppStore((state) => state.settings);
   const saving = useAppStore((state) => state.saving);
   const updateSettings = useAppStore((state) => state.updateSettings);
@@ -91,8 +93,8 @@ export function TitleBar() {
     if (error) {
       push({
         tone: "error",
-        title: "Thème appliqué, mais non enregistré",
-        message: `${error} Le thème reste actif jusqu'au prochain démarrage.`,
+        title: t("Thème appliqué, mais non enregistré"),
+        message: `${error} ${t("Le thème reste actif jusqu'au prochain démarrage.")}`,
       });
     }
   }
@@ -115,10 +117,14 @@ export function TitleBar() {
       </div>
 
       <div className="flex h-full items-center gap-1 px-2">
-        <Tooltip content={theme === "dark" ? "Thème clair" : "Thème sombre"}>
+        <Tooltip content={theme === "dark" ? t("Thème clair") : t("Thème sombre")}>
           <button
             type="button"
-            aria-label={theme === "dark" ? "Activer le thème clair" : "Activer le thème sombre"}
+            aria-label={
+              theme === "dark"
+                ? t("Activer le thème clair")
+                : t("Activer le thème sombre")
+            }
             data-sound="toggle"
             disabled={saving}
             onClick={() => void toggleTheme()}
@@ -137,13 +143,13 @@ export function TitleBar() {
         {isTauri && (
           <div className="ml-1 flex h-full items-center">
             <WindowButton
-              label="Réduire"
+              label={t("Réduire")}
               onClick={() => void windowAction("minimize")}
             >
               <Minus className="h-4 w-4" />
             </WindowButton>
             <WindowButton
-              label={maximized ? "Restaurer" : "Agrandir"}
+              label={maximized ? t("Restaurer") : t("Agrandir")}
               onClick={() => void windowAction("toggleMaximize")}
             >
               {maximized ? (
@@ -153,7 +159,7 @@ export function TitleBar() {
               )}
             </WindowButton>
             <WindowButton
-              label="Fermer"
+              label={t("Fermer")}
               danger
               onClick={() => void windowAction("close")}
             >

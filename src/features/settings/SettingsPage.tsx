@@ -36,6 +36,7 @@ import {
 import { Field, Input, Select, Textarea } from "../../components/ui/Input";
 import { Toggle } from "../../components/ui/Toggle";
 import { pickExportDestination, pickImportArchive } from "../../lib/dialogs";
+import { locale, useT } from "../../lib/i18n";
 import { errorMessage, ipc, isTauri } from "../../lib/ipc";
 import { formatCheckDate } from "../../lib/updates";
 import { useAppStore } from "../../stores/app";
@@ -119,7 +120,9 @@ function ToggleRow({
 }
 
 export function SettingsPage() {
+  const t = useT();
   const settings = useAppStore((state) => state.settings);
+  const appVersion = useAppStore((state) => state.appVersion);
   const updateSettings = useAppStore((state) => state.updateSettings);
   const saving = useAppStore((state) => state.saving);
   const saveError = useAppStore((state) => state.saveError);
@@ -152,7 +155,6 @@ export function SettingsPage() {
   );
   const [importCandidate, setImportCandidate] = useState<string | null>(null);
   const [lastExport, setLastExport] = useState<string | null>(null);
-  const [appVersion, setAppVersion] = useState<string | null>(null);
 
   useEffect(() => {
     // Un changement externe (thème depuis la barre de titre, import, etc.) ne
@@ -170,21 +172,6 @@ export function SettingsPage() {
     setWidthText(String(settings.resolutionWidth));
     setHeightText(String(settings.resolutionHeight));
   }, [settings]);
-
-  useEffect(() => {
-    let cancelled = false;
-    ipc
-      .appInfo()
-      .then((info) => {
-        if (!cancelled) setAppVersion(info.version);
-      })
-      .catch(() => {
-        if (!cancelled) setAppVersion(null);
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, []);
 
   useEffect(() => {
     let cancelled = false;
@@ -287,8 +274,8 @@ export function SettingsPage() {
     setSaved(true);
     push({
       tone: "success",
-      title: "Réglages enregistrés",
-      message: "Les changements sont appliqués au launcher.",
+      title: t("Réglages enregistrés"),
+      message: t("Les changements sont appliqués au launcher."),
     });
   }
 
@@ -320,18 +307,16 @@ export function SettingsPage() {
     if (!isTauri) {
       push({
         tone: "info",
-        title: "Application Windows requise",
-        message:
-          "L'export complet nécessite l'application Windows. L'aperçu navigateur ne copie aucun fichier.",
+        title: t("Application Windows requise"),
+        message: t("L'export complet nécessite l'application Windows. L'aperçu navigateur ne copie aucun fichier."),
       });
       return;
     }
     if (runningJobs > 0) {
       push({
         tone: "info",
-        title: "Opération en cours",
-        message:
-          "Attends la fin de la partie ou de l'installation en cours avant d'exporter tes données.",
+        title: t("Opération en cours"),
+        message: t("Attends la fin de la partie ou de l'installation en cours avant d'exporter tes données."),
       });
       return;
     }
@@ -343,13 +328,22 @@ export function SettingsPage() {
       setLastExport(report.path);
       push({
         tone: "success",
-        title: "Sauvegarde complète exportée",
-        message: `${plural(report.backups, "sauvegarde de monde", "sauvegardes de mondes")} et les réglages. Fichier : ${report.path}`,
+        title: t("Sauvegarde complète exportée"),
+        message:
+          report.backups > 1
+            ? t("{count} sauvegardes de mondes et les réglages. Fichier : {path}", {
+                count: report.backups,
+                path: report.path,
+              })
+            : t("{count} sauvegarde de monde et les réglages. Fichier : {path}", {
+                count: report.backups,
+                path: report.path,
+              }),
       });
     } catch (err) {
       push({
         tone: "error",
-        title: "Export impossible",
+        title: t("Export impossible"),
         message: errorMessage(err),
       });
     } finally {
@@ -361,18 +355,16 @@ export function SettingsPage() {
     if (!isTauri) {
       push({
         tone: "info",
-        title: "Application Windows requise",
-        message:
-          "L'import d'une sauvegarde complète nécessite l'application Windows. L'aperçu navigateur ne copie aucun fichier.",
+        title: t("Application Windows requise"),
+        message: t("L'import d'une sauvegarde complète nécessite l'application Windows. L'aperçu navigateur ne copie aucun fichier."),
       });
       return;
     }
     if (runningJobs > 0) {
       push({
         tone: "info",
-        title: "Opération en cours",
-        message:
-          "Attends la fin de la partie ou de l'installation en cours avant d'importer une sauvegarde.",
+        title: t("Opération en cours"),
+        message: t("Attends la fin de la partie ou de l'installation en cours avant d'importer une sauvegarde."),
       });
       return;
     }
@@ -382,7 +374,7 @@ export function SettingsPage() {
     } catch (err) {
       push({
         tone: "error",
-        title: "Choix du fichier impossible",
+        title: t("Choix du fichier impossible"),
         message: errorMessage(err),
       });
     }
@@ -393,9 +385,8 @@ export function SettingsPage() {
     if (runningJobs > 0) {
       push({
         tone: "info",
-        title: "Opération en cours",
-        message:
-          "Attends la fin de la partie ou de l'installation en cours avant d'importer une sauvegarde.",
+        title: t("Opération en cours"),
+        message: t("Attends la fin de la partie ou de l'installation en cours avant d'importer une sauvegarde."),
       });
       return;
     }
@@ -407,7 +398,7 @@ export function SettingsPage() {
       } catch (err) {
         push({
           tone: "error",
-          title: "Import impossible",
+          title: t("Import impossible"),
           message: errorMessage(err),
         });
         return;
@@ -419,39 +410,47 @@ export function SettingsPage() {
         setImportCandidate(null);
         push({
           tone: "error",
-          title: "Import terminé, rechargement impossible",
-          message: `${errorMessage(err)} Redémarre le launcher pour voir les données importées.`,
+          title: t("Import terminé, rechargement impossible"),
+          message: `${errorMessage(err)} ${t("Redémarre le launcher pour voir les données importées.")}`,
         });
         return;
       }
       const parts: string[] = [];
       if (report.profilesAdded > 0) {
-        parts.push("données du joueur importées");
+        parts.push(t("données du joueur importées"));
       }
       if (report.profilesRenamed > 0) {
         parts.push(
-          plural(report.profilesRenamed, "doublon renommé", "doublons renommés"),
+          plural(
+            report.profilesRenamed,
+            t("doublon renommé"),
+            t("doublons renommés"),
+          ),
         );
       }
       if (report.backupsRestored > 0) {
         parts.push(
           plural(
             report.backupsRestored,
-            "sauvegarde de monde restaurée",
-            "sauvegardes de mondes restaurées",
+            t("sauvegarde de monde restaurée"),
+            t("sauvegardes de mondes restaurées"),
           ),
         );
       }
       if (report.backupsSkipped > 0) {
         parts.push(
-          plural(report.backupsSkipped, "sauvegarde ignorée", "sauvegardes ignorées"),
+          plural(
+            report.backupsSkipped,
+            t("sauvegarde ignorée"),
+            t("sauvegardes ignorées"),
+          ),
         );
       }
-      if (report.settingsApplied) parts.push("réglages appliqués");
+      if (report.settingsApplied) parts.push(t("réglages appliqués"));
       push({
         tone: report.backupsSkipped > 0 ? "info" : "success",
-        title: "Sauvegarde importée",
-        message: parts.length > 0 ? `${parts.join(", ")}.` : "Import terminé.",
+        title: t("Sauvegarde importée"),
+        message: parts.length > 0 ? `${parts.join(", ")}.` : t("Import terminé."),
       });
       setImportCandidate(null);
     } finally {
@@ -468,16 +467,18 @@ export function SettingsPage() {
     updateInstallPhase === "installing";
   const checkedLabel = formatCheckDate(updateLastCheckedAt);
   const updateStatus = updateChecking
-    ? "Vérification auprès de GitHub…"
+    ? t("Vérification auprès de GitHub…")
     : updateInfo
-      ? `Version ${updateInfo.version} disponible : télécharge et installe-la en un clic.`
+      ? t("Version {version} disponible : télécharge et installe-la en un clic.", {
+          version: updateInfo.version,
+        })
       : updateLastError
-        ? "La dernière vérification a échoué."
+        ? t("La dernière vérification a échoué.")
         : checkedLabel
-          ? `À jour · dernière vérification : ${checkedLabel}`
+          ? t("À jour · dernière vérification : {date}", { date: checkedLabel })
           : form.checkUpdates
-            ? "Vérification automatique au démarrage, une fois toutes les 24 h."
-            : "Vérification automatique désactivée. Clique sur « Vérifier les mises à jour » quand tu veux.";
+            ? t("Vérification automatique au démarrage, une fois toutes les 24 h.")
+            : t("Vérification automatique désactivée. Clique sur « Vérifier les mises à jour » quand tu veux.");
 
   return (
     <motion.div
@@ -490,21 +491,20 @@ export function SettingsPage() {
         <div>
           <div className="flex flex-wrap items-center gap-2">
             <h1 className="font-display text-2xl font-semibold tracking-tight">
-              Paramètres
+              {t("Paramètres")}
             </h1>
             {saved && (
               <Badge variant="success">
                 <Check className="h-3 w-3" />
-                Enregistré
+                {t("Enregistré")}
               </Badge>
             )}
             {dirty && !saved && (
-              <Badge variant="warning">Modifications non enregistrées</Badge>
+              <Badge variant="warning">{t("Modifications non enregistrées")}</Badge>
             )}
           </div>
           <p className="mt-2 max-w-2xl text-sm leading-relaxed text-muted">
-            Apparence, identité locale, Java, performances et stockage. Les
-            changements s'appliquent après enregistrement.
+            {t("Apparence, identité locale, Java, performances et stockage. Les changements s'appliquent après enregistrement.")}
           </p>
         </div>
         <Button
@@ -513,14 +513,14 @@ export function SettingsPage() {
           disabled={saving}
         >
           <Save className="h-4 w-4" />
-          {saving ? "Enregistrement…" : "Enregistrer"}
+          {saving ? t("Enregistrement…") : t("Enregistrer")}
         </Button>
       </header>
 
       {(error || saveError) && (
         <Card className="border-danger/25 bg-danger/5 p-4">
           <p className="text-[12.5px] leading-relaxed text-danger">
-            {error ?? saveError}
+            {error ? t(error) : saveError ? t(saveError) : null}
           </p>
         </Card>
       )}
@@ -528,8 +528,8 @@ export function SettingsPage() {
       <div className="grid gap-5 xl:grid-cols-2">
         <Section
           icon={Palette}
-          title="Apparence"
-          description="Thème sombre par défaut, thème clair, couleur d'accent, animations et sons."
+          title={t("Apparence")}
+          description={t("Thème sombre par défaut, thème clair, couleur d'accent, animations et sons.")}
         >
           <div className="grid grid-cols-2 gap-2">
             {(["dark", "light"] as const).map((theme) => (
@@ -544,9 +544,9 @@ export function SettingsPage() {
                     : "rounded-xl border border-line bg-bg/35 px-3 py-3 text-left text-[12.5px] font-medium text-muted hover:border-line-strong hover:text-text focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/60"
                 }
               >
-                {theme === "dark" ? "Sombre" : "Clair"}
+                {theme === "dark" ? t("Sombre") : t("Clair")}
                 <span className="mt-1 block text-[10.5px] font-normal text-subtle">
-                  {theme === "dark" ? "Par défaut" : "Repos visuel"}
+                  {theme === "dark" ? t("Par défaut") : t("Repos visuel")}
                 </span>
               </button>
             ))}
@@ -554,18 +554,18 @@ export function SettingsPage() {
 
           <div>
             <span className="mb-1.5 block text-[12px] font-medium text-muted">
-              Couleur d'accent
+              {t("Couleur d'accent")}
             </span>
             <div
               role="group"
-              aria-label="Couleur d'accent"
+              aria-label={t("Couleur d'accent")}
               className="flex flex-wrap items-center gap-2"
             >
               {accentPresets.map((preset) => (
                 <button
                   key={preset.value}
                   type="button"
-                  aria-label={preset.name}
+                  aria-label={t(preset.name)}
                   aria-pressed={form.accent.toLowerCase() === preset.value}
                   onClick={() => patch({ accent: preset.value })}
                   className={
@@ -580,7 +580,7 @@ export function SettingsPage() {
                 type="color"
                 value={form.accent}
                 onChange={(event) => patch({ accent: event.target.value })}
-                aria-label="Couleur personnalisée"
+                aria-label={t("Couleur personnalisée")}
                 className="h-9 w-12 cursor-pointer rounded-lg border border-line bg-transparent p-1 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/60"
               />
               <span className="text-[11px] text-subtle">{form.accent}</span>
@@ -588,66 +588,65 @@ export function SettingsPage() {
           </div>
 
           <ToggleRow
-            title="Animations"
-            description="Transitions et effets visuels de l'interface. Désactive-les si tu préfères une interface immédiate."
+            title={t("Animations")}
+            description={t("Transitions et effets visuels de l'interface. Désactive-les si tu préfères une interface immédiate.")}
             checked={form.animations}
             onChange={(value) => patch({ animations: value })}
           />
 
           <ToggleRow
-            title="Effets sonores"
-            description="Petits sons discrets au clic, à la navigation et aux notifications. Désactive-les pour un launcher silencieux."
+            title={t("Effets sonores")}
+            description={t("Petits sons discrets au clic, à la navigation et aux notifications. Désactive-les pour un launcher silencieux.")}
             checked={form.sounds}
             onChange={(value) => patch({ sounds: value })}
           />
         </Section>
 
-        <Section
+                <Section
           icon={Languages}
-          title="Général et identité"
-          description="Langue de l'interface et pseudo utilisé dans Minecraft."
+          title={t("Général et identité")}
+          description={t("Langue de l'interface et pseudo utilisé dans Minecraft.")}
         >
-          <Field label="Langue">
+          <Field
+            label={t("Langue")}
+            hint={t("La langue s'applique après avoir cliqué sur Enregistrer.")}
+          >
             <Select
               value={form.language}
               onChange={(event) => patch({ language: event.target.value })}
             >
               <option value="fr">Français</option>
-              <option value="en" disabled>
-                English (bientôt)
-              </option>
+              <option value="en">English</option>
             </Select>
           </Field>
 
           <Field
-            label="Pseudo du joueur"
-            hint="3 à 16 lettres, chiffres ou tirets bas. Ce pseudo est utilisé dans Minecraft et affiché en haut à gauche. Modifiable aussi depuis la barre latérale."
+            label={t("Pseudo du joueur")}
+            hint={t("3 à 16 lettres, chiffres ou tirets bas. Ce pseudo est utilisé dans Minecraft et affiché en haut à gauche. Modifiable aussi depuis la barre latérale.")}
           >
             <Input
               value={form.localUsername}
               onChange={(event) => patch({ localUsername: event.target.value })}
               maxLength={16}
-              placeholder="Joueur"
+              placeholder={t("Joueur")}
             />
           </Field>
 
           <div className="rounded-xl border border-warning/20 bg-warning/5 p-3.5">
             <p className="text-[11.5px] leading-relaxed text-warning">
-              Mode local : les serveurs en ligne qui exigent une authentification
-              Mojang sont refusés. La connexion Microsoft n'est pas encore
-              disponible.
+              {t("Mode local : les serveurs en ligne qui exigent une authentification Mojang sont refusés. La connexion Microsoft n'est pas encore disponible.")}
             </p>
           </div>
         </Section>
 
         <Section
           icon={Coffee}
-          title="Java"
-          description="Le Java requis par la version est téléchargé depuis Mojang si aucun Java compatible n'est trouvé."
+          title={t("Java")}
+          description={t("Le Java requis par la version est téléchargé depuis Mojang si aucun Java compatible n'est trouvé.")}
         >
           <Field
-            label="Chemin de Java"
-            hint="Laisse vide pour utiliser le runtime Mojang ou un Java détecté automatiquement."
+            label={t("Chemin de Java")}
+            hint={t("Laisse vide pour utiliser le runtime Mojang ou un Java détecté automatiquement.")}
           >
             <div className="flex gap-2">
               <Input
@@ -655,7 +654,7 @@ export function SettingsPage() {
                 onChange={(event) =>
                   patch({ javaPath: event.target.value.trim() || null })
                 }
-                aria-label="Chemin de Java"
+                aria-label={t("Chemin de Java")}
                 placeholder="C:\Program Files\Java\jdk-25\bin\java.exe"
               />
               <Button
@@ -665,14 +664,14 @@ export function SettingsPage() {
                 disabled={detecting}
                 className="shrink-0"
               >
-                {detecting ? "Détection…" : "Détecter"}
+                {detecting ? t("Détection…") : t("Détecter")}
               </Button>
             </div>
           </Field>
 
           {javaError && (
             <p className="text-[11.5px] leading-relaxed text-subtle">
-              {javaError}
+              {t(javaError)}
             </p>
           )}
 
@@ -691,7 +690,7 @@ export function SettingsPage() {
                     </span>
                     <span className="mt-0.5 block text-[10.5px] text-subtle">
                       Java {java.major} · {java.version} ·{" "}
-                      {javaSourceLabels[java.source] ?? java.source}
+                      {t(javaSourceLabels[java.source] ?? java.source)}
                     </span>
                   </span>
                   {form.javaPath === java.path && (
@@ -704,8 +703,8 @@ export function SettingsPage() {
 
           {form.advancedMode && (
             <Field
-              label="Arguments JVM supplémentaires"
-              hint="Ajoutés après les arguments de Mojang. Exemple : -XX:+UseG1GC"
+              label={t("Arguments JVM supplémentaires")}
+              hint={t("Ajoutés après les arguments de Mojang. Exemple : -XX:+UseG1GC")}
             >
               <Textarea
                 value={form.jvmArgs}
@@ -719,12 +718,17 @@ export function SettingsPage() {
 
         <Section
           icon={Gauge}
-          title="Performances"
-          description="RAM allouée à Minecraft et résolution de la fenêtre de jeu."
+          title={t("Performances")}
+          description={t("RAM allouée à Minecraft et résolution de la fenêtre de jeu.")}
         >
           <Field
-            label={`RAM allouée · ${(form.defaultRamMb / 1024).toLocaleString("fr-FR", { maximumFractionDigits: 1 })} Go (${form.defaultRamMb} Mo)`}
-            hint="Entre 1 Go et 64 Go. Cette valeur est appliquée à la version sélectionnée."
+            label={t("RAM allouée · {gb} Go ({mb} Mo)", {
+              gb: (form.defaultRamMb / 1024).toLocaleString(locale(), {
+                maximumFractionDigits: 1,
+              }),
+              mb: form.defaultRamMb,
+            })}
+            hint={t("Entre 1 Go et 64 Go. Cette valeur est appliquée à la version sélectionnée.")}
           >
             <input
               type="range"
@@ -735,13 +739,13 @@ export function SettingsPage() {
               onChange={(event) =>
                 patch({ defaultRamMb: Number(event.target.value) })
               }
-              aria-label={`RAM allouée : ${form.defaultRamMb} Mo`}
+              aria-label={t("RAM allouée : {mb} Mo", { mb: form.defaultRamMb })}
               className="h-2 w-full cursor-pointer accent-accent"
             />
           </Field>
 
           <div className="grid grid-cols-2 gap-3">
-            <Field label="Largeur" hint="Nombre entier entre 320 et 7680 pixels.">
+            <Field label={t("Largeur")} hint={t("Nombre entier entre 320 et 7680 pixels.")}>
               <Input
                 type="number"
                 inputMode="numeric"
@@ -755,7 +759,7 @@ export function SettingsPage() {
                 }}
               />
             </Field>
-            <Field label="Hauteur" hint="Nombre entier entre 240 et 4320 pixels.">
+            <Field label={t("Hauteur")} hint={t("Nombre entier entre 240 et 4320 pixels.")}>
               <Input
                 type="number"
                 inputMode="numeric"
@@ -772,21 +776,30 @@ export function SettingsPage() {
           </div>
 
           <ToggleRow
-            title="Plein écran"
-            description="Minecraft démarre en plein écran. La résolution ci-dessus reste utilisée en fenêtré."
+            title={t("Plein écran")}
+            description={t("Minecraft démarre en plein écran. La résolution ci-dessus reste utilisée en fenêtré.")}
             checked={form.fullscreen}
             onChange={(value) => patch({ fullscreen: value })}
+          />
+
+          <ToggleRow
+            title={t("Fermer le launcher au démarrage de Minecraft")}
+            description={t("Minecraft continue de fonctionner quand le launcher se ferme. Désactivé par défaut.")}
+            checked={form.closeLauncherOnGameStart}
+            onChange={(value) => patch({ closeLauncherOnGameStart: value })}
           />
         </Section>
 
         <Section
           icon={SlidersHorizontal}
-          title="Téléchargements"
-          description="Parallélisme réel du moteur de téléchargement."
+          title={t("Téléchargements")}
+          description={t("Parallélisme réel du moteur de téléchargement.")}
         >
           <Field
-            label={`Téléchargements simultanés · ${form.maxConcurrentDownloads}`}
-            hint="Entre 1 et 16. Une valeur plus basse réduit la charge réseau."
+            label={t("Téléchargements simultanés · {count}", {
+              count: form.maxConcurrentDownloads,
+            })}
+            hint={t("Entre 1 et 16. Une valeur plus basse réduit la charge réseau.")}
           >
             <input
               type="range"
@@ -803,16 +816,15 @@ export function SettingsPage() {
 
           <div className="rounded-xl border border-line bg-bg/35 p-3.5">
             <p className="text-[11.5px] leading-relaxed text-subtle">
-              La limite de vitesse n'est pas encore implémentée. Aucun réglage
-              fictif n'est affiché.
+              {t("La limite de vitesse n'est pas encore implémentée. Aucun réglage fictif n'est affiché.")}
             </p>
           </div>
         </Section>
 
         <Section
           icon={RefreshCw}
-          title="Mises à jour"
-          description="Garde Éclat Launcher à jour sans chercher de fichier sur GitHub."
+          title={t("Mises à jour")}
+          description={t("Garde Éclat Launcher à jour sans chercher de fichier sur GitHub.")}
         >
           <div className="rounded-xl border border-line bg-bg/35 p-3.5">
             <div className="flex flex-wrap items-center justify-between gap-3">
@@ -832,12 +844,12 @@ export function SettingsPage() {
                     </p>
                     {updateInfo ? (
                       <Badge variant="accent">
-                        Mise à jour {updateInfo.version}
+                        {t("Mise à jour {version}", { version: updateInfo.version })}
                       </Badge>
                     ) : checkedLabel && !updateChecking && !updateLastError ? (
                       <Badge variant="success">
                         <Check className="h-3 w-3" />
-                        À jour
+                        {t("À jour")}
                       </Badge>
                     ) : null}
                   </div>
@@ -859,7 +871,7 @@ export function SettingsPage() {
                     ) : (
                       <Download className="h-3.5 w-3.5" />
                     )}
-                    {updateBusy ? "Mise à jour en cours…" : "Installer la mise à jour"}
+                    {updateBusy ? t("Mise à jour en cours…") : t("Installer la mise à jour")}
                   </Button>
                 )}
                 <Button
@@ -873,26 +885,26 @@ export function SettingsPage() {
                   ) : (
                     <RefreshCw className="h-3.5 w-3.5" />
                   )}
-                  {updateChecking ? "Vérification…" : "Vérifier les mises à jour"}
+                  {updateChecking ? t("Vérification…") : t("Vérifier les mises à jour")}
                 </Button>
               </div>
             </div>
             {updateLastError && (
               <p className="mt-2.5 rounded-lg border border-danger/20 bg-danger/5 px-2.5 py-2 text-[11px] leading-relaxed text-danger">
-                {updateLastError}
+                {t(updateLastError)}
               </p>
             )}
             {!isTauri && (
               <p className="mt-2.5 text-[11px] leading-relaxed text-subtle">
-                Aperçu navigateur : la version 0.8.2 et son téléchargement sont
-                simulés pour montrer l'interface. La vraie mise à jour demande
-                l'application Windows.
+                {t("Aperçu navigateur : la version {version} et son téléchargement sont simulés pour montrer l'interface. La vraie mise à jour demande l'application Windows.", {
+                  version: appVersion ?? "",
+                })}
               </p>
             )}
           </div>
           <ToggleRow
-            title="Vérifier au démarrage"
-            description="Une vérification silencieuse est faite au lancement, au plus une fois toutes les 24 h. Seul GitHub est contacté ; aucune donnée n'est envoyée."
+            title={t("Vérifier au démarrage")}
+            description={t("Une vérification silencieuse est faite au lancement, au plus une fois toutes les 24 h. Seul GitHub est contacté ; aucune donnée n'est envoyée.")}
             checked={form.checkUpdates}
             onChange={(value) => patch({ checkUpdates: value })}
           />
@@ -900,20 +912,20 @@ export function SettingsPage() {
 
         <Section
           icon={ShieldCheck}
-          title="Confidentialité et avancé"
-          description="Aucune télémétrie. Les options non implémentées restent désactivées."
+          title={t("Confidentialité et avancé")}
+          description={t("Aucune télémétrie. Les options non implémentées restent désactivées.")}
         >
           <ToggleRow
-            title="Télémétrie"
-            description="Aucune télémétrie n'est implémentée dans Éclat Launcher."
+            title={t("Télémétrie")}
+            description={t("Aucune télémétrie n'est implémentée dans Éclat Launcher.")}
             checked={false}
             onChange={() => undefined}
             disabled
           />
 
           <ToggleRow
-            title="Mode avancé"
-            description="Affiche les arguments JVM et les options techniques."
+            title={t("Mode avancé")}
+            description={t("Affiche les arguments JVM et les options techniques.")}
             checked={form.advancedMode}
             onChange={(value) => patch({ advancedMode: value })}
           />
@@ -921,12 +933,12 @@ export function SettingsPage() {
 
         <Section
           icon={Award}
-          title="Badges et récompenses"
-          description="Des badges locaux facultatifs, avec animations et sons au déblocage."
+          title={t("Badges et récompenses")}
+          description={t("Des badges locaux facultatifs, avec animations et sons au déblocage.")}
         >
           <ToggleRow
-            title="Activer les badges"
-            description="Affiche l'onglet Badges et déclenche les animations et les sons de déblocage. Les statistiques restent enregistrées localement même si les badges sont désactivés."
+            title={t("Activer les badges")}
+            description={t("Affiche l'onglet Badges et déclenche les animations et les sons de déblocage. Les statistiques restent enregistrées localement même si les badges sont désactivés.")}
             checked={form.badgesEnabled}
             onChange={(value) => patch({ badgesEnabled: value })}
           />
@@ -934,18 +946,19 @@ export function SettingsPage() {
 
         <Section
           icon={Archive}
-          title="Sauvegarde complète"
-          description="Emporte tes réglages et tes sauvegardes de mondes sur un autre PC."
+          title={t("Sauvegarde complète")}
+          description={t("Emporte tes réglages et tes sauvegardes de mondes sur un autre PC.")}
         >
+          <ToggleRow
+            title={t("Sauvegarde automatique")}
+            description={t("Crée une sauvegarde des mondes au plus une fois par 24 h et conserve les 5 dernières sauvegardes automatiques. Les sauvegardes manuelles ne sont jamais supprimées.")}
+            checked={form.autoBackupEnabled}
+            onChange={(value) => patch({ autoBackupEnabled: value })}
+          />
           <p className="rounded-xl border border-line bg-bg/35 px-3 py-2.5 text-[11.5px] leading-relaxed text-muted">
-            « Exporter tout » crée une seule archive <span className="font-mono">.zip</span>{" "}
-            avec tes réglages et tes sauvegardes de mondes. Dépose-la dans
-            OneDrive ou Google Drive pour la retrouver sur un autre PC.
-            « Importer » ajoute les sauvegardes de l'archive et applique ses
-            réglages (thème, pseudo, résolution…), sans supprimer tes
-            sauvegardes déjà présentes. Par sécurité, le chemin Java et les
-            arguments JVM de l'archive sont ignorés : tes réglages Java restent
-            inchangés.
+            {t("« Exporter tout » crée une seule archive")}{" "}
+            <span className="font-mono">.zip</span>{" "}
+            {t("avec tes réglages et tes sauvegardes de mondes. Dépose-la dans OneDrive ou Google Drive pour la retrouver sur un autre PC. « Importer » ajoute les sauvegardes de l'archive et applique ses réglages (thème, pseudo, résolution…), sans supprimer tes sauvegardes déjà présentes. Par sécurité, le chemin Java et les arguments JVM de l'archive sont ignorés : tes réglages Java restent inchangés.")}
           </p>
           <div className="flex flex-wrap gap-2">
             <Button
@@ -959,7 +972,7 @@ export function SettingsPage() {
               ) : (
                 <Download className="h-3.5 w-3.5" />
               )}
-              {transferBusy === "export" ? "Export en cours…" : "Exporter tout"}
+              {transferBusy === "export" ? t("Export en cours…") : t("Exporter tout")}
             </Button>
             <Button
               variant="secondary"
@@ -972,35 +985,34 @@ export function SettingsPage() {
               ) : (
                 <Upload className="h-3.5 w-3.5" />
               )}
-              Importer une sauvegarde
+              {t("Importer une sauvegarde")}
             </Button>
           </div>
           {lastExport && (
             <p className="break-all rounded-xl border border-success/20 bg-success/5 px-3 py-2.5 text-[11px] leading-relaxed text-success">
-              Dernier export : {lastExport}
+              {t("Dernier export : {path}", { path: lastExport })}
             </p>
           )}
           {!isTauri && (
             <p className="text-[11px] leading-relaxed text-subtle">
-              Aperçu navigateur : l'export et l'import réels demandent
-              l'application Windows.
+              {t("Aperçu navigateur : l'export et l'import réels demandent l'application Windows.")}
             </p>
           )}
         </Section>
 
         <Section
           icon={HardDrive}
-          title="Stockage"
-          description="Chemins utilisés par le launcher et les installations."
+          title={t("Stockage")}
+          description={t("Chemins utilisés par le launcher et les installations.")}
         >
           {paths ? (
             <div className="space-y-1.5">
               {[
-                ["Racine", paths.root],
-                ["Instances", paths.instances],
-                ["Partagé", paths.shared],
-                ["Journaux", paths.logs],
-                ["Sauvegardes", paths.backups],
+                [t("Racine"), paths.root],
+                [t("Instances"), paths.instances],
+                [t("Partagé"), paths.shared],
+                [t("Journaux"), paths.logs],
+                [t("Sauvegardes"), paths.backups],
               ].map(([label, value]) => (
                 <div
                   key={label}
@@ -1020,13 +1032,12 @@ export function SettingsPage() {
             </div>
           ) : (
             <p className="text-[11.5px] text-subtle">
-              Les chemins n'ont pas pu être lus pour le moment.
+              {t("Les chemins n'ont pas pu être lus pour le moment.")}
             </p>
           )}
           {!isTauri && (
             <p className="text-[11px] leading-relaxed text-subtle">
-              Aperçu navigateur : ces chemins sont indicatifs. L'application
-              Windows utilise %APPDATA%\EclatLauncher.
+              {t("Aperçu navigateur : ces chemins sont indicatifs. L'application Windows utilise %APPDATA%\\EclatLauncher.")}
             </p>
           )}
         </Section>
@@ -1035,13 +1046,13 @@ export function SettingsPage() {
       <Card className="flex flex-wrap items-center justify-between gap-3 p-4">
         <div className="flex items-center gap-2 text-[11.5px] text-subtle">
           <Terminal className="h-4 w-4" />
-          Les réglages sont stockés localement dans SQLite.
+          {t("Les réglages sont stockés localement dans SQLite.")}
         </div>
         <div className="flex items-center gap-2">
           {saved && (
             <span className="flex items-center gap-1 text-[11.5px] text-success">
               <Sparkles className="h-3.5 w-3.5" />
-              Enregistré
+              {t("Enregistré")}
             </span>
           )}
           <Button
@@ -1051,7 +1062,7 @@ export function SettingsPage() {
             disabled={saving}
           >
             <Save className="h-3.5 w-3.5" />
-            {saving ? "Enregistrement…" : "Enregistrer"}
+            {saving ? t("Enregistrement…") : t("Enregistrer")}
           </Button>
         </div>
       </Card>
@@ -1064,15 +1075,13 @@ export function SettingsPage() {
       >
         <DialogContent>
           <DialogTitle className="font-display text-xl font-semibold">
-            Importer cette sauvegarde ?
+            {t("Importer cette sauvegarde ?")}
           </DialogTitle>
           <DialogDescription className="mt-2 text-sm leading-relaxed">
-            {importFileName ? `Le fichier « ${importFileName} » va être importé. ` : ""}
-            Les réglages de l'archive (thème, pseudo, résolution…) remplacent
-            tes réglages actuels. Par sécurité, le chemin Java et les arguments
-            JVM de l'archive sont ignorés : tes réglages Java restent inchangés.
-            Les sauvegardes de mondes sont recopiées. Aucune sauvegarde
-            existante n'est supprimée.
+            {importFileName
+              ? `${t("Le fichier « {name} » va être importé.", { name: importFileName })} `
+              : ""}
+            {t("Les réglages de l'archive (thème, pseudo, résolution…) remplacent tes réglages actuels. Par sécurité, le chemin Java et les arguments JVM de l'archive sont ignorés : tes réglages Java restent inchangés. Les sauvegardes de mondes sont recopiées. Aucune sauvegarde existante n'est supprimée.")}
           </DialogDescription>
           <DialogActions>
             <DialogClose asChild>
@@ -1081,7 +1090,7 @@ export function SettingsPage() {
                 size="sm"
                 disabled={transferBusy === "import"}
               >
-                Annuler
+                {t("Annuler")}
               </Button>
             </DialogClose>
             <Button
@@ -1095,7 +1104,7 @@ export function SettingsPage() {
               ) : (
                 <Upload className="h-3.5 w-3.5" />
               )}
-              {transferBusy === "import" ? "Import en cours…" : "Importer"}
+              {transferBusy === "import" ? t("Import en cours…") : t("Importer")}
             </Button>
           </DialogActions>
         </DialogContent>

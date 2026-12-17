@@ -13,7 +13,6 @@ import {
 import { motion } from "motion/react";
 import {
   addToSet,
-  formatBytes,
   mergeHits,
   ProjectResultRow,
   removeFromSet,
@@ -30,6 +29,8 @@ import {
   DialogTitle,
 } from "../../components/ui/Dialog";
 import { Input } from "../../components/ui/Input";
+import { formatBytes } from "../../lib/format";
+import { useT } from "../../lib/i18n";
 import { errorMessage, isTauri } from "../../lib/ipc";
 import {
   modpacksIpc,
@@ -41,11 +42,8 @@ import { useJobsStore } from "../../stores/jobs";
 import { useToastStore } from "../../stores/toasts";
 import { loaderLabels, type LoaderKind } from "../../types";
 
-function plural(count: number, singular: string, pluralForm: string): string {
-  return count > 1 ? pluralForm : singular;
-}
-
 export function ModpacksPage() {
+  const t = useT();
   const activeProfile = useAppStore((state) => state.activeProfile);
   const push = useToastStore((state) => state.push);
   const jobs = useJobsStore((state) => state.jobs);
@@ -211,35 +209,47 @@ export function ModpacksPage() {
     try {
       const report = await modpacksIpc.install(profileId, hit.projectId);
       const parts = [
-        `${report.downloadedFiles} ${plural(report.downloadedFiles, "fichier téléchargé et vérifié", "fichiers téléchargés et vérifiés")}`,
+        `${report.downloadedFiles} ${
+          report.downloadedFiles > 1
+            ? t("fichiers téléchargés et vérifiés")
+            : t("fichier téléchargé et vérifié")
+        }`,
       ];
       if (report.overrideFiles > 0) {
         parts.push(
-          `${report.overrideFiles} ${plural(report.overrideFiles, "override appliqué", "overrides appliqués")}`,
+          `${report.overrideFiles} ${
+            report.overrideFiles > 1
+              ? t("overrides appliqués")
+              : t("override appliqué")
+          }`,
         );
       }
       if (report.skippedFiles > 0) {
         parts.push(
-          `${report.skippedFiles} ${plural(report.skippedFiles, "fichier ignoré", "fichiers ignorés")} (non pris en charge côté client)`,
+          `${report.skippedFiles} ${
+            report.skippedFiles > 1
+              ? t("fichiers ignorés")
+              : t("fichier ignoré")
+          } ${t("(non pris en charge côté client)")}`,
         );
       }
       push({
         tone: "success",
-        title: `${report.installed.name} installé`,
-        message: `${parts.join(", ")}.`,
+        title: t("{name} installé", { name: report.installed.name }),
+        message: `${parts.join(t(", "))}.`,
       });
       for (const warning of report.warnings) {
         push({
           tone: "info",
-          title: "Avertissement du modpack",
-          message: warning,
+          title: t("Avertissement du modpack"),
+          message: t(warning),
         });
       }
       await refreshInstalled(profileId);
     } catch (err) {
       push({
         tone: "error",
-        title: "Installation impossible",
+        title: t("Installation impossible"),
         message: errorMessage(err),
       });
       // Le manifeste a pu changer avant l'échec : on relit l'état réel.
@@ -257,23 +267,31 @@ export function ModpacksPage() {
       const report = await modpacksIpc.remove(profileId);
       if (report.removed) {
         const parts = [
-          `${report.removedFiles} ${plural(report.removedFiles, "fichier retiré", "fichiers retirés")}`,
+          `${report.removedFiles} ${
+            report.removedFiles > 1 ? t("fichiers retirés") : t("fichier retiré")
+          }`,
         ];
         if (report.keptFiles > 0) {
           parts.push(
-            `${report.keptFiles} ${plural(report.keptFiles, "fichier modifié conservé", "fichiers modifiés conservés")}`,
+            `${report.keptFiles} ${
+              report.keptFiles > 1
+                ? t("fichiers modifiés conservés")
+                : t("fichier modifié conservé")
+            }`,
           );
         }
         push({
           tone: "success",
-          title: `${installed?.name ?? "Modpack"} supprimé`,
-          message: `${parts.join(", ")}.`,
+          title: t("{name} supprimé", {
+            name: installed?.name ?? t("Modpack"),
+          }),
+          message: `${parts.join(t(", "))}.`,
         });
       } else {
         push({
           tone: "info",
-          title: "Modpack déjà retiré",
-          message: "Aucun modpack n'est suivi par Éclat pour cette version.",
+          title: t("Modpack déjà retiré"),
+          message: t("Aucun modpack n'est suivi par Éclat pour cette version."),
         });
       }
       setPendingRemoval(false);
@@ -281,7 +299,7 @@ export function ModpacksPage() {
     } catch (err) {
       push({
         tone: "error",
-        title: "Suppression impossible",
+        title: t("Suppression impossible"),
         message: errorMessage(err),
       });
     } finally {
@@ -313,11 +331,9 @@ export function ModpacksPage() {
             <Badge variant="outline">.mrpack</Badge>
           </div>
           <p className="mt-2 max-w-2xl text-sm leading-relaxed text-muted">
-            Modpacks réels sur Modrinth. Sans recherche, les plus téléchargés
-            pour ta version s'affichent. Le fichier .mrpack et chaque fichier
-            déclaré sont vérifiés par SHA-1, les overrides sont appliqués dans
-            l'ordre prévu et le tout est installé dans la version sélectionnée.
-            Un seul modpack est suivi par version.
+            {t(
+              "Modpacks réels sur Modrinth. Sans recherche, les plus téléchargés pour ta version s'affichent. Le fichier .mrpack et chaque fichier déclaré sont vérifiés par SHA-1, les overrides sont appliqués dans l'ordre prévu et le tout est installé dans la version sélectionnée. Un seul modpack est suivi par version.",
+            )}
           </p>
         </div>
       </header>
@@ -325,8 +341,9 @@ export function ModpacksPage() {
       {!activeProfile && (
         <Card className="border-warning/25 bg-warning/5 p-4">
           <p className="text-[12.5px] leading-relaxed text-warning">
-            Aucune version sélectionnée. Choisis une version dans l'onglet
-            Versions pour installer un modpack.
+            {t(
+              "Aucune version sélectionnée. Choisis une version dans l'onglet Versions pour installer un modpack.",
+            )}
           </p>
         </Card>
       )}
@@ -334,9 +351,10 @@ export function ModpacksPage() {
       {activeProfile && !supported && (
         <Card className="border-warning/25 bg-warning/5 p-4">
           <p className="text-[12.5px] leading-relaxed text-warning">
-            La version sélectionnée utilise {loaderLabel}. Un modpack demande un
-            loader : Fabric, Quilt, Forge ou NeoForge. Choisis une version avec
-            un loader dans l'onglet Versions pour installer un modpack.
+            {t(
+              "La version sélectionnée utilise {loader}. Un modpack demande un loader : Fabric, Quilt, Forge ou NeoForge. Choisis une version avec un loader dans l'onglet Versions pour installer un modpack.",
+              { loader: loaderLabel },
+            )}
           </p>
         </Card>
       )}
@@ -344,8 +362,9 @@ export function ModpacksPage() {
       {activeProfile && jobsActive && (
         <Card className="border-warning/25 bg-warning/5 p-4">
           <p className="text-[12.5px] leading-relaxed text-warning">
-            Une partie, une installation ou un téléchargement est en cours.
-            Attends la fin avant d'installer ou de supprimer un modpack.
+            {t(
+              "Une partie, une installation ou un téléchargement est en cours. Attends la fin avant d'installer ou de supprimer un modpack.",
+            )}
           </p>
         </Card>
       )}
@@ -354,7 +373,7 @@ export function ModpacksPage() {
         <Card className="flex flex-wrap items-center gap-x-6 gap-y-2 p-4">
           <div>
             <p className="text-[10px] font-semibold uppercase tracking-[0.18em] text-subtle">
-              Version sélectionnée
+              {t("Version sélectionnée")}
             </p>
             <p className="mt-1 text-[13px] font-medium text-text">
               {activeProfile.mcVersion}
@@ -363,7 +382,7 @@ export function ModpacksPage() {
           <div className="flex flex-wrap gap-1.5">
             <Badge>{loaderLabel}</Badge>
             <Badge variant={supported ? "success" : "warning"}>
-              {supported ? "Modpack possible" : "Modpack indisponible"}
+              {supported ? t("Modpack possible") : t("Modpack indisponible")}
             </Badge>
             {activeProfile.loaderVersion && (
               <Badge variant="outline">
@@ -372,7 +391,9 @@ export function ModpacksPage() {
             )}
           </div>
           <p className="ml-auto text-[11.5px] text-subtle">
-            Manifeste : instances/{activeProfile.id}/.eclat-modpacks.json
+            {t("Manifeste : instances/{id}/.eclat-modpacks.json", {
+              id: activeProfile.id,
+            })}
           </p>
         </Card>
       )}
@@ -380,9 +401,9 @@ export function ModpacksPage() {
       {!isTauri && (
         <Card className="border-warning/25 bg-warning/5 p-4">
           <p className="text-[12.5px] leading-relaxed text-warning">
-            Aperçu navigateur : la recherche interroge la vraie API Modrinth.
-            L'installation et la suppression réelles nécessitent l'application
-            Windows.
+            {t(
+              "Aperçu navigateur : la recherche interroge la vraie API Modrinth. L'installation et la suppression réelles nécessitent l'application Windows.",
+            )}
           </p>
         </Card>
       )}
@@ -403,7 +424,7 @@ export function ModpacksPage() {
               placeholder="Fabulously Optimized, Simply Optimized, Prominence…"
               className="pl-9"
               disabled={!activeProfile || !supported || loading}
-              aria-label="Rechercher un modpack sur Modrinth"
+              aria-label={t("Rechercher un modpack sur Modrinth")}
             />
           </div>
           <Button
@@ -416,16 +437,18 @@ export function ModpacksPage() {
             ) : (
               <Search className="h-4 w-4" />
             )}
-            Chercher
+            {t("Chercher")}
           </Button>
         </form>
 
         <p className="mt-3 text-[11.5px] leading-relaxed text-subtle">
-          Filtres appliqués automatiquement : version{" "}
-          {activeProfile?.mcVersion ?? "—"}, chargeur {loaderLabel}, type
-          modpack. Laisse le champ vide puis clique sur Chercher pour revenir
-          aux modpacks les plus téléchargés. Rien n'est inventé : tout vient de
-          Modrinth.
+          {t(
+            "Filtres appliqués automatiquement : version {version}, chargeur {loader}, type modpack. Laisse le champ vide puis clique sur Chercher pour revenir aux modpacks les plus téléchargés. Rien n'est inventé : tout vient de Modrinth.",
+            {
+              version: activeProfile?.mcVersion ?? "—",
+              loader: loaderLabel,
+            },
+          )}
         </p>
 
         {error && (
@@ -441,8 +464,10 @@ export function ModpacksPage() {
         {loading && hits.length === 0 && (
           <div className="mt-4 flex items-center justify-center gap-2 rounded-xl border border-dashed border-line px-4 py-8 text-xs text-muted">
             <Loader2 className="h-4 w-4 animate-spin text-accent" />
-            Chargement des modpacks pour Minecraft{" "}
-            {activeProfile?.mcVersion ?? "—"} · {loaderLabel}…
+            {t("Chargement des modpacks pour Minecraft {version} · {loader}…", {
+              version: activeProfile?.mcVersion ?? "—",
+              loader: loaderLabel,
+            })}
           </div>
         )}
 
@@ -459,16 +484,30 @@ export function ModpacksPage() {
               <div>
                 <p className="text-[13px] font-medium text-text">
                   {submittedQuery
-                    ? `Résultats pour « ${submittedQuery} »`
-                    : "Les modpacks les plus téléchargés"}
+                    ? t("Résultats pour « {query} »", { query: submittedQuery })
+                    : t("Les modpacks les plus téléchargés")}
                 </p>
                 <p className="mt-0.5 text-[11.5px] leading-relaxed text-subtle">
-                  {total} modpack{total > 1 ? "s" : ""} compatible
-                  {total > 1 ? "s" : ""} avec Minecraft{" "}
-                  {activeProfile?.mcVersion ?? "—"} · {loaderLabel}
+                  {total === 1
+                    ? t(
+                        "{count} modpack compatible avec Minecraft {version} · {loader}",
+                        {
+                          count: total,
+                          version: activeProfile?.mcVersion ?? "—",
+                          loader: loaderLabel,
+                        },
+                      )
+                    : t(
+                        "{count} modpacks compatibles avec Minecraft {version} · {loader}",
+                        {
+                          count: total,
+                          version: activeProfile?.mcVersion ?? "—",
+                          loader: loaderLabel,
+                        },
+                      )}
                   {submittedQuery
                     ? ""
-                    : " · classés par téléchargements sur Modrinth"}
+                    : t(" · classés par téléchargements sur Modrinth")}
                 </p>
               </div>
             </div>
@@ -481,7 +520,7 @@ export function ModpacksPage() {
               <RefreshCw
                 className={loading ? "h-3.5 w-3.5 animate-spin" : "h-3.5 w-3.5"}
               />
-              Actualiser
+              {t("Actualiser")}
             </Button>
           </div>
         )}
@@ -489,11 +528,15 @@ export function ModpacksPage() {
         {hits.length === 0 && !loading && !error && featuredKey && (
           <div className="mt-4 flex flex-col items-center justify-center rounded-xl border border-dashed border-line px-4 py-10 text-center">
             <PackageOpen className="h-6 w-6 text-subtle" />
-            <p className="mt-3 text-sm font-medium">Aucun modpack trouvé</p>
+            <p className="mt-3 text-sm font-medium">{t("Aucun modpack trouvé")}</p>
             <p className="mt-1 max-w-sm text-xs leading-relaxed text-subtle">
-              Aucun modpack n'est publié pour Minecraft{" "}
-              {activeProfile?.mcVersion ?? "—"} avec {loaderLabel}. Essaie une
-              autre version de Minecraft ou un autre loader.
+              {t(
+                "Aucun modpack n'est publié pour Minecraft {version} avec {loader}. Essaie une autre version de Minecraft ou un autre loader.",
+                {
+                  version: activeProfile?.mcVersion ?? "—",
+                  loader: loaderLabel,
+                },
+              )}
             </p>
           </div>
         )}
@@ -501,11 +544,15 @@ export function ModpacksPage() {
         {hits.length === 0 && !loading && !error && !featuredKey && (
           <div className="mt-4 flex flex-col items-center justify-center rounded-xl border border-dashed border-line px-4 py-10 text-center">
             <PackageOpen className="h-6 w-6 text-subtle" />
-            <p className="mt-3 text-sm font-medium">Aucun résultat affiché</p>
+            <p className="mt-3 text-sm font-medium">{t("Aucun résultat affiché")}</p>
             <p className="mt-1 max-w-sm text-xs leading-relaxed text-subtle">
               {activeProfile
-                ? "Choisis une version avec un loader (Fabric, Quilt, Forge ou NeoForge) dans l'onglet Versions pour voir les modpacks les plus téléchargés."
-                : "Choisis une version dans l'onglet Versions pour voir les modpacks les plus téléchargés."}
+                ? t(
+                    "Choisis une version avec un loader (Fabric, Quilt, Forge ou NeoForge) dans l'onglet Versions pour voir les modpacks les plus téléchargés.",
+                  )
+                : t(
+                    "Choisis une version dans l'onglet Versions pour voir les modpacks les plus téléchargés.",
+                  )}
             </p>
           </div>
         )}
@@ -516,9 +563,12 @@ export function ModpacksPage() {
             const otherInstalled =
               installed !== null && installed.projectId !== hit.projectId;
             const disabledHint = !isTauri
-              ? "L'installation réelle nécessite l'application Windows."
+              ? t("L'installation réelle nécessite l'application Windows.")
               : otherInstalled
-                ? `Un autre modpack (${installed.name}) est déjà installé dans cette version. Supprime-le avant d'en installer un autre.`
+                ? t(
+                    "Un autre modpack ({name}) est déjà installé dans cette version. Supprime-le avant d'en installer un autre.",
+                    { name: installed.name },
+                  )
                 : undefined;
             return (
               <ProjectResultRow
@@ -546,7 +596,7 @@ export function ModpacksPage() {
               onClick={() => void search(nextOffset, submittedQuery)}
             >
               {loadingMore && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
-              Voir plus
+              {t("Voir plus")}
             </Button>
           </div>
         )}
@@ -556,16 +606,22 @@ export function ModpacksPage() {
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div>
             <h2 className="font-display text-base font-semibold">
-              Modpack installé
+              {t("Modpack installé")}
             </h2>
             <p className="mt-1 text-xs text-muted">
               {!activeProfile
-                ? "Aucune version sélectionnée."
+                ? t("Aucune version sélectionnée.")
                 : installedLoading
-                  ? "Lecture du manifeste du modpack…"
+                  ? t("Lecture du manifeste du modpack…")
                   : installed === null
-                    ? "Aucun modpack suivi par Éclat pour cette version."
-                    : `${installed.name} ${installed.versionNumber} · ${installed.files.length} ${plural(installed.files.length, "fichier suivi", "fichiers suivis")} · ${formatBytes(installed.sizeBytes)}`}
+                    ? t("Aucun modpack suivi par Éclat pour cette version.")
+                    : `${installed.name} ${installed.versionNumber} · ${
+                        installed.files.length
+                      } ${
+                        installed.files.length > 1
+                          ? t("fichiers suivis")
+                          : t("fichier suivi")
+                      } · ${formatBytes(installed.sizeBytes)}`}
             </p>
           </div>
           <Button
@@ -579,7 +635,7 @@ export function ModpacksPage() {
                 installedLoading ? "h-3.5 w-3.5 animate-spin" : "h-3.5 w-3.5"
               }
             />
-            Vérifier
+            {t("Vérifier")}
           </Button>
         </div>
 
@@ -597,33 +653,36 @@ export function ModpacksPage() {
           <div className="mt-4 flex flex-col items-center justify-center rounded-xl border border-dashed border-line px-4 py-8 text-center">
             <Package className="h-6 w-6 text-subtle" />
             <p className="mt-3 text-sm font-medium">
-              Aucune version sélectionnée
+              {t("Aucune version sélectionnée")}
             </p>
             <p className="mt-1 max-w-sm text-xs leading-relaxed text-subtle">
-              Choisis une version dans l'onglet Versions pour installer un
-              modpack.
+              {t("Choisis une version dans l'onglet Versions pour installer un modpack.")}
             </p>
           </div>
         ) : installedLoading ? (
           <div className="mt-4 flex flex-col items-center justify-center rounded-xl border border-dashed border-line px-4 py-8 text-center">
             <Loader2 className="h-5 w-5 animate-spin text-accent" />
             <p className="mt-3 text-sm font-medium">
-              Chargement du modpack installé…
+              {t("Chargement du modpack installé…")}
             </p>
             <p className="mt-1 max-w-sm text-xs leading-relaxed text-subtle">
-              Le manifeste arrive dès que l'instance a été lue.
+              {t("Le manifeste arrive dès que l'instance a été lue.")}
             </p>
           </div>
         ) : installed === null ? (
           <div className="mt-4 flex flex-col items-center justify-center rounded-xl border border-dashed border-line px-4 py-8 text-center">
             <Package className="h-6 w-6 text-subtle" />
             <p className="mt-3 text-sm font-medium">
-              Aucun modpack installé
+              {t("Aucun modpack installé")}
             </p>
             <p className="mt-1 max-w-sm text-xs leading-relaxed text-subtle">
               {supported
-                ? "Cherche un modpack ci-dessus. Ses fichiers vérifiés et ses overrides seront installés dans la version sélectionnée."
-                : "Choisis une version avec un loader (Fabric, Quilt, Forge ou NeoForge) pour pouvoir installer un modpack."}
+                ? t(
+                    "Cherche un modpack ci-dessus. Ses fichiers vérifiés et ses overrides seront installés dans la version sélectionnée.",
+                  )
+                : t(
+                    "Choisis une version avec un loader (Fabric, Quilt, Forge ou NeoForge) pour pouvoir installer un modpack.",
+                  )}
             </p>
           </div>
         ) : (
@@ -637,14 +696,14 @@ export function ModpacksPage() {
                   <p className="truncate text-[13.5px] font-medium">
                     {installed.name}
                   </p>
-                  <Badge variant="success">Installé</Badge>
+                  <Badge variant="success">{t("Installé")}</Badge>
                   <Badge variant="outline">{installed.versionNumber}</Badge>
                 </div>
                 <p className="mt-0.5 text-[11.5px] text-subtle">
                   Minecraft {installed.gameVersion} · {installedLoaderLabel}
                   {installed.loaderVersion ? ` ${installed.loaderVersion}` : ""}{" "}
                   · {installed.files.length}{" "}
-                  {plural(installed.files.length, "fichier", "fichiers")} ·{" "}
+                  {installed.files.length > 1 ? t("fichiers") : t("fichier")} ·{" "}
                   {formatBytes(installed.sizeBytes)}
                 </p>
                 <p className="mt-0.5 truncate font-mono text-[11px] text-subtle">
@@ -656,15 +715,15 @@ export function ModpacksPage() {
                 variant="danger"
                 disabled={jobsActive || mutationBusy}
                 onClick={() => setPendingRemoval(true)}
-                title="Supprimer ce modpack de la version"
-                aria-label={`Supprimer ${installed.name}`}
+                title={t("Supprimer ce modpack de la version")}
+                aria-label={t("Supprimer {name}", { name: installed.name })}
               >
                 {removing ? (
                   <Loader2 className="h-3.5 w-3.5 animate-spin" />
                 ) : (
                   <Trash2 className="h-3.5 w-3.5" />
                 )}
-                Supprimer
+                {t("Supprimer")}
               </Button>
             </div>
 
@@ -672,8 +731,13 @@ export function ModpacksPage() {
               <summary className="cursor-pointer list-none text-[11.5px] font-medium text-muted">
                 <span className="inline-flex items-center gap-1.5">
                   <ShieldCheck className="h-3.5 w-3.5 text-accent" />
-                  Voir les {installed.files.length}{" "}
-                  {plural(installed.files.length, "fichier suivi", "fichiers suivis")}
+                  {t("Voir les {count} {files}", {
+                    count: installed.files.length,
+                    files:
+                      installed.files.length > 1
+                        ? t("fichiers suivis")
+                        : t("fichier suivi"),
+                  })}
                 </span>
               </summary>
               <ul className="mt-2 max-h-64 space-y-1 overflow-y-auto pr-1">
@@ -686,7 +750,7 @@ export function ModpacksPage() {
                       {file.path}
                     </span>
                     <Badge variant="outline">
-                      {file.source === "override" ? "Override" : "Téléchargé"}
+                      {file.source === "override" ? t("Override") : t("Téléchargé")}
                     </Badge>
                     <span className="w-14 shrink-0 text-right text-subtle">
                       {formatBytes(file.sizeBytes)}
@@ -706,20 +770,20 @@ export function ModpacksPage() {
         }}
       >
         <DialogContent>
-          <Badge variant="danger">Suppression</Badge>
+          <Badge variant="danger">{t("Suppression")}</Badge>
           <DialogTitle className="mt-3 font-display text-xl font-semibold">
-            Supprimer ce modpack ?
+            {t("Supprimer ce modpack ?")}
           </DialogTitle>
           <DialogDescription className="mt-2 text-sm leading-relaxed">
-            Les fichiers ajoutés par {installed?.name ?? "ce modpack"} seront
-            retirés de la version s'ils n'ont pas été modifiés. Les fichiers que
-            tu as modifiés seront conservés. Le manifeste du modpack sera
-            effacé. Cette action ne peut pas être annulée.
+            {t(
+              "Les fichiers ajoutés par {name} seront retirés de la version s'ils n'ont pas été modifiés. Les fichiers que tu as modifiés seront conservés. Le manifeste du modpack sera effacé. Cette action ne peut pas être annulée.",
+              { name: installed?.name ?? t("ce modpack") },
+            )}
           </DialogDescription>
           <DialogActions>
             <DialogClose asChild>
               <Button variant="ghost" disabled={mutationBusy}>
-                Annuler
+                {t("Annuler")}
               </Button>
             </DialogClose>
             <Button
@@ -728,7 +792,7 @@ export function ModpacksPage() {
               disabled={mutationBusy || jobsActive}
             >
               {removing && <Loader2 className="h-4 w-4 animate-spin" />}
-              Supprimer
+              {t("Supprimer")}
             </Button>
           </DialogActions>
         </DialogContent>

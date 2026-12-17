@@ -1,5 +1,6 @@
 import { listen } from "@tauri-apps/api/event";
 import { create } from "zustand";
+import { t } from "../lib/i18n";
 import { errorMessage, ipc, isTauri } from "../lib/ipc";
 import type {
   FinishedJob,
@@ -94,8 +95,8 @@ export const useJobsStore = create<JobsStore>((set, get) => ({
             });
             useToastStore.getState().push({
               tone: finished.ok ? "success" : "error",
-              title: finished.kind === "install" ? "Installation" : "Lancement",
-              message: finished.message,
+              title: t(finished.kind === "install" ? "Installation" : "Lancement"),
+              message: t(finished.message),
             });
             void useAppStore
               .getState()
@@ -154,7 +155,7 @@ export const useJobsStore = create<JobsStore>((set, get) => ({
               jobId,
               kind: "install",
               stage: "preparing",
-              message: "Démarrage de l'installation",
+              message: t("Démarrage de l'installation"),
               current: 0,
               total: 0,
               bytesDownloaded: 0,
@@ -170,7 +171,7 @@ export const useJobsStore = create<JobsStore>((set, get) => ({
       set({ error: message });
       useToastStore.getState().push({
         tone: "error",
-        title: "Installation impossible",
+        title: t("Installation impossible"),
         message,
       });
       throw error;
@@ -191,7 +192,7 @@ export const useJobsStore = create<JobsStore>((set, get) => ({
               jobId,
               kind: "launch",
               stage: "preparing",
-              message: "Préparation du lancement",
+              message: t("Préparation du lancement"),
               current: 0,
               total: 0,
               bytesDownloaded: 0,
@@ -207,7 +208,7 @@ export const useJobsStore = create<JobsStore>((set, get) => ({
       set({ error: message });
       useToastStore.getState().push({
         tone: "error",
-        title: "Lancement impossible",
+        title: t("Lancement impossible"),
         message,
       });
       throw error;
@@ -224,7 +225,7 @@ export const useJobsStore = create<JobsStore>((set, get) => ({
         return {
           jobs: {
             ...state.jobs,
-            [jobId]: { ...job, message: "Annulation en cours…" },
+            [jobId]: { ...job, message: t("Annulation en cours…") },
           },
         };
       });
@@ -233,7 +234,7 @@ export const useJobsStore = create<JobsStore>((set, get) => ({
       set({ error: message });
       useToastStore.getState().push({
         tone: "error",
-        title: "Annulation impossible",
+        title: t("Annulation impossible"),
         message,
       });
     }

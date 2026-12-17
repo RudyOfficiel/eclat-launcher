@@ -1,8 +1,10 @@
 import { useEffect, useMemo, useRef } from "react";
 import { ArrowRight, Sparkles, Trophy, X } from "lucide-react";
+import { localizeBadge } from "../../lib/badgeCatalog";
 import { badgeIcon } from "../../lib/badgeIcons";
-import { badgeTierLabels } from "../../lib/badgeTiers";
+import { badgeTierLabel } from "../../lib/badgeTiers";
 import { cn } from "../../lib/cn";
+import { useT } from "../../lib/i18n";
 import { useAppStore } from "../../stores/app";
 import { useBadgesStore } from "../../stores/badges";
 
@@ -17,6 +19,7 @@ const confettiColors = [
 ];
 
 export function BadgeCelebration() {
+  const t = useT();
   const current = useBadgesStore((state) => state.current);
   const queue = useBadgesStore((state) => state.queue);
   const dismiss = useBadgesStore((state) => state.dismiss);
@@ -55,9 +58,10 @@ export function BadgeCelebration() {
   );
 
   if (!current || !badgesEnabled) return null;
-  const Icon = badgeIcon(current.icon);
-  const tierClass = `badge-tier-${current.tier}`;
-  const tierLabel = badgeTierLabels[current.tier] ?? "Badge";
+  const shown = localizeBadge(current);
+  const Icon = badgeIcon(shown.icon);
+  const tierClass = `badge-tier-${shown.tier}`;
+  const tierLabel = badgeTierLabel(shown.tier);
 
   return (
     <div
@@ -101,7 +105,7 @@ export function BadgeCelebration() {
         />
         <button
           type="button"
-          aria-label="Fermer"
+          aria-label={t("Fermer")}
           onClick={dismiss}
           className="absolute right-4 top-4 grid h-8 w-8 place-items-center rounded-lg text-subtle transition hover:bg-white/5 hover:text-text focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/60"
         >
@@ -126,16 +130,16 @@ export function BadgeCelebration() {
 
         <p className="mt-5 flex items-center justify-center gap-1.5 text-[11px] font-semibold uppercase tracking-[0.24em] text-accent">
           <Sparkles className="h-3.5 w-3.5" />
-          Nouveau badge débloqué
+          {t("Nouveau badge débloqué")}
         </p>
         <h2
           id="badge-celebration-title"
           className="mt-2 font-display text-2xl font-bold text-text"
         >
-          {current.title}
+          {shown.title}
         </h2>
         <p className="mt-2 text-sm leading-relaxed text-muted">
-          {current.description}
+          {shown.description}
         </p>
 
         <div className="mt-4 flex flex-wrap items-center justify-center gap-2">
@@ -150,8 +154,9 @@ export function BadgeCelebration() {
           </span>
           {queue.length > 0 && (
             <span className="text-[11px] text-subtle">
-              +{queue.length} autre{queue.length > 1 ? "s" : ""} badge
-              {queue.length > 1 ? "s" : ""} à découvrir
+              {queue.length > 1
+                ? t("+{count} autres badges à découvrir", { count: queue.length })
+                : t("+{count} autre badge à découvrir", { count: queue.length })}
             </span>
           )}
         </div>
@@ -162,7 +167,7 @@ export function BadgeCelebration() {
           onClick={dismiss}
           className="mt-6 inline-flex h-11 w-full items-center justify-center gap-2 rounded-xl bg-gradient-to-b from-[#ffca63] to-[#f5a524] text-sm font-semibold text-accent-contrast shadow-[0_14px_40px_-16px_rgba(245,165,36,0.75)] transition hover:brightness-105 active:scale-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/60 focus-visible:ring-offset-2 focus-visible:ring-offset-panel"
         >
-          {queue.length > 0 ? "Badge suivant" : "Continuer"}
+          {queue.length > 0 ? t("Badge suivant") : t("Continuer")}
           <ArrowRight className="h-4 w-4" />
         </button>
       </div>

@@ -6,12 +6,14 @@ import { LogoMark } from "../../components/brand/Logo";
 import { Button } from "../../components/ui/Button";
 import { Card } from "../../components/ui/Card";
 import { Field, Input } from "../../components/ui/Input";
+import { useT } from "../../lib/i18n";
 import { errorMessage } from "../../lib/ipc";
 import { useAppStore } from "../../stores/app";
 
 const PLAYER_NAME_PATTERN = /^[A-Za-z0-9_]{3,16}$/;
 
 export function OnboardingScreen() {
+  const t = useT();
   const updateSettings = useAppStore((state) => state.updateSettings);
   const syncActiveProfile = useAppStore((state) => state.syncActiveProfile);
 
@@ -26,7 +28,7 @@ export function OnboardingScreen() {
     event.preventDefault();
     if (!PLAYER_NAME_PATTERN.test(trimmed)) {
       setError(
-        "Le pseudo doit contenir 3 à 16 lettres, chiffres ou tirets bas.",
+        t("Le pseudo doit contenir 3 à 16 lettres, chiffres ou tirets bas."),
       );
       return;
     }
@@ -73,7 +75,7 @@ export function OnboardingScreen() {
               <p className="font-display text-[11px] font-semibold uppercase tracking-[0.22em] text-subtle">
                 Éclat Launcher
               </p>
-              <p className="text-[11px] text-subtle">Premier démarrage</p>
+              <p className="text-[11px] text-subtle">{t("Premier démarrage")}</p>
             </div>
           </div>
 
@@ -81,15 +83,19 @@ export function OnboardingScreen() {
             {trimmed.length > 0 ? initial : <UserRound className="h-6 w-6" />}
           </div>
           <h1 className="mt-5 font-display text-2xl font-semibold tracking-tight">
-            Choisis ton pseudo
+            {t("Choisis ton pseudo")}
           </h1>
           <p className="mt-2 text-sm leading-relaxed text-muted">
-            C'est le nom qui s'affichera dans Minecraft et en haut à gauche du
-            launcher. Tu pourras le changer à tout moment.
+            {t(
+              "C'est le nom qui s'affichera dans Minecraft et en haut à gauche du launcher. Tu pourras le changer à tout moment.",
+            )}
           </p>
 
           <form onSubmit={submit} className="mt-6 space-y-4">
-            <Field label="Pseudo" hint="3 à 16 lettres, chiffres ou tirets bas.">
+            <Field
+              label={t("Pseudo")}
+              hint={t("3 à 16 lettres, chiffres ou tirets bas.")}
+            >
               <Input
                 value={pseudo}
                 onChange={(event) => {
@@ -127,12 +133,12 @@ export function OnboardingScreen() {
               ) : (
                 <ArrowRight className="h-4 w-4" />
               )}
-              {busy ? "Enregistrement…" : "Valider et entrer"}
+              {busy ? t("Enregistrement…") : t("Valider et entrer")}
             </Button>
           </form>
 
           <p className="mt-4 text-center text-[11px] leading-relaxed text-subtle">
-            Compte local hors ligne. Aucune donnée n'est envoyée.
+            {t("Compte local hors ligne. Aucune donnée n'est envoyée.")}
           </p>
           </Card>
         </motion.div>

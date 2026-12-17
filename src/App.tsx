@@ -15,8 +15,12 @@ import { Card } from "./components/ui/Card";
 import { TooltipProvider } from "./components/ui/Tooltip";
 import { OnboardingScreen } from "./features/onboarding/OnboardingScreen";
 import { useTheme } from "./hooks/useTheme";
+import { setLanguage, t, useT } from "./lib/i18n";
+import { isTauri } from "./lib/ipc";
+import { backupIpc } from "./lib/ipcBackup";
 import { setSoundsEnabled, sounds } from "./lib/sound";
 import { useAppStore } from "./stores/app";
+import { useToastStore } from "./stores/toasts";
 import { useUpdatesStore } from "./stores/updates";
 
 // Chargement différé des pages : le bundle initial reste léger et chaque
@@ -26,6 +30,16 @@ const HomePage = lazy(() =>
 );
 const VersionsPage = lazy(() =>
   import("./features/versions/VersionsPage").then((module) => ({ default: module.VersionsPage })),
+);
+const WorldsServersPage = lazy(() =>
+  import("./features/worlds/WorldsServersPage").then((module) => ({
+    default: module.WorldsServersPage,
+  })),
+);
+const ChangelogPage = lazy(() =>
+  import("./features/changelog/ChangelogPage").then((module) => ({
+    default: module.ChangelogPage,
+  })),
 );
 const ModsPage = lazy(() =>
   import("./features/mods/ModsPage").then((module) => ({ default: module.ModsPage })),
@@ -59,7 +73,16 @@ const SettingsPage = lazy(() =>
   import("./features/settings/SettingsPage").then((module) => ({ default: module.SettingsPage })),
 );
 
+function showAutoBackupToast(fileName: string): void {
+  useToastStore.getState().push({
+    tone: "success",
+    title: t("Sauvegarde automatique créée"),
+    message: fileName,
+  });
+}
+
 function PageLoader() {
+  const t = useT();
   return (
     <div
       className="flex min-h-[45vh] items-center justify-center"
@@ -67,7 +90,7 @@ function PageLoader() {
       aria-live="polite"
     >
       <Loader2 className="h-5 w-5 animate-spin text-accent" />
-      <span className="sr-only">Chargement de la page…</span>
+      <span className="sr-only">{t("Chargement de la page…")}</span>
     </div>
   );
 }
@@ -103,6 +126,7 @@ function BootError({
   message: string;
   onRetry: () => void;
 }) {
+  const t = useT();
   return (
     <div className="flex h-full items-center justify-center bg-bg p-6">
       <Card className="w-full max-w-md p-6">
@@ -110,11 +134,11 @@ function BootError({
           <CircleAlert className="h-5 w-5" />
         </div>
         <h1 className="mt-4 font-display text-lg font-semibold">
-          Le lanceur n'a pas pu démarrer
+          {t("Le lanceur n'a pas pu démarrer")}
         </h1>
         <p className="mt-2 text-sm leading-relaxed text-muted">{message}</p>
         <Button className="mt-5" onClick={onRetry}>
-          Réessayer
+          {t("Réessayer")}
         </Button>
       </Card>
     </div>
@@ -123,19 +147,21 @@ function BootError({
 
 function NotFoundPage() {
   const navigate = useNavigate();
+  const t = useT();
   return (
     <div className="flex min-h-[50vh] items-center justify-center">
       <Card className="max-w-md p-6 text-center">
         <p className="font-display text-4xl font-semibold text-accent">404</p>
         <h1 className="mt-2 font-display text-lg font-semibold">
-          Page introuvable
+          {t("Page introuvable")}
         </h1>
         <p className="mt-2 text-sm text-muted">
-          Cette page n'existe pas ou a été déplacée. Utilise le bouton
-          ci-dessous pour revenir à l'accueil.
+          {t(
+            "Cette page n'existe pas ou a été déplacée. Utilise le bouton ci-dessous pour revenir à l'accueil.",
+          )}
         </p>
         <Button className="mt-5" onClick={() => navigate("/")}>
-          Retour à l'accueil
+          {t("Retour à l'accueil")}
         </Button>
       </Card>
     </div>
@@ -146,6 +172,9 @@ export default function App() {
   const ready = useAppStore((state) => state.ready);
   const bootError = useAppStore((state) => state.bootError);
   const settings = useAppStore((state) => state.settings);
+  const activeProfileId = useAppStore(
+    (state) => state.activeProfile?.id ?? null,
+  );
   const bootstrap = useAppStore((state) => state.bootstrap);
   const checkUpdates = useAppStore((state) => state.settings.checkUpdates);
   const [retrying, setRetrying] = useState(false);
@@ -157,6 +186,11 @@ export default function App() {
   }, [settings.sounds]);
 
   useEffect(() => {
+    setLanguage(settings.language);
+    document.documentElement.lang = settings.language === "en" ? "en" : "fr";
+  }, [settings.language]);
+
+  useEffect(() => {
     void bootstrap();
   }, [bootstrap]);
 
@@ -165,6 +199,71 @@ export default function App() {
     void useUpdatesStore.getState().ensureListeners();
     void useUpdatesStore.getState().autoCheck();
   }, [ready, bootError, checkUpdates, settings.onboardingCompleted]);
+
+  // Sauvegarde automatique : une vérification au démarrage, sans bloquer
+  // l'interface. Le moteur décide si une sauvegarde est due ou non.
+  useEffect(() => {
+    if (!ready || bootError || !settings.onboardingCompleted || !activeProfileId) {
+      return;
+    }
+    let cancelled = false;
+    const timer = window.setTimeout(() => {
+      if (cancelled) return;
+      void backupIpc
+        .autoBackupIfDue(activeProfileId)
+        .then((backup) => {
+          if (!cancelled && backup) showAutoBackupToast(backup.fileName);
+        })
+        .catch(() => undefined);
+    }, 3000);
+    return () => {
+      cancelled = true;
+      window.clearTimeout(timer);
+    };
+  }, [ready, bootError, settings.onboardingCompleted, activeProfileId]);
+
+  // Après la fermeture de Minecraft, la sauvegarde automatique peut être due.
+  useEffect(() => {
+    if (!isTauri || !ready || bootError || !settings.onboardingCompleted) {
+      return;
+    }
+    let disposed = false;
+    let unlisten: (() => void) | undefined;
+    const timers = new Set<number>();
+    void (async () => {
+      try {
+        const { listen } = await import("@tauri-apps/api/event");
+        const off = await listen<{ kind: string }>(
+          "job://finished",
+          (event) => {
+            if (disposed || event.payload.kind !== "launch") return;
+            const profileId = useAppStore.getState().activeProfile?.id;
+            if (!profileId) return;
+            const timer = window.setTimeout(() => {
+              timers.delete(timer);
+              if (disposed) return;
+              void backupIpc
+                .autoBackupIfDue(profileId)
+                .then((backup) => {
+                  if (!disposed && backup) showAutoBackupToast(backup.fileName);
+                })
+                .catch(() => undefined);
+            }, 1500);
+            timers.add(timer);
+          },
+        );
+        if (disposed) off();
+        else unlisten = off;
+      } catch {
+        // La sauvegarde automatique reste facultative : aucune erreur bloquante.
+      }
+    })();
+    return () => {
+      disposed = true;
+      unlisten?.();
+      timers.forEach((timer) => window.clearTimeout(timer));
+    };
+  }, [ready, bootError, settings.onboardingCompleted]);
 
   if (!ready || retrying) return <Splash />;
   if (bootError) {
@@ -199,6 +298,7 @@ export default function App() {
               <Routes>
                 <Route path="/" element={<HomePage />} />
                 <Route path="/versions" element={<VersionsPage />} />
+                <Route path="/worlds" element={<WorldsServersPage />} />
                 <Route path="/mods" element={<ModsPage />} />
                 <Route path="/modpacks" element={<ModpacksPage />} />
                 <Route
@@ -209,6 +309,7 @@ export default function App() {
                   path="/shaders"
                   element={<AssetsPage key="shader" kind="shader" />}
                 />
+                <Route path="/changelog" element={<ChangelogPage />} />
                 <Route path="/stats" element={<StatsPage />} />
                 <Route path="/badges" element={<BadgesPage />} />
                 <Route path="/downloads" element={<DownloadsPage />} />

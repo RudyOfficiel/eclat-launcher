@@ -32,6 +32,9 @@ export interface Settings {
   checkUpdates: boolean;
   telemetry: boolean;
   advancedMode: boolean;
+  closeLauncherOnGameStart: boolean;
+  autoBackupEnabled: boolean;
+  seenChangelogVersion: string | null;
   activeProfileId: string | null;
 }
 
@@ -225,4 +228,26 @@ export interface BadgeSummary {
 export interface BadgeUnlockedEvent {
   profileId: string;
   badges: BadgeState[];
+}
+
+export interface WorldInfo {
+  folderName: string;
+  name: string;
+  versionName: string | null;
+  versionId: number | null;
+  gameMode: number | null;
+  hardcore: boolean;
+  lastPlayedAt: string | null;
+  sizeBytes: number;
+  playtimeSeconds: number;
+  iconDataUrl: string | null;
+}
+
+export interface ServerInfo {
+  address: string;
+  name: string;
+  favorite: boolean;
+  playtimeSeconds: number;
+  lastPlayedAt: string | null;
+  createdAt: string | null;
 }

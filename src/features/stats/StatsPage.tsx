@@ -23,6 +23,7 @@ import {
   formatLongDay,
   formatShortDay,
 } from "../../lib/format";
+import { getLanguage, useT } from "../../lib/i18n";
 import { errorMessage, ipc } from "../../lib/ipc";
 import { useAppStore } from "../../stores/app";
 import { useJobsStore } from "../../stores/jobs";
@@ -106,6 +107,7 @@ const AMBIENT_EMBERS = [
 ] as const;
 
 function StreakCard({ current, best }: { current: number; best: number }) {
+  const t = useT();
   const cardRef = useRef<HTMLDivElement>(null);
   const burstId = useRef(0);
   const timers = useRef<number[]>([]);
@@ -122,16 +124,26 @@ function StreakCard({ current, best }: { current: number; best: number }) {
   const atRecord = active && record > 0 && current >= record;
   const remaining = Math.max(0, record - current);
   const percent = record > 0 ? Math.min(100, Math.round((current / record) * 100)) : 0;
-  const dayWord = (value: number) => (value > 1 ? "jours" : "jour");
+  const daysLabel = (value: number) =>
+    getLanguage() === "en"
+      ? value === 1
+        ? t("jour")
+        : t("jours")
+      : value > 1
+        ? t("jours")
+        : t("jour");
   const message = active
     ? atRecord
       ? record > 1
-        ? "Tu es au niveau de ta série max. Continue demain pour battre le record."
-        : "Première journée de feu. Reviens demain pour lancer la série."
-      : `Encore ${remaining} ${dayWord(remaining)} pour égaler ta série max.`
+        ? t("Tu es au niveau de ta série max. Continue demain pour battre le record.")
+        : t("Première journée de feu. Reviens demain pour lancer la série.")
+      : t("Encore {remaining} {unit} pour égaler ta série max.", {
+          remaining,
+          unit: daysLabel(remaining),
+        })
     : record > 0
-      ? "La flamme est en veille. Joue aujourd'hui pour rallumer la série."
-      : "Aucune série pour l'instant. Joue aujourd'hui pour allumer la flamme.";
+      ? t("La flamme est en veille. Joue aujourd'hui pour rallumer la série.")
+      : t("Aucune série pour l'instant. Joue aujourd'hui pour allumer la flamme.");
 
   function handlePointerMove(event: ReactPointerEvent<HTMLDivElement>) {
     const node = cardRef.current;
@@ -211,11 +223,16 @@ function StreakCard({ current, best }: { current: number; best: number }) {
         <div className="min-w-0">
           <p className="streak-eyebrow">
             <Flame className="h-3.5 w-3.5" />
-            Série actuelle
+            {t("Série actuelle")}
           </p>
           <div className="mt-3 flex flex-wrap items-end gap-x-3 gap-y-1">
             <span className="streak-count">{current}</span>
-            <span className="streak-unit">{dayWord(current)} d'affilée</span>
+            <span className="streak-unit">
+              {t("{count} {unit} d'affilée", {
+                count: current,
+                unit: daysLabel(current),
+              })}
+            </span>
           </div>
           <p className="streak-copy mt-2 max-w-xl">{message}</p>
 
@@ -224,15 +241,19 @@ function StreakCard({ current, best }: { current: number; best: number }) {
               <>
                 <div className="mt-5 flex items-center justify-between gap-3 text-[10.5px] font-medium uppercase tracking-[0.12em]">
                   <span className="streak-progress-label">
-                    Progression vers la série max
+                    {t("Progression vers la série max")}
                   </span>
                   <span className="streak-progress-value tabular-nums">
-                    {current} / {record} {dayWord(record)}
+                    {t("{current} / {record} {unit}", {
+                      current,
+                      record,
+                      unit: daysLabel(record),
+                    })}
                   </span>
                 </div>
                 <div
                   role="progressbar"
-                  aria-label="Progression de la série actuelle vers la série max"
+                  aria-label={t("Progression de la série actuelle vers la série max")}
                   aria-valuemin={0}
                   aria-valuemax={100}
                   aria-valuenow={percent}
@@ -252,7 +273,7 @@ function StreakCard({ current, best }: { current: number; best: number }) {
               )}
             >
               <Sparkles className="h-3 w-3 shrink-0" />
-              Bouge la souris ou touche la carte pour attiser la flamme.
+              {t("Bouge la souris ou touche la carte pour attiser la flamme.")}
             </p>
           </div>
         </div>
@@ -263,15 +284,15 @@ function StreakCard({ current, best }: { current: number; best: number }) {
               <span className="streak-record-icon">
                 <Trophy className="h-3.5 w-3.5" />
               </span>
-              <p className="streak-record-label">Série max</p>
+              <p className="streak-record-label">{t("Série max")}</p>
             </div>
             <p className="streak-record-value mt-2">
-              {record} <span>{dayWord(record)}</span>
+              {record} <span>{daysLabel(record)}</span>
             </p>
             {atRecord && (
               <span className="streak-record-tag mt-2 inline-flex items-center gap-1">
                 <Sparkles className="h-3 w-3" />
-                Record actuel
+                {t("Record actuel")}
               </span>
             )}
           </div>
@@ -374,8 +395,9 @@ function StreakCard({ current, best }: { current: number; best: number }) {
 }
 
 function StatsSkeleton() {
+  const t = useT();
   return (
-    <div className="space-y-5" aria-label="Chargement des statistiques">
+    <div className="space-y-5" aria-label={t("Chargement des statistiques")}>
       <div className="grid gap-4 md:grid-cols-3">
         {Array.from({ length: 3 }, (_, index) => (
           <Card key={index} className="animate-pulse p-5">
@@ -395,6 +417,7 @@ function StatsSkeleton() {
 }
 
 export function StatsPage() {
+  const t = useT();
   const profile = useAppStore((state) => state.activeProfile);
   const settings = useAppStore((state) => state.settings);
   const playerName = profile?.playerName ?? settings.localUsername;
@@ -436,21 +459,30 @@ export function StatsPage() {
   const periodTotal = stats
     ? stats.daily.reduce((sum, day) => sum + day.seconds, 0)
     : 0;
+  const sessionsLabel = (count: number) =>
+    count > 1
+      ? t("{count} parties terminées", { count })
+      : t("{count} partie terminée", { count });
+  const worldsLabel = (count: number) =>
+    count > 1
+      ? t("{count} mondes détectés", { count })
+      : t("{count} monde détecté", { count });
+
   return (
     <div className="space-y-6">
       <header className="flex flex-wrap items-end justify-between gap-4">
         <div>
           <p className="flex items-center gap-2 text-[11px] font-semibold uppercase tracking-[0.2em] text-accent">
             <BarChart3 className="h-3.5 w-3.5" />
-            Progression locale
+            {t("Progression locale")}
           </p>
           <h1 className="mt-1.5 font-display text-2xl font-semibold">
-            Statistiques
+            {t("Statistiques")}
           </h1>
           <p className="mt-1 text-sm text-muted">
-            Les parties de{" "}
-            <span className="font-medium text-text">{playerName}</span>,
-            enregistrées uniquement sur ce PC.
+            {t("Les parties de")}{" "}
+            <span className="font-medium text-text">{playerName}</span>
+            {t(", enregistrées uniquement sur ce PC.")}
           </p>
         </div>
         <Button
@@ -460,29 +492,28 @@ export function StatsPage() {
           disabled={loading || !profile}
         >
           <RefreshCw className={cn("h-3.5 w-3.5", loading && "animate-spin")} />
-          Actualiser
+          {t("Actualiser")}
         </Button>
       </header>
 
       {!profile ? (
         <Card className="p-8 text-center">
           <p className="text-sm text-muted">
-            Aucune version sélectionnée. Choisis une version dans l'onglet
-            Versions pour suivre tes statistiques.
+            {t("Aucune version sélectionnée. Choisis une version dans l'onglet Versions pour suivre tes statistiques.")}
           </p>
         </Card>
       ) : loading && !stats ? (
         <StatsSkeleton />
       ) : error && !stats ? (
         <Card className="border-danger/25 bg-danger/5 p-5">
-          <p className="text-sm text-danger">{error}</p>
+          <p className="text-sm text-danger">{t(error)}</p>
           <Button
             className="mt-4"
             variant="secondary"
             size="sm"
             onClick={() => setReloadKey((value) => value + 1)}
           >
-            Réessayer
+            {t("Réessayer")}
           </Button>
         </Card>
       ) : stats ? (
@@ -499,12 +530,10 @@ export function StatsPage() {
                 </div>
                 <div className="min-w-0 flex-1">
                   <h2 className="font-display text-base font-semibold">
-                    Aucune partie enregistrée pour l'instant
+                    {t("Aucune partie enregistrée pour l'instant")}
                   </h2>
                   <p className="mt-1 text-[12.5px] leading-relaxed text-muted">
-                    Lance Minecraft depuis l'accueil : chaque partie terminée
-                    est comptée ici avec sa durée réelle. Rien n'est envoyé sur
-                    Internet.
+                    {t("Lance Minecraft depuis l'accueil : chaque partie terminée est comptée ici avec sa durée réelle. Rien n'est envoyé sur Internet.")}
                   </p>
                 </div>
                 <Button
@@ -512,7 +541,7 @@ export function StatsPage() {
                   size="sm"
                   onClick={() => navigate("/")}
                 >
-                  Aller à l'accueil
+                  {t("Aller à l'accueil")}
                 </Button>
               </div>
             </Card>
@@ -521,22 +550,22 @@ export function StatsPage() {
           <div className="grid gap-4 md:grid-cols-3">
             <StatCard
               icon={Clock3}
-              label="Temps de jeu total"
+              label={t("Temps de jeu total")}
               value={formatDuration(stats.totalSeconds)}
-              hint={`${stats.totalSessions} partie${stats.totalSessions > 1 ? "s" : ""} terminée${stats.totalSessions > 1 ? "s" : ""}`}
+              hint={sessionsLabel(stats.totalSessions)}
               accent
             />
             <StatCard
               icon={Hourglass}
-              label="Plus longue session"
+              label={t("Plus longue session")}
               value={formatDuration(stats.longestSessionSeconds)}
-              hint="Record personnel"
+              hint={t("Record personnel")}
             />
             <StatCard
               icon={Puzzle}
-              label="Mods installés"
+              label={t("Mods installés")}
               value={String(stats.modsInstalled)}
-              hint={`${stats.worldsCount} monde${stats.worldsCount > 1 ? "s" : ""} détecté${stats.worldsCount > 1 ? "s" : ""}`}
+              hint={worldsLabel(stats.worldsCount)}
             />
           </div>
 
@@ -550,14 +579,16 @@ export function StatsPage() {
               <div className="flex flex-wrap items-start justify-between gap-2">
                 <div>
                   <h2 className="font-display text-base font-semibold">
-                    14 derniers jours
+                    {t("14 derniers jours")}
                   </h2>
                   <p className="mt-0.5 text-[11.5px] text-subtle">
-                    Temps de jeu par jour, heure locale.
+                    {t("Temps de jeu par jour, heure locale.")}
                   </p>
                 </div>
                 <span className="rounded-full border border-line bg-bg/35 px-2.5 py-1 text-[10.5px] font-medium text-muted">
-                  {formatDuration(periodTotal)} sur la période
+                  {t("{duration} sur la période", {
+                    duration: formatDuration(periodTotal),
+                  })}
                 </span>
               </div>
 
@@ -606,10 +637,10 @@ export function StatsPage() {
               <div className="flex items-start justify-between gap-2">
                 <div>
                   <h2 className="font-display text-base font-semibold">
-                    Parties récentes
+                    {t("Parties récentes")}
                   </h2>
                   <p className="mt-0.5 text-[11.5px] text-subtle">
-                    Les 10 dernières sessions terminées.
+                    {t("Les 10 dernières sessions terminées.")}
                   </p>
                 </div>
               </div>
@@ -617,10 +648,10 @@ export function StatsPage() {
                 <div className="mt-5 flex flex-col items-center justify-center rounded-xl border border-dashed border-line px-4 py-8 text-center">
                   <Gamepad2 className="h-6 w-6 text-subtle" />
                   <p className="mt-3 text-sm font-medium">
-                    Aucune partie terminée
+                    {t("Aucune partie terminée")}
                   </p>
                   <p className="mt-1 text-xs leading-relaxed text-subtle">
-                    Les sessions apparaissent ici dès que Minecraft se ferme.
+                    {t("Les sessions apparaissent ici dès que Minecraft se ferme.")}
                   </p>
                 </div>
               ) : (
@@ -637,8 +668,8 @@ export function StatsPage() {
                         )}
                         title={
                           session.ok
-                            ? "Fermeture normale"
-                            : "Fermeture avec erreur ou annulation"
+                            ? t("Fermeture normale")
+                            : t("Fermeture avec erreur ou annulation")
                         }
                       />
                       <div className="min-w-0 flex-1">

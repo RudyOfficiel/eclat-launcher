@@ -1,6 +1,8 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import {
+  Check,
   CircleAlert,
+  Download,
   Loader2,
   PackageOpen,
   Puzzle,
@@ -12,7 +14,6 @@ import {
 import { motion } from "motion/react";
 import {
   addToSet,
-  formatBytes,
   mergeHits,
   ProjectResultRow,
   removeFromSet,
@@ -29,11 +30,14 @@ import {
   DialogTitle,
 } from "../../components/ui/Dialog";
 import { Input } from "../../components/ui/Input";
+import { formatBytes } from "../../lib/format";
+import { useT } from "../../lib/i18n";
 import { errorMessage, isTauri } from "../../lib/ipc";
 import {
   modsIpc,
   type InstalledMod,
   type ModSearchHit,
+  type ModUpdatesReport,
 } from "../../lib/ipcMods";
 import { useAppStore } from "../../stores/app";
 import { useJobsStore } from "../../stores/jobs";
@@ -43,6 +47,7 @@ import { loaderLabels, type LoaderKind } from "../../types";
 const supportedLoaders: LoaderKind[] = ["fabric", "quilt", "forge", "neoforge"];
 
 export function ModsPage() {
+  const tText = useT();
   const activeProfile = useAppStore((state) => state.activeProfile);
   const push = useToastStore((state) => state.push);
   const jobs = useJobsStore((state) => state.jobs);
@@ -67,15 +72,37 @@ export function ModsPage() {
   const [removingProjects, setRemovingProjects] = useState<Set<string>>(new Set());
   const [pendingRemoval, setPendingRemoval] = useState<InstalledMod | null>(null);
 
+  const [updateReport, setUpdateReport] = useState<ModUpdatesReport | null>(null);
+  const [updatesChecking, setUpdatesChecking] = useState(false);
+  const [updatesError, setUpdatesError] = useState<string | null>(null);
+  const [updatingProjects, setUpdatingProjects] = useState<Set<string>>(new Set());
+  const [bulkUpdating, setBulkUpdating] = useState<{
+    done: number;
+    total: number;
+  } | null>(null);
+  const updateSeq = useRef(0);
+
   const activeProfileId = activeProfile?.id ?? null;
   const supported = activeProfile
     ? supportedLoaders.includes(activeProfile.loader)
     : false;
-  const mutationBusy = busyProjects.size > 0 || removingProjects.size > 0;
+  const mutationBusy =
+    busyProjects.size > 0 ||
+    removingProjects.size > 0 ||
+    updatingProjects.size > 0 ||
+    bulkUpdating !== null;
 
   const installedIds = useMemo(
     () => new Set(installed.map((mod) => mod.projectId)),
     [installed],
+  );
+
+  const updateMap = useMemo(
+    () =>
+      new Map(
+        (updateReport?.updates ?? []).map((entry) => [entry.projectId, entry]),
+      ),
+    [updateReport],
   );
 
   // Changement de version : on vide immédiatement l'ancienne liste et on ignore
@@ -110,6 +137,45 @@ export function ModsPage() {
     activeProfile && supported
       ? `${activeProfile.id}|${activeProfile.mcVersion}|${activeProfile.loader}`
       : null;
+
+  // Vérification des mises à jour dès que la version ou le chargeur change.
+  useEffect(() => {
+    updateSeq.current += 1;
+    setUpdateReport(null);
+    setUpdatesError(null);
+    setUpdatesChecking(false);
+    setUpdatingProjects(new Set());
+    setBulkUpdating(null);
+    if (!featuredKey) return;
+    void checkUpdates();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [featuredKey]);
+
+  async function checkUpdates(profileIdArg?: string) {
+    const profile = useAppStore.getState().activeProfile;
+    const profileId = profileIdArg ?? profile?.id;
+    if (!profileId || !profile || !supportedLoaders.includes(profile.loader)) {
+      setUpdateReport(null);
+      setUpdatesError(null);
+      setUpdatesChecking(false);
+      return;
+    }
+    const seq = ++updateSeq.current;
+    setUpdatesChecking(true);
+    setUpdatesError(null);
+    try {
+      const report = await modsIpc.checkUpdates(profileId);
+      if (updateSeq.current !== seq) return;
+      if (useAppStore.getState().activeProfile?.id !== profileId) return;
+      setUpdateReport(report);
+    } catch (err) {
+      if (updateSeq.current !== seq) return;
+      if (useAppStore.getState().activeProfile?.id !== profileId) return;
+      setUpdatesError(errorMessage(err));
+    } finally {
+      if (updateSeq.current === seq) setUpdatesChecking(false);
+    }
+  }
 
   // Sans recherche, l'onglet met en avant les mods les plus téléchargés de
   // Modrinth compatibles avec la version sélectionnée.
@@ -215,24 +281,27 @@ export function ModsPage() {
       const extra = report.dependencies.length;
       push({
         tone: report.unresolved.length > 0 ? "info" : "success",
-        title: `${report.installed.name} installé`,
+        title: tText("{name} installé", { name: report.installed.name }),
         message:
           extra > 0
-            ? `${extra} dépendance${extra > 1 ? "s" : ""} requise${extra > 1 ? "s" : ""} installée${extra > 1 ? "s" : ""}.`
-            : "Le fichier est vérifié et placé dans le dossier mods de la version.",
+            ? extra === 1
+              ? tText("1 dépendance requise installée.")
+              : tText("{count} dépendances requises installées.", { count: extra })
+            : tText("Le fichier est vérifié et placé dans le dossier mods de la version."),
       });
       if (report.unresolved.length > 0) {
         push({
           tone: "error",
-          title: "Dépendances incomplètes",
+          title: tText("Dépendances incomplètes"),
           message: report.unresolved.join(" · "),
         });
       }
       await refreshInstalled(profileId);
+      await checkUpdates(profileId);
     } catch (err) {
       push({
         tone: "error",
-        title: "Installation impossible",
+        title: tText("Installation impossible"),
         message: errorMessage(err),
       });
       // Une dépendance ou un fichier a pu être installé avant l'échec :
@@ -252,30 +321,121 @@ export function ModsPage() {
       if (removed) {
         push({
           tone: "success",
-          title: `${mod.name} supprimé`,
+          title: tText("{name} supprimé", { name: mod.name }),
           message: mod.present
-            ? "Le fichier a été retiré du dossier mods."
-            : "Le fichier était déjà absent. L'entrée a été retirée.",
+            ? tText("Le fichier a été retiré du dossier mods.")
+            : tText("Le fichier était déjà absent. L'entrée a été retirée."),
         });
       } else {
         push({
           tone: "info",
-          title: "Mod déjà retiré",
-          message: `${mod.name} ne figure plus dans la liste des mods suivis.`,
+          title: tText("Mod déjà retiré"),
+          message: tText("{name} ne figure plus dans la liste des mods suivis.", {
+            name: mod.name,
+          }),
         });
-     }
+      }
       setPendingRemoval(null);
       await refreshInstalled(profileId);
+      await checkUpdates(profileId);
     } catch (err) {
       push({
         tone: "error",
-        title: "Suppression impossible",
+        title: tText("Suppression impossible"),
         message: errorMessage(err),
       });
     } finally {
       setRemovingProjects((current) => removeFromSet(current, mod.projectId));
     }
   }
+
+  async function updateMod(mod: { projectId: string; name: string }) {
+    const profile = useAppStore.getState().activeProfile;
+    if (!profile || jobsActive || mutationBusy) return;
+    const profileId = profile.id;
+    setUpdatingProjects((current) => addToSet(current, mod.projectId));
+    try {
+      await modsIpc.update(profileId, mod.projectId);
+      if (useAppStore.getState().activeProfile?.id !== profileId) return;
+      push({
+        tone: "success",
+        title: tText("{name} mis à jour", { name: mod.name }),
+        message: tText("Le nouveau fichier est vérifié et installé."),
+      });
+      await refreshInstalled(profileId);
+      await checkUpdates(profileId);
+    } catch (err) {
+      if (useAppStore.getState().activeProfile?.id !== profileId) return;
+      push({
+        tone: "error",
+        title: tText("Mise à jour impossible"),
+        message: errorMessage(err),
+      });
+      await refreshInstalled(profileId);
+    } finally {
+      setUpdatingProjects((current) => removeFromSet(current, mod.projectId));
+    }
+  }
+
+  async function updateAll() {
+    const profile = useAppStore.getState().activeProfile;
+    if (!profile || jobsActive || mutationBusy) return;
+    const targets = (updateReport?.updates ?? []).filter(
+      (entry) => entry.status === "update",
+    );
+    if (targets.length === 0) return;
+    const profileId = profile.id;
+    const total = targets.length;
+    let updatedCount = 0;
+    const failures: { name: string; message: string }[] = [];
+    setBulkUpdating({ done: 0, total });
+    for (let index = 0; index < targets.length; index += 1) {
+      const target = targets[index];
+      if (useAppStore.getState().activeProfile?.id !== profileId) break;
+      setUpdatingProjects((current) => addToSet(current, target.projectId));
+      setBulkUpdating({ done: index, total });
+      try {
+        await modsIpc.update(profileId, target.projectId);
+        updatedCount += 1;
+      } catch (err) {
+        failures.push({ name: target.name, message: errorMessage(err) });
+      } finally {
+        setUpdatingProjects((current) => removeFromSet(current, target.projectId));
+      }
+      setBulkUpdating({ done: index + 1, total });
+    }
+    setBulkUpdating(null);
+    if (useAppStore.getState().activeProfile?.id !== profileId) return;
+    const summary =
+      updatedCount === 1
+        ? tText("1 mod mis à jour.")
+        : tText("{count} mods mis à jour.", { count: updatedCount });
+    if (failures.length === 0) {
+      push({
+        tone: "success",
+        title: tText("Mods mis à jour"),
+        message: summary,
+      });
+    } else {
+      const failureCount =
+        failures.length === 1
+          ? tText("1 échec")
+          : tText("{count} échecs", { count: failures.length });
+      push({
+        tone: updatedCount > 0 ? "info" : "error",
+        title:
+          updatedCount > 0
+            ? tText("Mises à jour incomplètes")
+            : tText("Mise à jour impossible"),
+        message: `${summary} ${failureCount} · ${failures[0].name} : ${failures[0].message}`,
+      });
+    }
+    await refreshInstalled(profileId);
+    await checkUpdates(profileId);
+  }
+
+  const updatesBusy = updatingProjects.size > 0 || bulkUpdating !== null;
+  const updateCount = updateReport?.updateCount ?? 0;
 
   return (
     <motion.div
@@ -293,10 +453,9 @@ export function ModsPage() {
             <Badge variant="accent">Modrinth</Badge>
           </div>
           <p className="mt-2 max-w-2xl text-sm leading-relaxed text-muted">
-            Mods réels sur Modrinth. Sans recherche, les plus téléchargés pour
-            ta version s'affichent. Chaque fichier est vérifié par SHA-1, les
-            dépendances requises sont installées et le dossier mods de ta
-            version reste suivi par Éclat.
+            {tText(
+              "Mods réels sur Modrinth. Sans recherche, les plus téléchargés pour ta version s'affichent. Chaque fichier est vérifié par SHA-1, les dépendances requises sont installées et le dossier mods de ta version reste suivi par Éclat.",
+            )}
           </p>
         </div>
       </header>
@@ -304,8 +463,9 @@ export function ModsPage() {
       {!activeProfile && (
         <Card className="border-warning/25 bg-warning/5 p-4">
           <p className="text-[12.5px] leading-relaxed text-warning">
-            Aucune version sélectionnée. Choisis une version dans l'onglet
-            Versions pour installer des mods.
+            {tText(
+              "Aucune version sélectionnée. Choisis une version dans l'onglet Versions pour installer des mods.",
+            )}
           </p>
         </Card>
       )}
@@ -313,10 +473,10 @@ export function ModsPage() {
       {activeProfile && !supported && (
         <Card className="border-warning/25 bg-warning/5 p-4">
           <p className="text-[12.5px] leading-relaxed text-warning">
-            La version sélectionnée utilise{" "}
-            {loaderLabels[activeProfile.loader]}. Les mods demandent un loader :
-            Fabric, Quilt, Forge ou NeoForge. Choisis un type de version avec un
-            loader dans l'onglet Versions pour installer des mods.
+            {tText(
+              "La version sélectionnée utilise {loader}. Les mods demandent un loader : Fabric, Quilt, Forge ou NeoForge. Choisis un type de version avec un loader dans l'onglet Versions pour installer des mods.",
+              { loader: loaderLabels[activeProfile.loader] },
+            )}
           </p>
         </Card>
       )}
@@ -324,8 +484,9 @@ export function ModsPage() {
       {activeProfile && jobsActive && (
         <Card className="border-warning/25 bg-warning/5 p-4">
           <p className="text-[12.5px] leading-relaxed text-warning">
-            Une partie ou une installation est en cours. Attends la fin avant
-            d'installer ou de supprimer un mod.
+            {tText(
+              "Une partie ou une installation est en cours. Attends la fin avant d'installer ou de supprimer un mod.",
+            )}
           </p>
         </Card>
       )}
@@ -334,7 +495,7 @@ export function ModsPage() {
         <Card className="flex flex-wrap items-center gap-x-6 gap-y-2 p-4">
           <div>
             <p className="text-[10px] font-semibold uppercase tracking-[0.18em] text-subtle">
-              Version sélectionnée
+              {tText("Version sélectionnée")}
             </p>
             <p className="mt-1 text-[13px] font-medium text-text">
               {activeProfile.mcVersion}
@@ -343,11 +504,13 @@ export function ModsPage() {
           <div className="flex flex-wrap gap-1.5">
             <Badge>{loaderLabels[activeProfile.loader]}</Badge>
             <Badge variant={supported ? "success" : "warning"}>
-              {supported ? "Mods possibles" : "Mods indisponibles"}
+              {supported ? tText("Mods possibles") : tText("Mods indisponibles")}
             </Badge>
           </div>
           <p className="ml-auto text-[11.5px] text-subtle">
-            Dossier des mods : instances/{activeProfile.id}/mods
+            {tText("Dossier des mods : instances/{id}/mods", {
+              id: activeProfile.id,
+            })}
           </p>
         </Card>
       )}
@@ -355,9 +518,9 @@ export function ModsPage() {
       {!isTauri && (
         <Card className="border-warning/25 bg-warning/5 p-4">
           <p className="text-[12.5px] leading-relaxed text-warning">
-            Aperçu navigateur : la recherche interroge la vraie API Modrinth.
-            L'installation et la suppression réelles nécessitent l'application
-            Windows.
+            {tText(
+              "Aperçu navigateur : la recherche interroge la vraie API Modrinth. L'installation et la suppression réelles nécessitent l'application Windows.",
+            )}
           </p>
         </Card>
       )}
@@ -378,7 +541,7 @@ export function ModsPage() {
               placeholder="Sodium, Iris, Lithium…"
               className="pl-9"
               disabled={!activeProfile || !supported || loading}
-              aria-label="Rechercher un mod sur Modrinth"
+              aria-label={tText("Rechercher un mod sur Modrinth")}
             />
           </div>
           <Button
@@ -391,16 +554,18 @@ export function ModsPage() {
             ) : (
               <Search className="h-4 w-4" />
             )}
-            Chercher
+            {tText("Chercher")}
           </Button>
         </form>
 
         <p className="mt-3 text-[11.5px] leading-relaxed text-subtle">
-          Filtres appliqués automatiquement : version{" "}
-          {activeProfile?.mcVersion ?? "—"}, chargeur{" "}
-          {activeProfile ? loaderLabels[activeProfile.loader] : "—"}, type mod.
-          Laisse le champ vide puis clique sur Chercher pour revenir aux mods
-          les plus téléchargés. Rien n'est inventé : tout vient de Modrinth.
+          {tText(
+            "Filtres appliqués automatiquement : version {version}, chargeur {loader}, type mod. Laisse le champ vide puis clique sur Chercher pour revenir aux mods les plus téléchargés. Rien n'est inventé : tout vient de Modrinth.",
+            {
+              version: activeProfile?.mcVersion ?? "—",
+              loader: activeProfile ? loaderLabels[activeProfile.loader] : "—",
+            },
+          )}
         </p>
 
         {error && (
@@ -416,8 +581,10 @@ export function ModsPage() {
         {loading && hits.length === 0 && (
           <div className="mt-4 flex items-center justify-center gap-2 rounded-xl border border-dashed border-line px-4 py-8 text-xs text-muted">
             <Loader2 className="h-4 w-4 animate-spin text-accent" />
-            Chargement des mods pour Minecraft {activeProfile?.mcVersion} ·{" "}
-            {activeProfile ? loaderLabels[activeProfile.loader] : ""}…
+            {tText("Chargement des mods pour Minecraft {version} · {loader}…", {
+              version: activeProfile?.mcVersion ?? "—",
+              loader: activeProfile ? loaderLabels[activeProfile.loader] : "—",
+            })}
           </div>
         )}
 
@@ -434,15 +601,34 @@ export function ModsPage() {
               <div>
                 <p className="text-[13px] font-medium text-text">
                   {submittedQuery
-                    ? `Résultats pour « ${submittedQuery} »`
-                    : "Les mods les plus téléchargés"}
+                    ? tText("Résultats pour « {query} »", { query: submittedQuery })
+                    : tText("Les mods les plus téléchargés")}
                 </p>
                 <p className="mt-0.5 text-[11.5px] leading-relaxed text-subtle">
-                  {total} mod{total > 1 ? "s" : ""} compatible
-                  {total > 1 ? "s" : ""} avec Minecraft{" "}
-                  {activeProfile?.mcVersion} ·{" "}
-                  {activeProfile ? loaderLabels[activeProfile.loader] : ""}
-                  {submittedQuery ? "" : " · classés par téléchargements sur Modrinth"}
+                  {total === 1
+                    ? tText(
+                        "{count} mod compatible avec Minecraft {version} · {loader}",
+                        {
+                          count: total,
+                          version: activeProfile?.mcVersion ?? "—",
+                          loader: activeProfile
+                            ? loaderLabels[activeProfile.loader]
+                            : "—",
+                        },
+                      )
+                    : tText(
+                        "{count} mods compatibles avec Minecraft {version} · {loader}",
+                        {
+                          count: total,
+                          version: activeProfile?.mcVersion ?? "—",
+                          loader: activeProfile
+                            ? loaderLabels[activeProfile.loader]
+                            : "—",
+                        },
+                      )}
+                  {submittedQuery
+                    ? ""
+                    : tText(" · classés par téléchargements sur Modrinth")}
                 </p>
               </div>
             </div>
@@ -453,7 +639,7 @@ export function ModsPage() {
               disabled={loading}
             >
               <RefreshCw className={loading ? "h-3.5 w-3.5 animate-spin" : "h-3.5 w-3.5"} />
-              Actualiser
+              {tText("Actualiser")}
             </Button>
           </div>
         )}
@@ -461,10 +647,11 @@ export function ModsPage() {
         {hits.length === 0 && !loading && !error && featuredKey && (
           <div className="mt-4 flex flex-col items-center justify-center rounded-xl border border-dashed border-line px-4 py-10 text-center">
             <PackageOpen className="h-6 w-6 text-subtle" />
-            <p className="mt-3 text-sm font-medium">Aucun mod trouvé</p>
+            <p className="mt-3 text-sm font-medium">{tText("Aucun mod trouvé")}</p>
             <p className="mt-1 max-w-sm text-xs leading-relaxed text-subtle">
-              Aucun mod n'est publié pour cette version et ce chargeur. Essaie
-              une autre version de Minecraft ou un autre loader.
+              {tText(
+                "Aucun mod n'est publié pour cette version et ce chargeur. Essaie une autre version de Minecraft ou un autre loader.",
+              )}
             </p>
           </div>
         )}
@@ -472,11 +659,11 @@ export function ModsPage() {
         {hits.length === 0 && !loading && !error && !featuredKey && (
           <div className="mt-4 flex flex-col items-center justify-center rounded-xl border border-dashed border-line px-4 py-10 text-center">
             <PackageOpen className="h-6 w-6 text-subtle" />
-            <p className="mt-3 text-sm font-medium">Aucun résultat affiché</p>
+            <p className="mt-3 text-sm font-medium">{tText("Aucun résultat affiché")}</p>
             <p className="mt-1 max-w-sm text-xs leading-relaxed text-subtle">
-              Choisis une version avec un loader (Fabric, Quilt, Forge ou
-              NeoForge) dans l'onglet Versions pour voir les mods les plus
-              téléchargés.
+              {tText(
+                "Choisis une version avec un loader (Fabric, Quilt, Forge ou NeoForge) dans l'onglet Versions pour voir les mods les plus téléchargés.",
+              )}
             </p>
           </div>
         )}
@@ -504,7 +691,7 @@ export function ModsPage() {
               onClick={() => void search(nextOffset, submittedQuery)}
             >
               {loadingMore && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
-              Voir plus
+              {tText("Voir plus")}
             </Button>
           </div>
         )}
@@ -514,16 +701,18 @@ export function ModsPage() {
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div>
             <h2 className="font-display text-base font-semibold">
-              Mods installés
+              {tText("Mods installés")}
             </h2>
             <p className="mt-1 text-xs text-muted">
               {!activeProfile
-                ? "Aucune version sélectionnée."
+                ? tText("Aucune version sélectionnée.")
                 : installedLoading
-                  ? "Lecture du dossier mods…"
+                  ? tText("Lecture du dossier mods…")
                   : installed.length === 0
-                    ? "Aucun mod suivi par Éclat pour cette version."
-                    : `${installed.length} mod${installed.length > 1 ? "s" : ""} suivi${installed.length > 1 ? "s" : ""}.`}
+                    ? tText("Aucun mod suivi par Éclat pour cette version.")
+                    : installed.length === 1
+                      ? tText("1 mod suivi.")
+                      : tText("{count} mods suivis.", { count: installed.length })}
             </p>
           </div>
           <Button
@@ -535,9 +724,153 @@ export function ModsPage() {
             <RefreshCw
               className={installedLoading ? "h-3.5 w-3.5 animate-spin" : "h-3.5 w-3.5"}
             />
-            Vérifier
+            {tText("Vérifier")}
           </Button>
         </div>
+
+        {activeProfile &&
+          supported &&
+          (installed.length > 0 || updateReport !== null || updatesChecking) && (
+            <div className="mt-4 space-y-2">
+              {updateReport && updateCount > 0 && (
+                <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-accent/30 bg-accent-soft/60 p-3.5">
+                  <div className="flex items-start gap-2.5">
+                    <span className="grid h-8 w-8 shrink-0 place-items-center rounded-lg border border-accent/25 bg-accent/10 text-accent">
+                      <Download className="h-4 w-4" />
+                    </span>
+                    <div>
+                      <p className="text-[13px] font-medium text-text">
+                        {updateCount === 1
+                          ? tText("1 mise à jour disponible")
+                          : tText("{count} mises à jour disponibles", {
+                              count: updateCount,
+                            })}
+                      </p>
+                      {(updateReport.incompatibleCount > 0 || updatesError) && (
+                        <p className="mt-0.5 text-[11.5px] leading-relaxed text-subtle">
+                          {updatesError
+                            ? tText("Dernière vérification impossible : {message}", {
+                                message: updatesError,
+                              })
+                            : updateReport.incompatibleCount === 1
+                              ? tText(
+                                  "1 mod n'est pas compatible avec la version ou le chargeur sélectionné.",
+                                )
+                              : tText(
+                                  "{count} mods ne sont pas compatibles avec la version ou le chargeur sélectionné.",
+                                  { count: updateReport.incompatibleCount },
+                                )}
+                        </p>
+                      )}
+                    </div>
+                  </div>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <Button
+                      size="sm"
+                      variant="ghost"
+                      onClick={() => void checkUpdates()}
+                      disabled={updatesChecking || updatesBusy || jobsActive}
+                    >
+                      <RefreshCw
+                        className={
+                          updatesChecking ? "h-3.5 w-3.5 animate-spin" : "h-3.5 w-3.5"
+                        }
+                      />
+                      {tText("Vérifier les mises à jour")}
+                    </Button>
+                    <Button
+                      size="sm"
+                      variant="primary"
+                      onClick={() => void updateAll()}
+                      disabled={jobsActive || updatesBusy || mutationBusy}
+                    >
+                      {bulkUpdating ? (
+                        <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                      ) : (
+                        <Download className="h-3.5 w-3.5" />
+                      )}
+                      {bulkUpdating
+                        ? tText("Mise à jour {done} / {total}…", {
+                            done: bulkUpdating.done,
+                            total: bulkUpdating.total,
+                          })
+                        : tText("Tout mettre à jour")}
+                    </Button>
+                  </div>
+                </div>
+              )}
+
+              {updateReport &&
+                updateReport.checked > 0 &&
+                updateCount === 0 &&
+                installed.length > 0 && (
+                  <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-line bg-bg/35 px-3.5 py-2.5">
+                    <p className="flex flex-wrap items-center gap-1.5 text-[11.5px] text-subtle">
+                      {updatesChecking ? (
+                        <Loader2 className="h-3.5 w-3.5 animate-spin text-accent" />
+                      ) : (
+                        <Check className="h-3.5 w-3.5 text-success" />
+                      )}
+                      {updatesChecking
+                        ? tText("Vérification des mises à jour…")
+                        : tText("Tous les mods sont à jour.")}
+                      {updateReport.incompatibleCount > 0 && !updatesChecking && (
+                        <span>
+                          ·{" "}
+                          {updateReport.incompatibleCount === 1
+                            ? tText("1 mod incompatible")
+                            : tText("{count} mods incompatibles", {
+                                count: updateReport.incompatibleCount,
+                              })}
+                        </span>
+                      )}
+                    </p>
+                    <Button
+                      size="sm"
+                      variant="ghost"
+                      onClick={() => void checkUpdates()}
+                      disabled={updatesChecking || updatesBusy || jobsActive}
+                    >
+                      <RefreshCw
+                        className={
+                          updatesChecking ? "h-3.5 w-3.5 animate-spin" : "h-3.5 w-3.5"
+                        }
+                      />
+                      {tText("Vérifier les mises à jour")}
+                    </Button>
+                  </div>
+                )}
+
+              {updatesChecking && !updateReport && (
+                <div className="flex items-center gap-2 rounded-xl border border-line bg-bg/35 px-3.5 py-2.5 text-[11.5px] text-subtle">
+                  <Loader2 className="h-3.5 w-3.5 animate-spin text-accent" />
+                  {tText("Vérification des mises à jour…")}
+                </div>
+              )}
+
+              {updatesError && !updateReport && (
+                <div
+                  role="alert"
+                  className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-warning/25 bg-warning/5 px-3.5 py-2.5 text-[11.5px] text-warning"
+                >
+                  <span className="flex items-start gap-2">
+                    <CircleAlert className="mt-0.5 h-3.5 w-3.5 shrink-0" />
+                    {tText("Vérification des mises à jour impossible : {message}", {
+                      message: updatesError,
+                    })}
+                  </span>
+                  <Button
+                    size="sm"
+                    variant="ghost"
+                    onClick={() => void checkUpdates()}
+                    disabled={updatesChecking || jobsActive}
+                  >
+                    {tText("Réessayer")}
+                  </Button>
+                </div>
+              )}
+            </div>
+          )}
 
         {installedError && (
           <div
@@ -554,69 +887,128 @@ export function ModsPage() {
             <Puzzle className="h-6 w-6 text-subtle" />
             <p className="mt-3 text-sm font-medium">
               {!activeProfile
-                ? "Aucune version sélectionnée"
+                ? tText("Aucune version sélectionnée")
                 : !supported
-                  ? "Cette version n'accepte pas de mods"
+                  ? tText("Cette version n'accepte pas de mods")
                   : installedLoading
-                    ? "Chargement des mods installés…"
-                    : "Aucun mod installé"}
+                    ? tText("Chargement des mods installés…")
+                    : tText("Aucun mod installé")}
             </p>
             <p className="mt-1 max-w-sm text-xs leading-relaxed text-subtle">
               {!activeProfile
-                ? "Choisis une version dans l'onglet Versions pour installer des mods."
+                ? tText("Choisis une version dans l'onglet Versions pour installer des mods.")
                 : !supported
-                  ? "Choisis une version Fabric, Quilt, Forge ou NeoForge dans l'onglet Versions pour installer des mods."
+                  ? tText(
+                      "Choisis une version Fabric, Quilt, Forge ou NeoForge dans l'onglet Versions pour installer des mods.",
+                    )
                   : installedLoading
-                    ? "La liste arrive dès que le dossier mods a été lu."
-                    : "Cherche un mod ci-dessus. Il sera placé dans le dossier mods de la version sélectionnée."}
+                    ? tText("La liste arrive dès que le dossier mods a été lu.")
+                    : tText(
+                        "Cherche un mod ci-dessus. Il sera placé dans le dossier mods de la version sélectionnée.",
+                      )}
             </p>
           </div>
         ) : (
           <div className="mt-4 space-y-2">
-            {installed.map((mod) => (
-              <div
-                key={mod.projectId}
-                className="flex flex-wrap items-center gap-3 rounded-xl border border-line bg-bg/35 p-3"
-              >
-                <div className="grid h-9 w-9 shrink-0 place-items-center rounded-lg border border-line bg-panel text-subtle">
-                  <Puzzle className="h-4 w-4" />
-                </div>
-                <div className="min-w-0 flex-1">
-                  <div className="flex flex-wrap items-center gap-2">
-                    <p className="truncate text-[13px] font-medium">{mod.name}</p>
-                    {!mod.present && (
-                      <Badge variant="danger">Fichier manquant</Badge>
+            {installed.map((mod) => {
+              const info = updateMap.get(mod.projectId);
+              const updating = updatingProjects.has(mod.projectId);
+              return (
+                <div
+                  key={mod.projectId}
+                  className="flex flex-wrap items-center gap-3 rounded-xl border border-line bg-bg/35 p-3"
+                >
+                  <div className="grid h-9 w-9 shrink-0 place-items-center rounded-lg border border-line bg-panel text-subtle">
+                    <Puzzle className="h-4 w-4" />
+                  </div>
+                  <div className="min-w-0 flex-1">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <p className="truncate text-[13px] font-medium">{mod.name}</p>
+                      {!mod.present && (
+                        <Badge variant="danger">{tText("Fichier manquant")}</Badge>
+                      )}
+                      {info?.status === "update" && (
+                        <Badge variant="accent">{tText("Mise à jour disponible")}</Badge>
+                      )}
+                      {info?.status === "latest" && (
+                        <Badge variant="success">{tText("À jour")}</Badge>
+                      )}
+                      {info?.status === "incompatible" && (
+                        <Badge variant="warning">{tText("Incompatible")}</Badge>
+                      )}
+                    </div>
+                    <p className="mt-0.5 truncate font-mono text-[11px] text-subtle">
+                      {mod.filename}
+                    </p>
+                    {info?.status === "update" &&
+                      info.latestVersionNumber && (
+                        <p className="mt-0.5 text-[11px] text-accent">
+                          {tText("Version {version} disponible", {
+                            version: info.latestVersionNumber,
+                          })}
+                        </p>
+                      )}
+                    {info?.status === "incompatible" && (
+                      <p className="mt-0.5 text-[11px] leading-relaxed text-warning">
+                        {tText("Incompatible avec la version ou le chargeur sélectionné.")}
+                      </p>
+                    )}
+                    {info?.status === "unavailable" && (
+                      <p className="mt-0.5 text-[11px] text-subtle">
+                        {tText("Vérification impossible")}
+                      </p>
                     )}
                   </div>
-                  <p className="mt-0.5 truncate font-mono text-[11px] text-subtle">
-                    {mod.filename}
-                  </p>
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    <Badge variant="outline">{mod.loader}</Badge>
+                    <Badge variant="outline">{formatBytes(mod.sizeBytes)}</Badge>
+                  </div>
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    {info?.status === "update" && (
+                      <Button
+                        size="sm"
+                        variant="primary"
+                        disabled={
+                          jobsActive ||
+                          mutationBusy ||
+                          removingProjects.has(mod.projectId) ||
+                          !mod.present
+                        }
+                        onClick={() => void updateMod(mod)}
+                        title={tText("Installer la dernière version compatible")}
+                        aria-label={tText("Mettre à jour {name}", { name: mod.name })}
+                      >
+                        {updating ? (
+                          <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                        ) : (
+                          <Download className="h-3.5 w-3.5" />
+                        )}
+                        {updating ? tText("Mise à jour…") : tText("Mettre à jour")}
+                      </Button>
+                    )}
+                    <Button
+                      size="sm"
+                      variant="danger"
+                      disabled={
+                        jobsActive ||
+                        mutationBusy ||
+                        removingProjects.has(mod.projectId)
+                      }
+                      onClick={() => setPendingRemoval(mod)}
+                      title={tText("Supprimer ce mod et son fichier")}
+                      aria-label={tText("Supprimer {name}", { name: mod.name })}
+                    >
+                      {removingProjects.has(mod.projectId) ? (
+                        <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                      ) : (
+                        <Trash2 className="h-3.5 w-3.5" />
+                      )}
+                      {tText("Supprimer")}
+                    </Button>
+                  </div>
                 </div>
-                <div className="flex flex-wrap items-center gap-1.5">
-                  <Badge variant="outline">{mod.loader}</Badge>
-                  <Badge variant="outline">{formatBytes(mod.sizeBytes)}</Badge>
-                </div>
-                <Button
-                  size="sm"
-                  variant="danger"
-                  disabled={
-                    jobsActive ||
-                    mutationBusy ||
-                    removingProjects.has(mod.projectId)
-                  }
-                  onClick={() => setPendingRemoval(mod)}
-                  title="Supprimer ce mod et son fichier"
-                  aria-label={`Supprimer ${mod.name}`}
-                >
-                  {removingProjects.has(mod.projectId) ? (
-                    <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                  ) : (
-                    <Trash2 className="h-3.5 w-3.5" />
-                  )}
-                  Supprimer
-                </Button>
-              </div>
-            ))}
+              );
+            })}
           </div>
         )}
       </Card>
@@ -628,18 +1020,20 @@ export function ModsPage() {
         }}
       >
         <DialogContent>
-          <Badge variant="danger">Suppression</Badge>
+          <Badge variant="danger">{tText("Suppression")}</Badge>
           <DialogTitle className="mt-3 font-display text-xl font-semibold">
-            Supprimer ce mod ?
+            {tText("Supprimer ce mod ?")}
           </DialogTitle>
           <DialogDescription className="mt-2 text-sm leading-relaxed">
-            Le fichier {pendingRemoval?.filename} sera retiré du dossier mods
-            de la version sélectionnée. Cette action ne peut pas être annulée.
+            {tText(
+              "Le fichier {filename} sera retiré du dossier mods de la version sélectionnée. Cette action ne peut pas être annulée.",
+              { filename: pendingRemoval?.filename ?? "" },
+            )}
           </DialogDescription>
           <DialogActions>
             <DialogClose asChild>
               <Button variant="ghost" disabled={mutationBusy}>
-                Annuler
+                {tText("Annuler")}
               </Button>
             </DialogClose>
             <Button
@@ -652,7 +1046,7 @@ export function ModsPage() {
               {pendingRemoval && removingProjects.has(pendingRemoval.projectId) && (
                 <Loader2 className="h-4 w-4 animate-spin" />
               )}
-              Supprimer
+              {tText("Supprimer")}
             </Button>
           </DialogActions>
         </DialogContent>

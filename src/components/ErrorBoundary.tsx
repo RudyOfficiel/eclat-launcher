@@ -1,6 +1,7 @@
 import type { ErrorInfo, ReactNode } from "react";
 import { Component } from "react";
 import { CircleAlert } from "lucide-react";
+import { t } from "../lib/i18n";
 import { Button } from "./ui/Button";
 import { Card } from "./ui/Card";
 
@@ -31,16 +32,16 @@ export class ErrorBoundary extends Component<
               <CircleAlert className="h-5 w-5" />
             </div>
             <h1 className="mt-4 font-display text-lg font-semibold">
-              L'interface a rencontré une erreur
+              {t("L'interface a rencontré une erreur")}
             </h1>
             <p className="mt-2 text-sm leading-relaxed text-muted">
-              Une erreur inattendue a interrompu l'affichage. Recharge
-              l'interface pour continuer. Tes réglages et tes fichiers ne sont
-              pas modifiés.
+              {t(
+                "Une erreur inattendue a interrompu l'affichage. Recharge l'interface pour continuer. Tes réglages et tes fichiers ne sont pas modifiés.",
+              )}
             </p>
             <details className="mt-4 rounded-lg border border-line bg-bg/50 p-3">
               <summary className="cursor-pointer text-[11.5px] font-medium text-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/60">
-                Détails techniques
+                {t("Détails techniques")}
               </summary>
               <pre className="mt-2 max-h-40 overflow-auto whitespace-pre-wrap break-words text-[11px] leading-relaxed text-subtle">
                 {this.state.error.message}
@@ -48,7 +49,7 @@ export class ErrorBoundary extends Component<
               </pre>
             </details>
             <Button className="mt-5" onClick={() => window.location.reload()}>
-              Recharger l'interface
+              {t("Recharger l'interface")}
             </Button>
           </Card>
         </div>

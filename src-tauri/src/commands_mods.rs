@@ -1,9 +1,10 @@
 use core_mods::{
-    install_asset as install_asset_core, install_mod as install_modrinth_mod,
-    list_installed_assets as list_assets_core, list_installed_mods as list_mods,
-    remove_asset as remove_asset_core, remove_mod as remove_installed_mod,
-    search_assets as search_assets_core, search_mods as search_modrinth, AssetKind,
-    InstallReport, InstalledMod, ModSearchResult, ModrinthClient,
+    check_mod_updates as check_mod_updates_core, install_asset as install_asset_core,
+    install_mod as install_modrinth_mod, list_installed_assets as list_assets_core,
+    list_installed_mods as list_mods, remove_asset as remove_asset_core,
+    remove_mod as remove_installed_mod, search_assets as search_assets_core,
+    search_mods as search_modrinth, update_mod as update_mod_core, AssetKind, InstallReport,
+    InstalledMod, ModSearchResult, ModUpdatesReport, ModrinthClient,
 };
 use core_profiles::{model::LoaderKind, repo::ProfileRepo};
 use core_stats::{evaluate_badges, BadgeUnlockedEvent};
@@ -127,6 +128,75 @@ pub async fn list_installed_mods(
         .await
         .map_err(|_| interrupted())?
         .map_err(CommandError::from)
+}
+
+/// Vérifie les mises à jour disponibles des mods installés (lecture seule).
+#[tauri::command]
+pub async fn check_mod_updates(
+    state: State<'_, AppState>,
+    profile_id: String,
+) -> Result<ModUpdatesReport, CommandError> {
+    let profile = ProfileRepo::new(&state.db)
+        .get(&profile_id)
+        .map_err(CommandError::from)?;
+    let api = api()?;
+    check_mod_updates_core(&api, &state.paths, &profile)
+        .await
+        .map_err(CommandError::from)
+}
+
+/// Installe la dernière version compatible d'un mod déjà suivi.
+#[tauri::command]
+pub async fn update_mod(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    profile_id: String,
+    project_id: String,
+) -> Result<InstallReport, CommandError> {
+    state
+        .ensure_no_active_job(&profile_id)
+        .map_err(CommandError::from)?;
+    let profile = ProfileRepo::new(&state.db)
+        .get(&profile_id)
+        .map_err(CommandError::from)?;
+    let (job_id, _cancel, _pid) = state
+        .jobs
+        .create("mod", Some(&profile_id))
+        .map_err(CommandError::from)?;
+    let _job = JobGuard {
+        jobs: &state.jobs,
+        id: job_id,
+    };
+    let _guard = state.try_data_lock().map_err(CommandError::from)?;
+    let api = api()?;
+    let report = update_mod_core(&api, &state.paths, &profile, &project_id)
+        .await
+        .map_err(CommandError::from)?;
+    let db = state.db.clone();
+    let paths = state.paths.clone();
+    let stats_profile_id = profile_id.clone();
+    if let Ok(Ok(summary)) = tauri::async_runtime::spawn_blocking(move || {
+        evaluate_badges(&db, &paths, &stats_profile_id)
+    })
+    .await
+    {
+        if !summary.newly_unlocked.is_empty() {
+            let badges_enabled = SettingsStore::new(&state.db)
+                .load()
+                .map(|settings| settings.badges_enabled)
+                .unwrap_or(true);
+            if badges_enabled {
+                let _ = app.emit(
+                    "badge://unlocked",
+                    BadgeUnlockedEvent {
+                        profile_id,
+                        badges: summary.newly_unlocked,
+                    },
+                );
+            }
+        }
+    }
+    Ok(report)
 }
 
 #[tauri::command]

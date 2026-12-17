@@ -11,11 +11,14 @@ import type {
   NewProfile,
   PlayerStats,
   Profile,
+  ServerInfo,
   Settings,
   VersionSummary,
+  WorldInfo,
 } from "../types";
 import { MOCK_BADGE_CATALOG } from "./badgeCatalog";
 import { DEFAULT_PROFILE, DEFAULT_SETTINGS } from "./defaults";
+import { translate } from "./i18n";
 
 /**
  * The browser preview has no Tauri runtime. It uses the same typed contract
@@ -28,6 +31,7 @@ export const isTauri =
 const SETTINGS_KEY = "eclat.settings.v1";
 const PROFILES_KEY = "eclat.profiles.v1";
 const INSTALLED_KEY = "eclat.installed.v1";
+const SERVERS_KEY = "eclat.servers.v1";
 
 function clone<T>(value: T): T {
   return structuredClone(value);
@@ -346,6 +350,94 @@ function mockGetBadges(profileId: string): BadgeSummary {
   };
 }
 
+function mockListWorlds(): WorldInfo[] {
+  const now = Date.now();
+  return [
+    {
+      folderName: "Monde principal",
+      name: "Monde principal",
+      versionName: "26.4",
+      versionId: 26,
+      gameMode: 0,
+      hardcore: false,
+      lastPlayedAt: new Date(now - 26 * 3600 * 1000).toISOString(),
+      sizeBytes: 148_320_512,
+      playtimeSeconds: 3 * 3600 + 25 * 60,
+      iconDataUrl: null,
+    },
+    {
+      folderName: "Monde créatif",
+      name: "Monde créatif",
+      versionName: "1.21.1",
+      versionId: 3955,
+      gameMode: 1,
+      hardcore: false,
+      lastPlayedAt: new Date(now - 9 * 24 * 3600 * 1000).toISOString(),
+      sizeBytes: 52_428_800,
+      playtimeSeconds: 47 * 60,
+      iconDataUrl: null,
+    },
+  ];
+}
+
+function mockListServers(): ServerInfo[] {
+  const stored = readStorage<ServerInfo[] | null>(SERVERS_KEY, null);
+  if (stored) return stored;
+  const servers: ServerInfo[] = [
+    {
+      address: "localhost:25565",
+      name: "Serveur local",
+      favorite: true,
+      playtimeSeconds: 1 * 3600 + 30 * 60,
+      lastPlayedAt: new Date(Date.now() - 2 * 24 * 3600 * 1000).toISOString(),
+      createdAt: new Date(Date.now() - 5 * 24 * 3600 * 1000).toISOString(),
+    },
+  ];
+  writeStorage(SERVERS_KEY, servers);
+  return servers;
+}
+
+function mockNormalizeAddress(value: string): string {
+  const trimmed = value.trim().toLowerCase();
+  if (!trimmed) throw new Error("L'adresse du serveur est obligatoire.");
+  return trimmed;
+}
+
+function mockAddServerFavorite(name: string, address: string): ServerInfo {
+  const trimmedName = name.trim();
+  if (!trimmedName) throw new Error("Le nom du serveur est obligatoire.");
+  const normalized = mockNormalizeAddress(address);
+  const servers = mockListServers();
+  const existing = servers.find((server) => server.address === normalized);
+  const next: ServerInfo = existing
+    ? { ...existing, name: trimmedName, favorite: true }
+    : {
+        address: normalized,
+        name: trimmedName,
+        favorite: true,
+        playtimeSeconds: 0,
+        lastPlayedAt: null,
+        createdAt: new Date().toISOString(),
+      };
+  writeStorage(SERVERS_KEY, [
+    ...servers.filter((server) => server.address !== normalized),
+    next,
+  ]);
+  return next;
+}
+
+function mockRemoveServerFavorite(address: string): boolean {
+  const normalized = mockNormalizeAddress(address);
+  const servers = mockListServers();
+  const next = servers
+    .map((server) =>
+      server.address === normalized ? { ...server, favorite: false } : server,
+    )
+    .filter((server) => server.favorite || server.playtimeSeconds > 0);
+  writeStorage(SERVERS_KEY, next);
+  return true;
+}
+
 const browserOnlyError =
   "L'installation et le lancement réels nécessitent l'application Windows. L'aperçu navigateur ne simule rien.";
 const browserTransferError =
@@ -454,9 +546,40 @@ export const ipc = {
     return invoke<BadgeSummary>("get_badges", { profileId });
   },
 
+  async listWorlds(profileId: string): Promise<WorldInfo[]> {
+    if (!isTauri) return mockListWorlds();
+    return invoke<WorldInfo[]>("list_worlds", { profileId });
+  },
+
+  async listServers(profileId: string): Promise<ServerInfo[]> {
+    if (!isTauri) return mockListServers();
+    return invoke<ServerInfo[]>("list_servers", { profileId });
+  },
+
+  async addServerFavorite(
+    profileId: string,
+    name: string,
+    address: string,
+  ): Promise<ServerInfo> {
+    if (!isTauri) return mockAddServerFavorite(name, address);
+    return invoke<ServerInfo>("add_server_favorite", {
+      profileId,
+      name,
+      address,
+    });
+  },
+
+  async removeServerFavorite(
+    profileId: string,
+    address: string,
+  ): Promise<boolean> {
+    if (!isTauri) return mockRemoveServerFavorite(address);
+    return invoke<boolean>("remove_server_favorite", { profileId, address });
+  },
+
   async appInfo(): Promise<AppInfo> {
     if (!isTauri) {
-      return { version: "0.8.2", platform: "web-preview" };
+      return { version: "0.9.0", platform: "web-preview" };
     }
     return invoke<AppInfo>("app_info");
   },
@@ -582,9 +705,11 @@ function humanizeErrorMessage(message: string): string {
 }
 
 export function errorMessage(error: unknown): string {
-  if (typeof error === "string") return humanizeErrorMessage(error);
+  if (typeof error === "string") return translate(humanizeErrorMessage(error));
   if (error && typeof error === "object" && "message" in error) {
-    return humanizeErrorMessage(String((error as { message: unknown }).message));
+    return translate(
+      humanizeErrorMessage(String((error as { message: unknown }).message)),
+    );
   }
-  return "Une erreur inattendue est survenue.";
+  return translate("Une erreur inattendue est survenue.");
 }

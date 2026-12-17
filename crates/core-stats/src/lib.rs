@@ -7,6 +7,16 @@ use eclat_core::{db::Database, error::EclatError, paths::AppPaths};
 use rusqlite::{params, OptionalExtension};
 use serde::{Deserialize, Serialize};
 
+pub mod process;
+pub mod servers;
+pub mod worlds;
+
+pub use process::is_process_alive;
+pub use servers::{
+    add_server_favorite, list_servers, normalize_server_address, remove_server_favorite, ServerInfo,
+};
+pub use worlds::{list_worlds, WorldInfo};
+
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct PlaySession {
@@ -401,6 +411,249 @@ pub fn finish_session(
             row_to_session,
         )
         .map_err(EclatError::from)
+}
+
+/// Session encore ouverte dont le processus Minecraft est toujours vivant.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct OpenSession {
+    pub session_id: i64,
+    pub profile_id: String,
+    pub pid: u32,
+}
+
+fn parse_rfc3339_utc(value: &str) -> Result<DateTime<Utc>, EclatError> {
+    DateTime::parse_from_rfc3339(value)
+        .map(|date| date.with_timezone(&Utc))
+        .map_err(|_| {
+            EclatError::Validation("La date de début de session est invalide.".to_string())
+        })
+}
+
+/// Enregistre l'identifiant du processus Java de la session, pour pouvoir
+/// vérifier sa présence après une fermeture du launcher.
+pub fn set_session_pid(db: &Database, session_id: i64, pid: u32) -> Result<(), EclatError> {
+    let connection = db.connect()?;
+    let changed = connection.execute(
+        "UPDATE play_sessions SET pid = ?2 WHERE id = ?1 AND ended_at IS NULL",
+        params![session_id, pid as i64],
+    )?;
+    if changed == 0 {
+        return Err(EclatError::NotFound(
+            "Cette session de jeu n'existe pas ou est déjà terminée.".to_string(),
+        ));
+    }
+    Ok(())
+}
+
+/// Met à jour la dernière activité connue de la session (appelée pendant la
+/// lecture des journaux, au plus quelques fois par minute).
+pub fn heartbeat_session(db: &Database, session_id: i64) -> Result<(), EclatError> {
+    let now = Utc::now().to_rfc3339();
+    let connection = db.connect()?;
+    connection.execute(
+        "UPDATE play_sessions SET last_seen_at = ?2 WHERE id = ?1 AND ended_at IS NULL",
+        params![session_id, &now],
+    )?;
+    Ok(())
+}
+
+/// Clôture une session à l'instant présent et enregistre le temps passé sur
+/// chaque serveur d'après le journal Minecraft de l'instance.
+pub fn finalize_session(
+    db: &Database,
+    paths: &AppPaths,
+    session_id: i64,
+    ok: bool,
+) -> Result<PlaySession, EclatError> {
+    let connection = db.connect()?;
+    let row: Option<(String, String)> = connection
+        .query_row(
+            "SELECT profile_id, started_at FROM play_sessions
+             WHERE id = ?1 AND ended_at IS NULL",
+            [session_id],
+            |row| Ok((row.get(0)?, row.get(1)?)),
+        )
+        .optional()?;
+    drop(connection);
+    let Some((profile_id, started_at)) = row else {
+        return Err(EclatError::NotFound(
+            "Cette session de jeu n'existe pas ou est déjà terminée.".to_string(),
+        ));
+    };
+    let started = parse_rfc3339_utc(&started_at)?;
+    let now = Utc::now();
+    let ended_now = now.max(started);
+    let duration_seconds = (ended_now - started).num_seconds().max(0) as u64;
+    let ended_at = ended_now.to_rfc3339();
+
+    let connection = db.connect()?;
+    connection.execute(
+        "UPDATE play_sessions
+         SET ended_at = ?2, duration_seconds = ?3, ok = ?4
+         WHERE id = ?1 AND ended_at IS NULL",
+        params![
+            session_id,
+            &ended_at,
+            duration_seconds as i64,
+            i64::from(ok)
+        ],
+    )?;
+    let session = connection
+        .query_row(
+            "SELECT id, profile_id, version_id, loader, started_at, ended_at,
+                    duration_seconds, ok
+             FROM play_sessions WHERE id = ?1",
+            [session_id],
+            row_to_session,
+        )
+        .map_err(EclatError::from)?;
+    drop(connection);
+
+    if let Ok(instance) = paths.instance_dir(&profile_id) {
+        let _ = servers::attribute_server_playtime_from_log(
+            db,
+            &instance,
+            &profile_id,
+            started,
+            ended_now,
+        );
+    }
+    Ok(session)
+}
+
+/// Réconcilie les sessions laissées ouvertes par un launcher fermé pendant une
+/// partie. Une session dont le processus Java vit encore reste ouverte et est
+/// renvoyée ; les autres sont clôturées avec la dernière activité réelle
+/// (date du journal Minecraft de l'instance, sinon dernier battement de cœur,
+/// sinon le début) pour ne jamais inventer de temps de jeu.
+pub fn reconcile_open_sessions(
+    db: &Database,
+    paths: &AppPaths,
+) -> Result<Vec<OpenSession>, EclatError> {
+    let connection = db.connect()?;
+    let mut statement = connection.prepare(
+        "SELECT id, profile_id, pid, started_at, last_seen_at
+         FROM play_sessions
+         WHERE ended_at IS NULL
+         ORDER BY started_at ASC, id ASC",
+    )?;
+    let rows: Vec<(i64, String, Option<i64>, String, Option<String>)> = statement
+        .query_map([], |row| {
+            Ok((row.get(0)?, row.get(1)?, row.get(2)?, row.get(3)?, row.get(4)?))
+        })?
+        .collect::<rusqlite::Result<Vec<_>>>()?;
+    drop(statement);
+    drop(connection);
+
+    let now = Utc::now();
+    let mut alive = Vec::new();
+    for (session_id, profile_id, pid, started_at, last_seen_at) in rows {
+        if let Some(pid) = pid.and_then(|value| u32::try_from(value).ok()) {
+            if pid > 0 && process::is_process_alive(pid) {
+                alive.push(OpenSession {
+                    session_id,
+                    profile_id,
+                    pid,
+                });
+                continue;
+            }
+        }
+
+        let started = parse_rfc3339_utc(&started_at).unwrap_or(now).min(now);
+        let instance = paths.instance_dir(&profile_id).ok();
+        let mut end: Option<DateTime<Utc>> = None;
+        if let Some(instance) = &instance {
+            if let Ok(metadata) = std::fs::metadata(instance.join("logs").join("latest.log")) {
+                if let Ok(modified) = metadata.modified() {
+                    let modified: DateTime<Utc> = modified.into();
+                    if modified >= started {
+                        end = Some(modified.min(now));
+                    }
+                }
+            }
+        }
+        if end.is_none() {
+            if let Some(seen) = last_seen_at
+                .as_deref()
+                .and_then(|value| DateTime::parse_from_rfc3339(value).ok())
+                .map(|date| date.with_timezone(&Utc))
+            {
+                if seen >= started {
+                    end = Some(seen.min(now));
+                }
+            }
+        }
+        let end = end.unwrap_or(started).max(started);
+        let duration_seconds = (end - started).num_seconds().max(0) as u64;
+        let ended_at = end.to_rfc3339();
+
+        let connection = db.connect()?;
+        connection.execute(
+            "UPDATE play_sessions
+             SET ended_at = ?2, duration_seconds = ?3, ok = 0
+             WHERE id = ?1 AND ended_at IS NULL",
+            params![session_id, &ended_at, duration_seconds as i64],
+        )?;
+        drop(connection);
+
+        if let Some(instance) = instance {
+            let _ = servers::attribute_server_playtime_from_log(
+                db,
+                &instance,
+                &profile_id,
+                started,
+                end,
+            );
+        }
+    }
+    Ok(alive)
+}
+
+fn alive_pids(db: &Database, profile_filter: Option<&str>) -> Result<Vec<u32>, EclatError> {
+    let connection = db.connect()?;
+    let mut pids = Vec::new();
+    match profile_filter {
+        Some(profile_id) => {
+            let mut statement = connection.prepare(
+                "SELECT pid FROM play_sessions
+                 WHERE ended_at IS NULL AND pid IS NOT NULL AND profile_id = ?1",
+            )?;
+            let rows = statement.query_map([profile_id], |row| row.get::<_, i64>(0))?;
+            for row in rows {
+                if let Ok(pid) = u32::try_from(row?) {
+                    pids.push(pid);
+                }
+            }
+        }
+        None => {
+            let mut statement = connection.prepare(
+                "SELECT pid FROM play_sessions
+                 WHERE ended_at IS NULL AND pid IS NOT NULL",
+            )?;
+            let rows = statement.query_map([], |row| row.get::<_, i64>(0))?;
+            for row in rows {
+                if let Ok(pid) = u32::try_from(row?) {
+                    pids.push(pid);
+                }
+            }
+        }
+    }
+    Ok(pids.into_iter().filter(|pid| *pid > 0).collect())
+}
+
+/// Vrai si une session ouverte avec un processus Java encore vivant existe
+/// pour ce profil (jeu lancé, éventuellement par un ancien launcher fermé).
+pub fn profile_has_running_session(db: &Database, profile_id: &str) -> Result<bool, EclatError> {
+    Ok(alive_pids(db, Some(profile_id))?
+        .into_iter()
+        .any(process::is_process_alive))
+}
+
+/// Vrai si au moins une session de jeu est encore en cours pour un profil.
+pub fn has_running_session(db: &Database) -> Result<bool, EclatError> {
+    Ok(alive_pids(db, None)?
+        .into_iter()
+        .any(process::is_process_alive))
 }
 
 /// Ferme les sessions restées ouvertes après un arrêt brutal du launcher.
@@ -958,5 +1211,137 @@ mod tests {
             .expect("count badges");
         assert_eq!(sessions, 0);
         assert_eq!(badges, 0);
+    }
+
+    #[test]
+    fn tracks_pid_heartbeat_and_finalize_with_server_playtime() {
+        let (_dir, db, paths, profile_id) = setup();
+        let session_id = start_session(&db, &profile_id, "1.21.1", "fabric").expect("start");
+        set_session_pid(&db, session_id, 999_999).expect("pid");
+        heartbeat_session(&db, session_id).expect("heartbeat");
+        let seen: Option<String> = db
+            .connect()
+            .expect("connect")
+            .query_row(
+                "SELECT last_seen_at FROM play_sessions WHERE id = ?1",
+                [session_id],
+                |row| row.get(0),
+            )
+            .expect("row");
+        assert!(seen.is_some());
+
+        let started = Utc::now() - ChronoDuration::seconds(120);
+        db.connect()
+            .expect("connect")
+            .execute(
+                "UPDATE play_sessions SET started_at = ?2 WHERE id = ?1",
+                params![session_id, started.to_rfc3339()],
+            )
+            .expect("backdate started");
+        let instance = paths.instance_dir(&profile_id).expect("instance");
+        std::fs::create_dir_all(instance.join("logs")).expect("logs dir");
+        let local_start = started.with_timezone(&Local);
+        let fmt = |offset: i64| -> String {
+            (local_start + ChronoDuration::seconds(offset))
+                .format("%H:%M:%S")
+                .to_string()
+        };
+        std::fs::write(
+            instance.join("logs").join("latest.log"),
+            format!(
+                "[{}] [Render thread/INFO]: Connecting to play.example.com, 25565\n[{}] [Render thread/INFO]: Disconnected from server\n",
+                fmt(10),
+                fmt(70)
+            ),
+        )
+        .expect("write log");
+
+        let session = finalize_session(&db, &paths, session_id, true).expect("finalize");
+        assert!(session.duration_seconds >= 120);
+        assert!(session.ended_at.is_some());
+        let servers = list_servers(&db, &profile_id).expect("servers");
+        let server = servers
+            .iter()
+            .find(|server| server.address == "play.example.com")
+            .expect("server row");
+        assert_eq!(server.playtime_seconds, 60);
+        assert!(!profile_has_running_session(&db, &profile_id).expect("running"));
+    }
+
+    #[test]
+    fn reconcile_closes_dead_sessions_and_keeps_running_ones() {
+        let (_dir, db, paths, profile_id) = setup();
+        let past = Utc::now() - ChronoDuration::hours(1);
+        let dead = start_session(&db, &profile_id, "1.21.1", "fabric").expect("start dead");
+        {
+            let connection = db.connect().expect("connect");
+            connection
+                .execute(
+                    "UPDATE play_sessions SET started_at = ?2, pid = ?3, last_seen_at = ?2 WHERE id = ?1",
+                    params![dead, past.to_rfc3339(), 999_998i64],
+                )
+                .expect("prepare dead");
+        }
+        // Le journal de l'instance vient d'être écrit : la session morte est
+        // clôturée à la date du journal, pas avec une durée nulle.
+        let instance = paths.instance_dir(&profile_id).expect("instance");
+        std::fs::create_dir_all(instance.join("logs")).expect("logs dir");
+        std::fs::write(instance.join("logs").join("latest.log"), b"log\n").expect("log");
+
+        let alive = start_session(&db, &profile_id, "26.4", "vanilla").expect("start alive");
+        set_session_pid(&db, alive, std::process::id()).expect("alive pid");
+        assert!(profile_has_running_session(&db, &profile_id).expect("running"));
+        assert!(has_running_session(&db).expect("any running"));
+
+        let running = reconcile_open_sessions(&db, &paths).expect("reconcile");
+        assert_eq!(running.len(), 1);
+        assert_eq!(running[0].session_id, alive);
+        assert_eq!(running[0].profile_id, profile_id);
+        assert_eq!(running[0].pid, std::process::id());
+
+        let connection = db.connect().expect("connect");
+        let (ended_at, duration): (Option<String>, i64) = connection
+            .query_row(
+                "SELECT ended_at, duration_seconds FROM play_sessions WHERE id = ?1",
+                [dead],
+                |row| Ok((row.get(0)?, row.get(1)?)),
+            )
+            .expect("dead row");
+        assert!(ended_at.is_some());
+        assert!(duration >= 3_500, "duration {duration}");
+        let alive_ended: Option<String> = connection
+            .query_row(
+                "SELECT ended_at FROM play_sessions WHERE id = ?1",
+                [alive],
+                |row| row.get(0),
+            )
+            .expect("alive row");
+        assert!(alive_ended.is_none());
+        let stats = player_stats(&db, &paths, &profile_id).expect("stats");
+        assert_eq!(stats.total_sessions, 1);
+        assert!(stats.total_seconds >= 3_500);
+
+        // Une fois le processus vivant clôturé, plus rien ne bloque.
+        finalize_session(&db, &paths, alive, true).expect("finalize alive");
+        assert!(!profile_has_running_session(&db, &profile_id).expect("running after"));
+        assert!(reconcile_open_sessions(&db, &paths).expect("reconcile after").is_empty());
+    }
+
+    #[test]
+    fn reconcile_without_pid_activity_keeps_zero_duration() {
+        let (_dir, db, paths, profile_id) = setup();
+        let session = start_session(&db, &profile_id, "26.4", "vanilla").expect("start");
+        let running = reconcile_open_sessions(&db, &paths).expect("reconcile");
+        assert!(running.is_empty());
+        let connection = db.connect().expect("connect");
+        let (ended_at, duration): (Option<String>, i64) = connection
+            .query_row(
+                "SELECT ended_at, duration_seconds FROM play_sessions WHERE id = ?1",
+                [session],
+                |row| Ok((row.get(0)?, row.get(1)?)),
+            )
+            .expect("row");
+        assert!(ended_at.is_some());
+        assert_eq!(duration, 0);
     }
 }

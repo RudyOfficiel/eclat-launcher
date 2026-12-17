@@ -1,4 +1,5 @@
 import { Download, Sparkles, X } from "lucide-react";
+import { useT } from "../../lib/i18n";
 import { useUpdatesStore } from "../../stores/updates";
 import { Button } from "../ui/Button";
 
@@ -8,6 +9,7 @@ import { Button } from "../ui/Button";
  * vérification manuelle reste disponible dans Paramètres.
  */
 export function UpdateBanner() {
+  const t = useT();
   const info = useUpdatesStore((state) => state.info);
   const dismissed = useUpdatesStore((state) => state.dismissed);
   const dialogOpen = useUpdatesStore((state) => state.dialogOpen);
@@ -54,12 +56,12 @@ export function UpdateBanner() {
 
         <div className="min-w-0 flex-1 basis-48">
           <p className="text-[10px] font-semibold uppercase tracking-[0.24em] text-accent">
-            Mise à jour disponible
+            {t("Mise à jour disponible")}
           </p>
           <p className="mt-0.5 truncate text-[13px] font-medium text-text">
-            Éclat Launcher{" "}
+            {t("Éclat Launcher")}{" "}
             <span className="font-semibold text-accent">{info.version}</span>{" "}
-            est prêt à être installé.
+            {t("est prêt à être installé.")}
           </p>
         </div>
 
@@ -70,12 +72,12 @@ export function UpdateBanner() {
           onClick={openDialog}
         >
           <Download className="update-icon-bob h-3.5 w-3.5" />
-          Mettre à jour
+          {t("Mettre à jour")}
         </Button>
 
         <button
           type="button"
-          aria-label="Masquer la proposition de mise à jour pour cette session"
+          aria-label={t("Masquer la proposition de mise à jour pour cette session")}
           onClick={dismiss}
           className="grid h-8 w-8 shrink-0 place-items-center rounded-lg text-subtle transition-colors hover:bg-white/5 hover:text-text focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/60"
         >

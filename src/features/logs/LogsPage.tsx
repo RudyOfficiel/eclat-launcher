@@ -4,10 +4,12 @@ import { motion } from "motion/react";
 import { Badge } from "../../components/ui/Badge";
 import { Button } from "../../components/ui/Button";
 import { Card } from "../../components/ui/Card";
+import { useT } from "../../lib/i18n";
 import { errorMessage, ipc, isTauri } from "../../lib/ipc";
 import { useJobsStore } from "../../stores/jobs";
 
 export function LogsPage() {
+  const t = useT();
   const liveLogs = useJobsStore((state) => state.logs);
   const clearLogs = useJobsStore((state) => state.clearLogs);
   const jobs = useJobsStore((state) => state.jobs);
@@ -63,20 +65,19 @@ export function LogsPage() {
         <div>
           <div className="flex flex-wrap items-center gap-2">
             <h1 className="font-display text-2xl font-semibold tracking-tight">
-              Journaux
+              {t("Journaux")}
             </h1>
-            {showLive && <Badge variant="success">En direct</Badge>}
+            {showLive && <Badge variant="success">{t("En direct")}</Badge>}
           </div>
           <p className="mt-2 max-w-2xl text-sm leading-relaxed text-muted">
-            Sortie de Minecraft et du lanceur. Le journal reste sur ce PC et
-            n'est jamais envoyé automatiquement.
+            {t("Sortie de Minecraft et du lanceur. Le journal reste sur ce PC et n'est jamais envoyé automatiquement.")}
           </p>
         </div>
         <div className="flex gap-2">
           {showLive && liveLogs.length > 0 && (
             <Button variant="ghost" size="sm" onClick={clearLogs}>
               <Trash2 className="h-3.5 w-3.5" />
-              Effacer l'affichage
+              {t("Effacer l'affichage")}
             </Button>
           )}
           <Button
@@ -88,7 +89,7 @@ export function LogsPage() {
             <RefreshCw
               className={loading ? "h-3.5 w-3.5 animate-spin" : "h-3.5 w-3.5"}
             />
-            Actualiser
+            {t("Actualiser")}
           </Button>
         </div>
       </header>
@@ -96,8 +97,7 @@ export function LogsPage() {
       {!isTauri && (
         <Card className="border-warning/25 bg-warning/5 p-4">
           <p className="text-[12.5px] leading-relaxed text-warning">
-            Aperçu navigateur : aucun journal réel n'est disponible ici. Lance
-            le jeu dans l'application Windows pour créer un journal.
+            {t("Aperçu navigateur : aucun journal réel n'est disponible ici. Lance le jeu dans l'application Windows pour créer un journal.")}
           </p>
         </Card>
       )}
@@ -106,10 +106,13 @@ export function LogsPage() {
         <div className="flex items-center justify-between gap-3 border-b border-line px-4 py-3">
           <div className="flex items-center gap-2 text-[12px] text-muted">
             <FileText className="h-4 w-4 text-subtle" />
-            {showLive ? "Sortie du jeu en direct" : "latest.log"}
+            {showLive ? t("Sortie du jeu en direct") : "latest.log"}
           </div>
           <span className="text-[11px] text-subtle">
-            {lines.length} ligne{lines.length > 1 ? "s" : ""}
+            {t("{count} ligne{s}", {
+              count: lines.length,
+              s: lines.length > 1 ? "s" : "",
+            })}
           </span>
         </div>
 
@@ -125,7 +128,7 @@ export function LogsPage() {
         ) : showFileError ? (
           <div className="p-6 text-center" role="alert">
             <p className="text-sm font-medium text-danger">
-              Le journal n'a pas pu être lu.
+              {t("Le journal n'a pas pu être lu.")}
             </p>
             <p className="mt-1 text-xs text-muted">{error}</p>
           </div>
@@ -133,12 +136,12 @@ export function LogsPage() {
           <div className="flex flex-col items-center justify-center px-4 py-14 text-center">
             <FileText className="h-6 w-6 text-subtle" />
             <p className="mt-3 text-sm font-medium">
-              {showLive ? "En attente du journal…" : "Aucun journal"}
+              {showLive ? t("En attente du journal…") : t("Aucun journal")}
             </p>
             <p className="mt-1 max-w-sm text-xs leading-relaxed text-subtle">
               {showLive
-                ? "La sortie de Minecraft s'affichera ici dès les premières lignes."
-                : "Lance Minecraft une première fois. La sortie du jeu apparaîtra ici et sera écrite dans latest.log."}
+                ? t("La sortie de Minecraft s'affichera ici dès les premières lignes.")
+                : t("Lance Minecraft une première fois. La sortie du jeu apparaîtra ici et sera écrite dans latest.log.")}
             </p>
           </div>
         ) : (

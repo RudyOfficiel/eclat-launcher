@@ -191,6 +191,12 @@ impl AppState {
                     .to_string(),
             ));
         }
+        if core_stats::profile_has_running_session(&self.db, profile_id).unwrap_or(false) {
+            return Err(EclatError::Validation(
+                "Minecraft est déjà en cours pour ce profil. Ferme le jeu avant de continuer."
+                    .to_string(),
+            ));
+        }
         Ok(())
     }
 
@@ -198,6 +204,12 @@ impl AppState {
         if self.jobs.has_active_jobs() {
             return Err(EclatError::Validation(
                 "Une installation ou une partie est en cours. Attends la fin ou annule-la."
+                    .to_string(),
+            ));
+        }
+        if core_stats::has_running_session(&self.db).unwrap_or(false) {
+            return Err(EclatError::Validation(
+                "Minecraft est déjà en cours. Ferme le jeu avant de continuer."
                     .to_string(),
             ));
         }
@@ -239,8 +251,33 @@ impl AppState {
                 })?
             }
         };
-        if let Err(error) = core_stats::close_open_sessions(&db) {
-            eprintln!("[Éclat] Sessions de jeu ouvertes non clôturées : {error}");
+        // Les sessions ouvertes par un launcher fermé pendant une partie sont
+        // clôturées avec la dernière activité réelle. Celles dont le processus
+        // Java vit encore restent ouvertes : un thread les surveille pour les
+        // clôturer quand le jeu se termine.
+        let alive_sessions = match core_stats::reconcile_open_sessions(&db, &paths) {
+            Ok(alive) => alive,
+            Err(error) => {
+                eprintln!("[Éclat] Sessions de jeu ouvertes non réconciliées : {error}");
+                Vec::new()
+            }
+        };
+        if !alive_sessions.is_empty() {
+            let watch_paths = paths.clone();
+            let watch_db = db.clone();
+            let _ = std::thread::Builder::new()
+                .name("eclat-session-watch".to_string())
+                .spawn(move || loop {
+                    std::thread::sleep(std::time::Duration::from_secs(2));
+                    match core_stats::reconcile_open_sessions(&watch_db, &watch_paths) {
+                        Ok(alive) if alive.is_empty() => break,
+                        Ok(_) => {}
+                        Err(error) => {
+                            eprintln!("[Éclat] Suivi des sessions de jeu : {error}");
+                            break;
+                        }
+                    }
+                });
         }
         let settings_store = SettingsStore::new(&db);
         let mut settings = match settings_store.load() {

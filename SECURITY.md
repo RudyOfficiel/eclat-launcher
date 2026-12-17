@@ -2,7 +2,7 @@
 
 ## Versions prises en charge
 
-Seule la dernière version publiée (actuellement la série **0.8.2**) reçoit des
+Seule la dernière version publiée (actuellement la série **0.9.0**) reçoit des
 corrections de sécurité. Les versions antérieures ne sont plus prises en
 charge.
 

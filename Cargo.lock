@@ -405,6 +405,8 @@ dependencies = [
  "core-mods",
  "core-profiles",
  "eclat-core",
+ "flate2",
+ "md-5",
  "rusqlite",
  "serde",
  "serde_json",

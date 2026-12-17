@@ -1,4 +1,19 @@
 import type { BadgeState } from "../types";
+import { getLanguage, t } from "./i18n";
+
+/**
+ * Returns the badge with its title and description in the active language.
+ * The Rust engine sends French text; English comes from the translation
+ * dictionary keyed by that same text, so unknown badges fall back cleanly.
+ */
+export function localizeBadge(badge: BadgeState): BadgeState {
+  if (getLanguage() === "fr") return badge;
+  return {
+    ...badge,
+    title: t(badge.title),
+    description: t(badge.description),
+  };
+}
 
 /**
  * Catalogue de secours pour l'aperçu navigateur uniquement. L'application

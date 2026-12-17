@@ -14,7 +14,6 @@ import type { LucideIcon } from "lucide-react";
 import { motion } from "motion/react";
 import {
   addToSet,
-  formatBytes,
   mergeHits,
   ProjectResultRow,
   removeFromSet,
@@ -31,6 +30,8 @@ import {
   DialogTitle,
 } from "../../components/ui/Dialog";
 import { Input } from "../../components/ui/Input";
+import { formatBytes } from "../../lib/format";
+import { useT } from "../../lib/i18n";
 import { errorMessage, isTauri } from "../../lib/ipc";
 import {
   assetsIpc,
@@ -42,6 +43,11 @@ import { useAppStore } from "../../stores/app";
 import { useJobsStore } from "../../stores/jobs";
 import { useToastStore } from "../../stores/toasts";
 import { loaderLabels } from "../../types";
+
+type Translator = (
+  source: string,
+  vars?: Record<string, string | number>,
+) => string;
 
 interface AssetCopy {
   title: string;
@@ -71,91 +77,137 @@ interface AssetCopy {
   removedMessage: string;
   alreadyRemovedMessage: string;
   jobsMessage: string;
+  loadingInstalledLabel: string;
 }
 
-const assetCopy: Record<AssetKind, AssetCopy> = {
-  resourcepack: {
-    title: "Packs de textures",
-    singular: "pack de textures",
-    singularTitle: "Pack de textures",
-    plural: "packs de textures",
-    folder: "resourcepacks",
-    folderLabel: "Dossier des packs de textures",
-    icon: Palette,
-    placeholder: "Fresh Animations, Faithful, Better Leaves…",
-    description:
-      "Packs de textures réels sur Modrinth. Sans recherche, les plus téléchargés pour ta version s'affichent. Chaque fichier est vérifié par SHA-1 et placé dans le dossier resourcepacks de ta version, suivi par Éclat. Un pack de textures fonctionne avec ou sans loader.",
-    filterType: "pack de textures",
-    filterNote:
-      "Aucun filtre de loader n'est appliqué : les packs de textures fonctionnent avec toutes les versions.",
-    installedTitle: "Packs de textures installés",
-    emptyTitle: "Aucun pack de textures trouvé",
-    emptyHint: (mcVersion) =>
-      `Aucun pack de textures n'est publié pour Minecraft ${mcVersion}. Essaie une autre version de Minecraft dans l'onglet Versions.`,
-    searchPlaceholder: "Rechercher un pack de textures sur Modrinth",
-    loadingLabel: "Chargement des packs de textures",
-    featuredTitle: "Les packs de textures les plus téléchargés",
-    countLabel: (total, mcVersion) =>
-      `${total} pack${total > 1 ? "s" : ""} de textures compatible${total > 1 ? "s" : ""} avec Minecraft ${mcVersion}`,
-    installedSummary: (count) =>
-      `${count} pack${count > 1 ? "s" : ""} de textures suivi${count > 1 ? "s" : ""} par Éclat.`,
-    emptyInstalledTitle: "Aucun pack de textures installé",
-    emptyInstalledHint:
-      "Cherche un pack de textures ci-dessus. Il sera placé dans le dossier resourcepacks de la version sélectionnée.",
-    noProfileHint:
-      "Choisis une version dans l'onglet Versions pour installer des packs de textures.",
-    installMessage:
-      "Le fichier est vérifié et placé dans le dossier resourcepacks de la version.",
-    removeDialogTitle: "Supprimer ce pack de textures ?",
-    removedMessage: "Le fichier a été retiré du dossier resourcepacks.",
-    alreadyRemovedMessage:
-      "Le fichier était déjà absent. L'entrée a été retirée.",
-    jobsMessage:
-      "Une partie ou une installation est en cours. Attends la fin avant d'installer ou de supprimer un pack de textures.",
-  },
-  shader: {
-    title: "Shaders",
-    singular: "shader",
-    singularTitle: "Shader",
-    plural: "shaders",
+function buildCopy(kind: AssetKind, t: Translator): AssetCopy {
+  if (kind === "resourcepack") {
+    return {
+      title: t("Packs de textures"),
+      singular: t("pack de textures"),
+      singularTitle: t("Pack de textures"),
+      plural: t("packs de textures"),
+      folder: "resourcepacks",
+      folderLabel: t("Dossier des packs de textures"),
+      icon: Palette,
+      placeholder: "Fresh Animations, Faithful, Better Leaves…",
+      description: t(
+        "Packs de textures réels sur Modrinth. Sans recherche, les plus téléchargés pour ta version s'affichent. Chaque fichier est vérifié par SHA-1 et placé dans le dossier resourcepacks de ta version, suivi par Éclat. Un pack de textures fonctionne avec ou sans loader.",
+      ),
+      filterType: t("pack de textures"),
+      filterNote: t(
+        "Aucun filtre de loader n'est appliqué : les packs de textures fonctionnent avec toutes les versions.",
+      ),
+      installedTitle: t("Packs de textures installés"),
+      emptyTitle: t("Aucun pack de textures trouvé"),
+      emptyHint: (mcVersion) =>
+        t(
+          "Aucun pack de textures n'est publié pour Minecraft {version}. Essaie une autre version de Minecraft dans l'onglet Versions.",
+          { version: mcVersion },
+        ),
+      searchPlaceholder: t("Rechercher un pack de textures sur Modrinth"),
+      loadingLabel: t("Chargement des packs de textures"),
+      featuredTitle: t("Les packs de textures les plus téléchargés"),
+      countLabel: (total, mcVersion) =>
+        total === 1
+          ? t(
+              "{count} pack de textures compatible avec Minecraft {version}",
+              { count: total, version: mcVersion },
+            )
+          : t(
+              "{count} packs de textures compatibles avec Minecraft {version}",
+              { count: total, version: mcVersion },
+            ),
+      installedSummary: (count) =>
+        count === 1
+          ? t("1 pack de textures suivi par Éclat.")
+          : t("{count} packs de textures suivis par Éclat.", { count }),
+      emptyInstalledTitle: t("Aucun pack de textures installé"),
+      emptyInstalledHint: t(
+        "Cherche un pack de textures ci-dessus. Il sera placé dans le dossier resourcepacks de la version sélectionnée.",
+      ),
+      noProfileHint: t(
+        "Choisis une version dans l'onglet Versions pour installer des packs de textures.",
+      ),
+      installMessage: t(
+        "Le fichier est vérifié et placé dans le dossier resourcepacks de la version.",
+      ),
+      removeDialogTitle: t("Supprimer ce pack de textures ?"),
+      removedMessage: t("Le fichier a été retiré du dossier resourcepacks."),
+      alreadyRemovedMessage: t(
+        "Le fichier était déjà absent. L'entrée a été retirée.",
+      ),
+      jobsMessage: t(
+        "Une partie ou une installation est en cours. Attends la fin avant d'installer ou de supprimer un pack de textures.",
+      ),
+      loadingInstalledLabel: t("Chargement des packs de textures installés…"),
+    };
+  }
+  return {
+    title: t("Shaders"),
+    singular: t("shader"),
+    singularTitle: t("Shader"),
+    plural: t("shaders"),
     folder: "shaderpacks",
-    folderLabel: "Dossier des shaders",
+    folderLabel: t("Dossier des shaders"),
     icon: Sparkles,
     placeholder: "Complementary, BSL, Sildur's…",
-    description:
+    description: t(
       "Shaders réels sur Modrinth. Sans recherche, les plus téléchargés pour ta version s'affichent. Chaque fichier est vérifié par SHA-1 et placé dans le dossier shaderpacks de ta version, suivi par Éclat. Pour les activer dans Minecraft, un mod de shaders comme Iris ou OptiFine est nécessaire.",
-    filterType: "shader",
-    filterNote:
+    ),
+    filterType: t("shader"),
+    filterNote: t(
       "Aucun filtre de loader n'est appliqué : les shaders sont compatibles avec toutes les versions. Iris ou OptiFine est nécessaire pour les afficher dans le jeu.",
-    installedTitle: "Shaders installés",
-    emptyTitle: "Aucun shader trouvé",
+    ),
+    installedTitle: t("Shaders installés"),
+    emptyTitle: t("Aucun shader trouvé"),
     emptyHint: (mcVersion) =>
-      `Aucun shader n'est publié pour Minecraft ${mcVersion}. Essaie une autre version de Minecraft dans l'onglet Versions.`,
-    searchPlaceholder: "Rechercher un shader sur Modrinth",
-    loadingLabel: "Chargement des shaders",
-    featuredTitle: "Les shaders les plus téléchargés",
+      t(
+        "Aucun shader n'est publié pour Minecraft {version}. Essaie une autre version de Minecraft dans l'onglet Versions.",
+        { version: mcVersion },
+      ),
+    searchPlaceholder: t("Rechercher un shader sur Modrinth"),
+    loadingLabel: t("Chargement des shaders"),
+    featuredTitle: t("Les shaders les plus téléchargés"),
     countLabel: (total, mcVersion) =>
-      `${total} shader${total > 1 ? "s" : ""} compatible${total > 1 ? "s" : ""} avec Minecraft ${mcVersion}`,
+      total === 1
+        ? t("{count} shader compatible avec Minecraft {version}", {
+            count: total,
+            version: mcVersion,
+          })
+        : t("{count} shaders compatibles avec Minecraft {version}", {
+            count: total,
+            version: mcVersion,
+          }),
     installedSummary: (count) =>
-      `${count} shader${count > 1 ? "s" : ""} suivi${count > 1 ? "s" : ""} par Éclat.`,
-    emptyInstalledTitle: "Aucun shader installé",
-    emptyInstalledHint:
+      count === 1
+        ? t("1 shader suivi par Éclat.")
+        : t("{count} shaders suivis par Éclat.", { count }),
+    emptyInstalledTitle: t("Aucun shader installé"),
+    emptyInstalledHint: t(
       "Cherche un shader ci-dessus. Il sera placé dans le dossier shaderpacks de la version sélectionnée.",
-    noProfileHint:
+    ),
+    noProfileHint: t(
       "Choisis une version dans l'onglet Versions pour installer des shaders.",
-    installMessage:
+    ),
+    installMessage: t(
       "Le fichier est vérifié et placé dans le dossier shaderpacks de la version. Active-le avec Iris ou OptiFine dans Minecraft.",
-    removeDialogTitle: "Supprimer ce shader ?",
-    removedMessage: "Le fichier a été retiré du dossier shaderpacks.",
-    alreadyRemovedMessage:
+    ),
+    removeDialogTitle: t("Supprimer ce shader ?"),
+    removedMessage: t("Le fichier a été retiré du dossier shaderpacks."),
+    alreadyRemovedMessage: t(
       "Le fichier était déjà absent. L'entrée a été retirée.",
-    jobsMessage:
+    ),
+    jobsMessage: t(
       "Une partie ou une installation est en cours. Attends la fin avant d'installer ou de supprimer un shader.",
-  },
-};
+    ),
+    loadingInstalledLabel: t("Chargement des shaders installés…"),
+  };
+}
 
 export function AssetsPage({ kind }: { kind: AssetKind }) {
-  const copy = assetCopy[kind];
+  const t = useT();
+  const copy = buildCopy(kind, t);
   const Icon = copy.icon;
   const activeProfile = useAppStore((state) => state.activeProfile);
   const push = useToastStore((state) => state.push);
@@ -324,14 +376,14 @@ export function AssetsPage({ kind }: { kind: AssetKind }) {
       const report = await assetsIpc.install(kind, profileId, hit.projectId);
       push({
         tone: "success",
-        title: `${report.installed.name} installé`,
+        title: t("{name} installé", { name: report.installed.name }),
         message: copy.installMessage,
       });
       await refreshInstalled(profileId);
     } catch (err) {
       push({
         tone: "error",
-        title: "Installation impossible",
+        title: t("Installation impossible"),
         message: errorMessage(err),
       });
       // Le fichier a pu être installé avant un échec d'écriture du manifeste :
@@ -351,14 +403,17 @@ export function AssetsPage({ kind }: { kind: AssetKind }) {
       if (removed) {
         push({
           tone: "success",
-          title: `${mod.name} supprimé`,
+          title: t("{name} supprimé", { name: mod.name }),
           message: mod.present ? copy.removedMessage : copy.alreadyRemovedMessage,
         });
       } else {
         push({
           tone: "info",
-          title: `${copy.singularTitle} déjà retiré`,
-          message: `${mod.name} ne figure plus dans la liste des ${copy.plural} suivis.`,
+          title: t("{item} déjà retiré", { item: copy.singularTitle }),
+          message: t("{name} ne figure plus dans la liste des {items} suivis.", {
+            name: mod.name,
+            items: copy.plural,
+          }),
         });
       }
       setPendingRemoval(null);
@@ -366,7 +421,7 @@ export function AssetsPage({ kind }: { kind: AssetKind }) {
     } catch (err) {
       push({
         tone: "error",
-        title: "Suppression impossible",
+        title: t("Suppression impossible"),
         message: errorMessage(err),
       });
     } finally {
@@ -398,7 +453,7 @@ export function AssetsPage({ kind }: { kind: AssetKind }) {
       {!activeProfile && (
         <Card className="border-warning/25 bg-warning/5 p-4">
           <p className="text-[12.5px] leading-relaxed text-warning">
-            Aucune version sélectionnée. {copy.noProfileHint}
+            {t("Aucune version sélectionnée.")} {copy.noProfileHint}
           </p>
         </Card>
       )}
@@ -415,7 +470,7 @@ export function AssetsPage({ kind }: { kind: AssetKind }) {
         <Card className="flex flex-wrap items-center gap-x-6 gap-y-2 p-4">
           <div>
             <p className="text-[10px] font-semibold uppercase tracking-[0.18em] text-subtle">
-              Version sélectionnée
+              {t("Version sélectionnée")}
             </p>
             <p className="mt-1 text-[13px] font-medium text-text">
               {activeProfile.mcVersion}
@@ -423,13 +478,19 @@ export function AssetsPage({ kind }: { kind: AssetKind }) {
           </div>
           <div className="flex flex-wrap gap-1.5">
             <Badge>{loaderLabels[activeProfile.loader]}</Badge>
-            <Badge variant="success">Compatible</Badge>
+            <Badge variant="success">{t("Compatible")}</Badge>
             {kind === "shader" && (
-              <Badge variant="outline">Iris / OptiFine requis en jeu</Badge>
+              <Badge variant="outline">
+                {t("Iris / OptiFine requis en jeu")}
+              </Badge>
             )}
           </div>
           <p className="ml-auto text-[11.5px] text-subtle">
-            {copy.folderLabel} : instances/{activeProfile.id}/{copy.folder}
+            {t("{label} : instances/{id}/{folder}", {
+              label: copy.folderLabel,
+              id: activeProfile.id,
+              folder: copy.folder,
+            })}
           </p>
         </Card>
       )}
@@ -437,9 +498,9 @@ export function AssetsPage({ kind }: { kind: AssetKind }) {
       {!isTauri && (
         <Card className="border-warning/25 bg-warning/5 p-4">
           <p className="text-[12.5px] leading-relaxed text-warning">
-            Aperçu navigateur : la recherche interroge la vraie API Modrinth.
-            L'installation et la suppression réelles nécessitent l'application
-            Windows.
+            {t(
+              "Aperçu navigateur : la recherche interroge la vraie API Modrinth. L'installation et la suppression réelles nécessitent l'application Windows.",
+            )}
           </p>
         </Card>
       )}
@@ -473,16 +534,20 @@ export function AssetsPage({ kind }: { kind: AssetKind }) {
             ) : (
               <Search className="h-4 w-4" />
             )}
-            Chercher
+            {t("Chercher")}
           </Button>
         </form>
 
         <p className="mt-3 text-[11.5px] leading-relaxed text-subtle">
-          Filtres appliqués automatiquement : version{" "}
-          {activeProfile?.mcVersion ?? "—"}, type {copy.filterType}.{" "}
-          {copy.filterNote} Laisse le champ vide puis clique sur Chercher pour
-          revenir aux {copy.plural} les plus téléchargés. Rien n'est inventé :
-          tout vient de Modrinth.
+          {t(
+            "Filtres appliqués automatiquement : version {version}, type {type}. {note} Laisse le champ vide puis clique sur Chercher pour revenir aux {items} les plus téléchargés. Rien n'est inventé : tout vient de Modrinth.",
+            {
+              version: activeProfile?.mcVersion ?? "—",
+              type: copy.filterType,
+              note: copy.filterNote,
+              items: copy.plural,
+            },
+          )}
         </p>
 
         {error && (
@@ -498,7 +563,10 @@ export function AssetsPage({ kind }: { kind: AssetKind }) {
         {loading && hits.length === 0 && (
           <div className="mt-4 flex items-center justify-center gap-2 rounded-xl border border-dashed border-line px-4 py-8 text-xs text-muted">
             <Loader2 className="h-4 w-4 animate-spin text-accent" />
-            {copy.loadingLabel} pour Minecraft {activeProfile?.mcVersion}…
+            {copy.loadingLabel}{" "}
+            {t("pour Minecraft {version}…", {
+              version: activeProfile?.mcVersion ?? "—",
+            })}
           </div>
         )}
 
@@ -515,14 +583,14 @@ export function AssetsPage({ kind }: { kind: AssetKind }) {
               <div>
                 <p className="text-[13px] font-medium text-text">
                   {submittedQuery
-                    ? `Résultats pour « ${submittedQuery} »`
+                    ? t("Résultats pour « {query} »", { query: submittedQuery })
                     : copy.featuredTitle}
                 </p>
                 <p className="mt-0.5 text-[11.5px] leading-relaxed text-subtle">
                   {copy.countLabel(total, activeProfile?.mcVersion ?? "—")}
                   {submittedQuery
                     ? ""
-                    : " · classés par téléchargements sur Modrinth"}
+                    : t(" · classés par téléchargements sur Modrinth")}
                 </p>
               </div>
             </div>
@@ -535,7 +603,7 @@ export function AssetsPage({ kind }: { kind: AssetKind }) {
               <RefreshCw
                 className={loading ? "h-3.5 w-3.5 animate-spin" : "h-3.5 w-3.5"}
               />
-              Actualiser
+              {t("Actualiser")}
             </Button>
           </div>
         )}
@@ -553,10 +621,12 @@ export function AssetsPage({ kind }: { kind: AssetKind }) {
         {hits.length === 0 && !loading && !error && !featuredKey && (
           <div className="mt-4 flex flex-col items-center justify-center rounded-xl border border-dashed border-line px-4 py-10 text-center">
             <PackageOpen className="h-6 w-6 text-subtle" />
-            <p className="mt-3 text-sm font-medium">Aucun résultat affiché</p>
+            <p className="mt-3 text-sm font-medium">{t("Aucun résultat affiché")}</p>
             <p className="mt-1 max-w-sm text-xs leading-relaxed text-subtle">
-              Choisis une version dans l'onglet Versions pour voir les{" "}
-              {copy.plural} les plus téléchargés.
+              {t(
+                "Choisis une version dans l'onglet Versions pour voir les {items} les plus téléchargés.",
+                { items: copy.plural },
+              )}
             </p>
           </div>
         )}
@@ -584,7 +654,7 @@ export function AssetsPage({ kind }: { kind: AssetKind }) {
               onClick={() => void search(nextOffset, submittedQuery)}
             >
               {loadingMore && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
-              Voir plus
+              {t("Voir plus")}
             </Button>
           </div>
         )}
@@ -598,11 +668,13 @@ export function AssetsPage({ kind }: { kind: AssetKind }) {
             </h2>
             <p className="mt-1 text-xs text-muted">
               {!activeProfile
-                ? "Aucune version sélectionnée."
+                ? t("Aucune version sélectionnée.")
                 : installedLoading
-                  ? `Lecture du dossier ${copy.folder}…`
+                  ? t("Lecture du dossier {folder}…", { folder: copy.folder })
                   : installed.length === 0
-                    ? `Aucun ${copy.singular} suivi par Éclat pour cette version.`
+                    ? t("Aucun {item} suivi par Éclat pour cette version.", {
+                        item: copy.singular,
+                      })
                     : copy.installedSummary(installed.length)}
             </p>
           </div>
@@ -617,7 +689,7 @@ export function AssetsPage({ kind }: { kind: AssetKind }) {
                 installedLoading ? "h-3.5 w-3.5 animate-spin" : "h-3.5 w-3.5"
               }
             />
-            Vérifier
+            {t("Vérifier")}
           </Button>
         </div>
 
@@ -636,16 +708,18 @@ export function AssetsPage({ kind }: { kind: AssetKind }) {
             <Icon className="h-6 w-6 text-subtle" />
             <p className="mt-3 text-sm font-medium">
               {!activeProfile
-                ? "Aucune version sélectionnée"
+                ? t("Aucune version sélectionnée")
                 : installedLoading
-                  ? `Chargement des ${copy.plural} installés…`
+                  ? copy.loadingInstalledLabel
                   : copy.emptyInstalledTitle}
             </p>
             <p className="mt-1 max-w-sm text-xs leading-relaxed text-subtle">
               {!activeProfile
                 ? copy.noProfileHint
                 : installedLoading
-                  ? `La liste arrive dès que le dossier ${copy.folder} a été lu.`
+                  ? t("La liste arrive dès que le dossier {folder} a été lu.", {
+                      folder: copy.folder,
+                    })
                   : copy.emptyInstalledHint}
             </p>
           </div>
@@ -663,7 +737,7 @@ export function AssetsPage({ kind }: { kind: AssetKind }) {
                   <div className="flex flex-wrap items-center gap-2">
                     <p className="truncate text-[13px] font-medium">{mod.name}</p>
                     {!mod.present && (
-                      <Badge variant="danger">Fichier manquant</Badge>
+                      <Badge variant="danger">{t("Fichier manquant")}</Badge>
                     )}
                   </div>
                   <p className="mt-0.5 truncate font-mono text-[11px] text-subtle">
@@ -683,15 +757,17 @@ export function AssetsPage({ kind }: { kind: AssetKind }) {
                     removingProjects.has(mod.projectId)
                   }
                   onClick={() => setPendingRemoval(mod)}
-                  title={`Supprimer ce ${copy.singular} et son fichier`}
-                  aria-label={`Supprimer ${mod.name}`}
+                  title={t("Supprimer ce {item} et son fichier", {
+                    item: copy.singular,
+                  })}
+                  aria-label={t("Supprimer {name}", { name: mod.name })}
                 >
                   {removingProjects.has(mod.projectId) ? (
                     <Loader2 className="h-3.5 w-3.5 animate-spin" />
                   ) : (
                     <Trash2 className="h-3.5 w-3.5" />
                   )}
-                  Supprimer
+                  {t("Supprimer")}
                 </Button>
               </div>
             ))}
@@ -706,19 +782,23 @@ export function AssetsPage({ kind }: { kind: AssetKind }) {
         }}
       >
         <DialogContent>
-          <Badge variant="danger">Suppression</Badge>
+          <Badge variant="danger">{t("Suppression")}</Badge>
           <DialogTitle className="mt-3 font-display text-xl font-semibold">
             {copy.removeDialogTitle}
           </DialogTitle>
           <DialogDescription className="mt-2 text-sm leading-relaxed">
-            Le fichier {pendingRemoval?.filename} sera retiré du dossier{" "}
-            {copy.folder} de la version sélectionnée. Cette action ne peut pas
-            être annulée.
+            {t(
+              "Le fichier {filename} sera retiré du dossier {folder} de la version sélectionnée. Cette action ne peut pas être annulée.",
+              {
+                filename: pendingRemoval?.filename ?? "",
+                folder: copy.folder,
+              },
+            )}
           </DialogDescription>
           <DialogActions>
             <DialogClose asChild>
               <Button variant="ghost" disabled={mutationBusy}>
-                Annuler
+                {t("Annuler")}
               </Button>
             </DialogClose>
             <Button
@@ -732,7 +812,7 @@ export function AssetsPage({ kind }: { kind: AssetKind }) {
                 removingProjects.has(pendingRemoval.projectId) && (
                   <Loader2 className="h-4 w-4 animate-spin" />
                 )}
-              Supprimer
+              {t("Supprimer")}
             </Button>
           </DialogActions>
         </DialogContent>

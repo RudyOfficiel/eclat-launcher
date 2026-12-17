@@ -13,6 +13,8 @@ import { Button } from "../../components/ui/Button";
 import { Card } from "../../components/ui/Card";
 import { Input } from "../../components/ui/Input";
 import { cn } from "../../lib/cn";
+import { formatDate } from "../../lib/format";
+import { useT } from "../../lib/i18n";
 import { errorMessage, ipc } from "../../lib/ipc";
 import { profileVersionId } from "../../lib/versionId";
 import { useAppStore } from "../../stores/app";
@@ -49,18 +51,6 @@ const stageLabels: Record<string, string> = {
   starting: "Démarrage",
 };
 
-function formatDate(value: string): string {
-  const date = new Date(value);
-  if (Number.isNaN(date.getTime())) return "—";
-  try {
-    return new Intl.DateTimeFormat("fr-FR", {
-      dateStyle: "medium",
-    }).format(date);
-  } catch {
-    return "—";
-  }
-}
-
 /**
  * Retrouve la version du loader installée pour une version Minecraft donnée.
  * L'identifiant officiel est `<loader>-loader-<version>-<mc>` ; on connaît
@@ -87,6 +77,7 @@ function installedLoaderVersion(
 }
 
 export function VersionsPage() {
+  const t = useT();
   const installedVersions = useAppStore((state) => state.installedVersions);
   const activeProfile = useAppStore((state) => state.activeProfile);
   const updateProfile = useAppStore((state) => state.updateProfile);
@@ -202,9 +193,10 @@ export function VersionsPage() {
     if (hasActiveJob) {
       push({
         tone: "info",
-        title: "Changement impossible pour le moment",
-        message:
+        title: t("Changement impossible pour le moment"),
+        message: t(
           "Attends la fin de l'installation ou de la partie en cours avant de changer le type de version.",
+        ),
       });
       return;
     }
@@ -221,13 +213,16 @@ export function VersionsPage() {
       });
       push({
         tone: "info",
-        title: "Type de version changé",
-        message: `${loaderLabels[loader]} sélectionné. Choisis une version à installer ou à sélectionner.`,
+        title: t("Type de version changé"),
+        message: t(
+          "{loader} sélectionné. Choisis une version à installer ou à sélectionner.",
+          { loader: loaderLabels[loader] },
+        ),
       });
     } catch (err) {
       push({
         tone: "error",
-        title: "Impossible de changer de type de version",
+        title: t("Impossible de changer de type de version"),
         message: errorMessage(err),
       });
     } finally {
@@ -239,17 +234,18 @@ export function VersionsPage() {
     if (!activeProfile) {
       push({
         tone: "error",
-        title: "Aucune version sélectionnée",
-        message: "Choisis une version à installer.",
+        title: t("Aucune version sélectionnée"),
+        message: t("Choisis une version à installer."),
       });
       return;
     }
     if (hasActiveInstall) {
       push({
         tone: "info",
-        title: "Installation déjà en cours",
-        message:
+        title: t("Installation déjà en cours"),
+        message: t(
           "Attends la fin de l'installation en cours avant d'en lancer une autre.",
+        ),
       });
       return;
     }
@@ -261,11 +257,17 @@ export function VersionsPage() {
       setPendingJobs((previous) => ({ ...previous, [version.id]: jobId }));
       push({
         tone: "info",
-        title: "Installation lancée",
+        title: t("Installation lancée"),
         message:
           selectedLoader === "vanilla"
-            ? `${version.id} est en cours de téléchargement. Elle sera sélectionnée automatiquement.`
-            : `Installation de ${version.id}, puis de ${loaderLabels[selectedLoader]}. Elle sera sélectionnée automatiquement.`,
+            ? t(
+                "{version} est en cours de téléchargement. Elle sera sélectionnée automatiquement.",
+                { version: version.id },
+              )
+            : t(
+                "Installation de {version}, puis de {loader}. Elle sera sélectionnée automatiquement.",
+                { version: version.id, loader: loaderLabels[selectedLoader] },
+              ),
       });
       navigate("/downloads");
     } catch {
@@ -279,17 +281,18 @@ export function VersionsPage() {
     if (!activeProfile) {
       push({
         tone: "error",
-        title: "Aucune version sélectionnée",
-        message: "Choisis une version à sélectionner.",
+        title: t("Aucune version sélectionnée"),
+        message: t("Choisis une version à sélectionner."),
       });
       return;
     }
     if (hasActiveJob) {
       push({
         tone: "info",
-        title: "Changement impossible pour le moment",
-        message:
+        title: t("Changement impossible pour le moment"),
+        message: t(
           "Attends la fin de l'installation ou de la partie en cours avant de changer de version.",
+        ),
       });
       return;
     }
@@ -298,8 +301,11 @@ export function VersionsPage() {
     if (selectedLoader !== "vanilla" && !loaderVersion) {
       push({
         tone: "error",
-        title: "Version indisponible",
-        message: `Installe ${version.id} avec ${loaderLabels[selectedLoader]} avant de la sélectionner.`,
+        title: t("Version indisponible"),
+        message: t(
+          "Installe {version} avec {loader} avant de la sélectionner.",
+          { version: version.id, loader: loaderLabels[selectedLoader] },
+        ),
       });
       return;
     }
@@ -315,14 +321,17 @@ export function VersionsPage() {
       });
       push({
         tone: "success",
-        title: "Version sélectionnée",
-        message: `${version.id} · ${loaderLabels[selectedLoader]} sera lancée quand tu cliques sur JOUER.`,
+        title: t("Version sélectionnée"),
+        message: t(
+          "{version} · {loader} sera lancée quand tu cliques sur JOUER.",
+          { version: version.id, loader: loaderLabels[selectedLoader] },
+        ),
       });
       navigate("/");
     } catch (err) {
       push({
         tone: "error",
-        title: "Impossible de changer de version",
+        title: t("Impossible de changer de version"),
         message: errorMessage(err),
       });
     }
@@ -343,9 +352,7 @@ export function VersionsPage() {
             </h1>
           </div>
           <p className="mt-2 max-w-2xl text-sm leading-relaxed text-muted">
-            Choisis la version à lancer : installe-la ou sélectionne-la, puis
-            clique sur JOUER. Le client, les bibliothèques, les assets et Java
-            sont téléchargés depuis Mojang et vérifiés par SHA-1.
+            {t("Choisis la version à lancer : installe-la ou sélectionne-la, puis clique sur JOUER. Le client, les bibliothèques, les assets et Java sont téléchargés depuis Mojang et vérifiés par SHA-1.")}
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
@@ -358,7 +365,7 @@ export function VersionsPage() {
               setVisibleCount(60);
             }}
           >
-            Snapshots
+            {t("Snapshots")}
           </Button>
           <Button
             variant="secondary"
@@ -369,7 +376,7 @@ export function VersionsPage() {
             <RefreshCw
               className={loading ? "h-3.5 w-3.5 animate-spin" : "h-3.5 w-3.5"}
             />
-            Actualiser
+            {t("Actualiser")}
           </Button>
         </div>
       </header>
@@ -377,8 +384,7 @@ export function VersionsPage() {
       {!activeProfile && (
         <Card className="border-warning/25 bg-warning/5 p-4">
           <p className="text-[12.5px] leading-relaxed text-warning">
-            Aucune version sélectionnée. Choisis une version ci-dessous pour
-            pouvoir l'installer et la lancer.
+            {t("Aucune version sélectionnée. Choisis une version ci-dessous pour pouvoir l'installer et la lancer.")}
           </p>
         </Card>
       )}
@@ -388,21 +394,23 @@ export function VersionsPage() {
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div>
               <p className="text-[10px] font-semibold uppercase tracking-[0.18em] text-subtle">
-                Installation en cours
+                {t("Installation en cours")}
               </p>
-              <p className="mt-1 text-sm font-medium">{activeInstall.message}</p>
+              <p className="mt-1 text-sm font-medium">{t(activeInstall.message)}</p>
             </div>
             <Button
               variant="danger"
               size="sm"
               onClick={() => void cancel(activeInstall.jobId)}
             >
-              Annuler
+              {t("Annuler")}
             </Button>
           </div>
           <div
             role="progressbar"
-            aria-label={`Progression de l'installation : ${activeInstall.message}`}
+            aria-label={t("Progression de l'installation : {message}", {
+              message: t(activeInstall.message),
+            })}
             aria-valuemin={0}
             aria-valuemax={100}
             aria-valuenow={Math.round(activeInstall.percent)}
@@ -416,7 +424,7 @@ export function VersionsPage() {
             />
           </div>
           <div className="mt-2 flex justify-between text-[11px] text-subtle">
-            <span>{stageLabels[activeInstall.stage] ?? activeInstall.stage}</span>
+            <span>{t(stageLabels[activeInstall.stage] ?? activeInstall.stage)}</span>
             <span>{Math.round(activeInstall.percent)} %</span>
           </div>
         </Card>
@@ -426,7 +434,7 @@ export function VersionsPage() {
         <div className="grid gap-5 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.1fr)] lg:items-center">
           <div>
             <p className="text-[10px] font-semibold uppercase tracking-[0.18em] text-subtle">
-              Version sélectionnée
+              {t("Version sélectionnée")}
             </p>
             <div className="mt-2 flex flex-wrap items-center gap-2">
               <p className="font-display text-2xl font-semibold tracking-tight">
@@ -441,25 +449,25 @@ export function VersionsPage() {
                   <Badge variant="outline">{activeProfile.loaderVersion}</Badge>
                 )}
               <Badge variant={currentInstalled ? "success" : "warning"}>
-                {currentInstalled ? "Installée" : "Non installée"}
+                {currentInstalled ? t("Installée") : t("Non installée")}
               </Badge>
             </div>
             <p className="mt-2 max-w-lg text-xs leading-relaxed text-muted">
               {activeProfile
                 ? currentInstalled
-                  ? "Cette version est prête : le bouton JOUER de l'accueil la lance."
-                  : "Cette version n'est pas encore installée. Choisis-la dans la liste ci-dessous puis clique sur Installer."
-                : "Aucune version sélectionnée. Choisis une version ci-dessous."}
+                  ? t("Cette version est prête : le bouton JOUER de l'accueil la lance.")
+                  : t("Cette version n'est pas encore installée. Choisis-la dans la liste ci-dessous puis clique sur Installer.")
+                : t("Aucune version sélectionnée. Choisis une version ci-dessous.")}
             </p>
           </div>
 
           <div>
             <p className="text-[10px] font-semibold uppercase tracking-[0.18em] text-subtle">
-              Type de version
+              {t("Type de version")}
             </p>
             <div
               role="group"
-              aria-label="Type de version"
+              aria-label={t("Type de version")}
               className="mt-2 flex flex-wrap items-center gap-1.5"
             >
               {LOADER_OPTIONS.map((loader) => {
@@ -487,8 +495,7 @@ export function VersionsPage() {
               )}
             </div>
             <p className="mt-2 text-[11px] leading-relaxed text-subtle">
-              Choisis Vanilla ou un loader, puis installe ou sélectionne une
-              version. Les mods demandent Fabric, Quilt, Forge ou NeoForge.
+              {t("Choisis Vanilla ou un loader, puis installe ou sélectionne une version. Les mods demandent Fabric, Quilt, Forge ou NeoForge.")}
             </p>
           </div>
         </div>
@@ -504,15 +511,18 @@ export function VersionsPage() {
                 setSearch(event.target.value);
                 setVisibleCount(60);
               }}
-              placeholder="Rechercher une version…"
+              placeholder={t("Rechercher une version…")}
               className="pl-9"
-              aria-label="Rechercher une version Minecraft"
+              aria-label={t("Rechercher une version Minecraft")}
             />
           </div>
           <p className="text-[11px] text-subtle">
             {loading
-              ? "Lecture du manifeste…"
-              : `${filtered.length} version${filtered.length > 1 ? "s" : ""} · piston-meta.mojang.com`}
+              ? t("Lecture du manifeste…")
+              : t("{count} version{s} · piston-meta.mojang.com", {
+                  count: filtered.length,
+                  s: filtered.length > 1 ? "s" : "",
+                })}
           </p>
         </div>
 
@@ -528,7 +538,7 @@ export function VersionsPage() {
         ) : error ? (
           <div className="p-6 text-center">
             <p className="text-sm font-medium text-danger">
-              Le manifeste n'a pas pu être chargé.
+              {t("Le manifeste n'a pas pu être chargé.")}
             </p>
             <p className="mt-1 text-xs text-muted">{error}</p>
             <Button
@@ -537,14 +547,14 @@ export function VersionsPage() {
               variant="secondary"
               onClick={() => setReloadKey((value) => value + 1)}
             >
-              Réessayer
+              {t("Réessayer")}
             </Button>
           </div>
         ) : visible.length === 0 ? (
           <div className="p-8 text-center">
-            <p className="text-sm font-medium">Aucune version trouvée</p>
+            <p className="text-sm font-medium">{t("Aucune version trouvée")}</p>
             <p className="mt-1 text-xs text-subtle">
-              Essaie un autre identifiant ou active les snapshots.
+              {t("Essaie un autre identifiant ou active les snapshots.")}
             </p>
           </div>
         ) : (
@@ -564,7 +574,7 @@ export function VersionsPage() {
                       {version.id}
                     </p>
                     <p className="mt-0.5 text-[11px] text-subtle">
-                      {formatDate(version.releaseTime)}
+                      {formatDate(version.releaseTime, { dateStyle: "medium" })}
                     </p>
                   </div>
                   <Badge
@@ -576,21 +586,21 @@ export function VersionsPage() {
                           : "outline"
                     }
                   >
-                    {typeLabels[version.type] ?? version.type}
+                    {t(typeLabels[version.type] ?? version.type)}
                   </Badge>
                   {current && (
                     <Badge variant="accent">
                       <CheckCircle2 className="h-3 w-3" />
-                      Sélectionnée
+                      {t("Sélectionnée")}
                     </Badge>
                   )}
                   {installed ? (
                     <Badge variant="success">
                       <CheckCircle2 className="h-3 w-3" />
-                      Installée
+                      {t("Installée")}
                     </Badge>
                   ) : (
-                    <Badge variant="outline">Non installée</Badge>
+                    <Badge variant="outline">{t("Non installée")}</Badge>
                   )}
                   <div className="ml-auto flex items-center gap-1.5">
                     {installed && !current && (
@@ -602,7 +612,7 @@ export function VersionsPage() {
                         }
                         onClick={() => void selectVersion(version)}
                       >
-                        Sélectionner
+                        {t("Sélectionner")}
                       </Button>
                     )}
                     <Button
@@ -622,7 +632,11 @@ export function VersionsPage() {
                       ) : (
                         <Download className="h-3.5 w-3.5" />
                       )}
-                      {busy ? "Installation…" : installed ? "Réinstaller" : "Installer"}
+                      {busy
+                        ? t("Installation…")
+                        : installed
+                          ? t("Réinstaller")
+                          : t("Installer")}
                     </Button>
                   </div>
                 </div>
@@ -638,7 +652,7 @@ export function VersionsPage() {
               size="sm"
               onClick={() => setVisibleCount((value) => value + 60)}
             >
-              Afficher plus de versions
+              {t("Afficher plus de versions")}
             </Button>
           </div>
         )}

@@ -1,5 +1,6 @@
 import { CheckCircle2, CircleAlert, Info, X } from "lucide-react";
 import { cn } from "../../lib/cn";
+import { useT } from "../../lib/i18n";
 import { useToastStore } from "../../stores/toasts";
 
 const toneClasses = {
@@ -15,6 +16,7 @@ const toneIcons = {
 } as const;
 
 export function ToastViewport() {
+  const t = useT();
   const toasts = useToastStore((state) => state.toasts);
   const dismiss = useToastStore((state) => state.dismiss);
 
@@ -46,7 +48,7 @@ export function ToastViewport() {
             </div>
             <button
               type="button"
-              aria-label="Fermer la notification"
+              aria-label={t("Fermer la notification")}
               onClick={() => dismiss(toast.id)}
               className="grid h-6 w-6 shrink-0 place-items-center rounded-md text-subtle hover:bg-white/5 hover:text-text focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/60"
             >

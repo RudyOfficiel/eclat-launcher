@@ -2,11 +2,13 @@
 
 ## 1. Objectif
 
-Éclat Launcher (version 0.8.2, licence MIT) installe et lance Minecraft Java
+Éclat Launcher (version 0.9.0, licence MIT) installe et lance Minecraft Java
 Edition sur Windows, avec une instance de jeu unique et un choix simple de la
-version : fondations, interface, moteur Vanilla, loaders Fabric, Quilt, Forge et
-NeoForge, mods, modpacks `.mrpack`, packs de textures et shaders Modrinth, sauvegardes, transfert
-complet des données et mise à jour intégrée du launcher. Le profil technique interne reste utilisé par le
+version : fondations, interface en français et en anglais, moteur Vanilla,
+loaders Fabric, Quilt, Forge et NeoForge, mods avec mises à jour, modpacks
+`.mrpack`, packs de textures et shaders Modrinth, mondes et serveurs favoris,
+sauvegardes manuelles et automatiques, transfert complet des données, notes de
+version intégrées et mise à jour du launcher. Le profil technique interne reste utilisé par le
 moteur (mods, sauvegardes, statistiques) mais n'est plus exposé comme système de
 profils dans l'interface. La connexion Microsoft n'est pas encore disponible.
 
@@ -48,7 +50,7 @@ eclat-launcher/
 │  ├─ core-mods/             Modrinth : mods, modpacks .mrpack, packs de textures, shaders
 │  ├─ core-backup/           archives zip, restauration, sécurité
 │  ├─ core-system/           matériel réel, recommandations, usage
-│  └─ core-stats/            sessions de jeu locales, statistiques et badges
+│  └─ core-stats/            sessions, statistiques, badges, mondes et serveurs
 ├─ docs/                     architecture, guide Windows
 ├─ scripts/                  icône, vérification Windows
 └─ Cargo.toml                workspace des crates métier
@@ -71,10 +73,10 @@ code réel et testé.
 | `core-java` | Détection Java, runtime Mojang, résolution | Livré |
 | `core-minecraft` | Manifestes, installation, classpath, arguments | Livré |
 | `core-loaders` | Fabric, Quilt, Forge et NeoForge : métadonnées, fusion, installation | Livré |
-| `core-mods` | Recherche Modrinth (plus téléchargés sans requête, pertinence sinon), mods avec dépendances, modpacks `.mrpack` vérifiés, packs de textures et shaders | Livré |
+| `core-mods` | Recherche Modrinth (plus téléchargés sans requête, pertinence sinon), mods avec dépendances et mises à jour, modpacks `.mrpack` vérifiés, packs de textures et shaders | Livré |
 | `core-backup` | Sauvegardes zip, restauration, refus des chemins `..`, export et import complets | Livré |
 | `core-system` | Matériel réel, RAM recommandée, presets, usage | Livré |
-| `core-stats` | Sessions de jeu locales, statistiques par profil, 20 badges et déblocages | Livré |
+| `core-stats` | Sessions de jeu locales persistantes, statistiques par profil, 20 badges, mondes (NBT et statistiques), serveurs favoris et temps par serveur | Livré |
 | `core-auth` | Microsoft, Xbox, XSTS, entitlements | Non commencé |
 | `core-diagnostics` | Crash reports, export | Non commencé |
 
@@ -109,10 +111,17 @@ cancel_job(jobId) -> bool
 get_player_stats(profileId) -> PlayerStats
 get_badges(profileId) -> BadgeSummary
 
+list_worlds(profileId) -> WorldInfo[]
+list_servers(profileId) -> ServerInfo[]
+add_server_favorite(profileId, name, address) -> ServerInfo
+remove_server_favorite(profileId, address) -> bool
+
 search_mods(query, mcVersion, loader, offset, limit) -> ModSearchResult
 install_mod(profileId, projectId) -> InstallReport
 list_installed_mods(profileId) -> InstalledMod[]
 remove_mod(profileId, projectId) -> bool
+check_mod_updates(profileId) -> ModUpdatesReport
+update_mod(profileId, projectId) -> InstallReport
 
 search_modrinth_assets(kind, query, mcVersion, offset, limit) -> ModSearchResult
 install_modrinth_asset(profileId, projectId, kind) -> InstallReport
@@ -128,6 +137,7 @@ list_backups() -> BackupInfo[]
 create_backup(profileId) -> BackupInfo
 restore_backup(profileId, backupId) -> RestoreReport
 delete_backup(profileId, backupId) -> ()
+auto_backup_if_due(profileId) -> BackupInfo | null
 
 get_hardware() -> { hardware, recommendation }
 get_usage() -> UsageSnapshot
@@ -184,7 +194,7 @@ installation, sauvegarde, import, export ou mise à jour).
 
 ## 6. Données locales
 
-SQLite, versionné par `PRAGMA user_version`, migration actuelle : 4.
+SQLite, versionné par `PRAGMA user_version`, migration actuelle : 5.
 
 - `settings(id = 1, data JSON)` : un document validé.
 - `profiles(...)` : nom, pseudo en jeu (`player_name`, ajouté par la migration
@@ -196,14 +206,25 @@ SQLite, versionné par `PRAGMA user_version`, migration actuelle : 4.
   dates d'installation et de vérification.
 - `play_sessions(...)` : sessions de jeu par profil (version, chargeur, début,
   fin, durée en secondes, fermeture normale ou non), ajoutées par la migration
-  4. Une session est ouverte après le démarrage réel de Java et clôturée à la
-  fermeture de Minecraft. Les sessions restées ouvertes après un arrêt brutal
-  sont refermées au démarrage suivant avec une durée nulle, pour ne pas
-  inventer de temps de jeu.
+  4. La migration 5 ajoute `pid` (processus Java) et `last_seen_at` (dernier
+  battement de cœur). Une session est ouverte après le démarrage réel de Java
+  et clôturée à la fermeture de Minecraft. Si le launcher se ferme pendant la
+  partie, le processus Java et la session restent en place : au démarrage
+  suivant, une session dont le processus est mort est clôturée avec la date du
+  journal Minecraft de l'instance (ou le dernier battement de cœur), jamais
+  avec une durée nulle arbitraire ; une session dont le processus vit encore
+  reste ouverte et un thread la clôture dès que le jeu s'arrête. Le temps de
+  jeu par serveur est enregistré à cette clôture.
+- `server_playtime(...)` : temps de jeu cumulé par profil et adresse de serveur
+  normalisée (`host` ou `host:port`), avec dernier nom connu et dernière
+  connexion, ajouté par la migration 5.
+- `server_favorites(...)` : serveurs favoris par profil (nom, adresse
+  normalisée, date d'ajout), ajoutés par la migration 5. Retirer un favori ne
+  supprime pas la ligne `server_playtime` correspondante.
 - `unlocked_badges(...)` : badges débloqués par profil et date de déblocage,
-  ajoutés par la migration 4. Les deux tables ont une clé étrangère vers
-  `profiles(id)` avec suppression en cascade : supprimer un profil efface ses
-  statistiques et ses badges.
+  ajoutés par la migration 4. Les tables de statistiques et de serveurs ont une
+  clé étrangère vers `profiles(id)` avec suppression en cascade : supprimer un
+  profil efface ses statistiques, ses badges et ses serveurs.
 
 Les mods, les modpacks et les sauvegardes ne créent pas de table : ils gardent
 leurs manifestes JSON et leurs archives sur disque. Une table de comptes sera ajoutée
@@ -397,7 +418,42 @@ avec la clé privée rangée dans les secrets GitHub
   textures et shaders sont sérialisées. Les
   commandes Tauri refusent une opération sur un profil occupé par une tâche
   active et les opérations longues (sauvegardes, import, export, matériel,
-  détection Java) s'exécutent hors du thread principal.
+  détection Java) s'exécutent hors du thread principal. Un fichier suivi par un
+  manifeste de mod, de pack de textures ou de shader dont le SHA-1 ne
+  correspond plus est considéré comme modifié par le joueur : il n'est ni
+  remplacé ni supprimé, et l'opération est refusée avec un message clair.
+
+## 8.4 Mondes, serveurs et sauvegarde automatique
+
+- **Mondes** : `list_worlds` lit `saves/<monde>/level.dat` (NBT gzip, limites
+  de taille, de profondeur et de nombres d'entrées) pour le nom, la version, le
+  mode de jeu, le mode Hardcore et la date de dernière partie ; la taille est
+  la somme réelle des fichiers ; l'icône `icon.png` est lue seulement si sa
+  signature PNG est valide et sa taille plafonnée. Le temps de jeu vient des
+  statistiques Minecraft du monde (`stats/<uuid>.json`, ticks convertis en
+  secondes) ; l'UUID hors ligne est recalculé à partir du pseudo. Le temps de
+  jeu d'un monde n'est donc pas inventé : sans statistique, il vaut zéro.
+- **Serveurs** : `Connecting to <hôte>, <port>` et les lignes de déconnexion du
+  journal `logs/latest.log` de l'instance sont analysées à la clôture d'une
+  session (lecture plafonnée à 8 Mo). Les adresses sont normalisées (minuscules,
+  port 25565 implicite supprimé) et validées ; le nom d'un favori s'applique
+  au temps de jeu correspondant. Les favoris s'ajoutent et se retirent par des
+  commandes dédiées, sans verrou de données global.
+- **Sauvegarde automatique** : `auto_backup_if_due` vérifie l'option
+  `autoBackupEnabled` (activée par défaut), l'absence de tâche ou de partie en
+  cours, la présence d'au moins un monde, et le délai de 24 h depuis la
+  dernière sauvegarde `automatic` du profil. Elle crée une sauvegarde
+  `Automatic` sous verrou puis supprime les sauvegardes automatiques au-delà
+  des 5 plus récentes ; les sauvegardes manuelles et celles d'avant
+  restauration ne sont jamais concernées. L'interface déclenche la vérification
+  au démarrage et après la fermeture de Minecraft.
+- **Mises à jour des mods** : `check_mod_updates` compare chaque mod suivi
+  (version et chargeur du profil) à la dernière version compatible Modrinth,
+  triée par date de publication. Le rapport distingue `update`, `latest`,
+  `incompatible` (version ou chargeur différent, aucune version compatible) et
+  `unavailable` (erreur réseau ou projet introuvable). `update_mod` réinstalle
+  la dernière version compatible via le même chemin sûr que `install_mod`
+  (SHA-1 obligatoire, temporaire puis remplacement, manifeste mis à jour).
 
 ## 9. Lancement
 
@@ -422,20 +478,33 @@ avec un message clair.
 8. Ajout de `--fullscreen` si le réglage est actif.
 9. Démarrage du processus Java sans shell et sans fenêtre de console
    (`CREATE_NO_WINDOW` sous Windows, également utilisé pour les installateurs
-   de loaders, la détection Java et `taskkill`).
-10. Lecture de `stdout` et `stderr`, écriture dans `latest.log` (rotation et
-    taille plafonnées, lignes longues tronquées, encodage non UTF-8 toléré),
-    événement `launch://log`. Quand la sortie indique que l'écran principal du
-    jeu est prêt, un événement `job://progress` avec l'étape `running`
-    (« En jeu ») est émis une seule fois par lancement.
-11. Attente du code de sortie dans un thread bloquant dédié
+   de loaders, la détection Java et `taskkill`). Le processus Java est
+   indépendant du launcher : fermer le launcher ne l'arrête pas.
+10. Ouverture de la session avec le PID du processus Java, puis lecture de
+    `stdout` et `stderr`, écriture dans `latest.log` (rotation et taille
+    plafonnées, lignes longues tronquées, encodage non UTF-8 toléré),
+    événement `launch://log`. Un battement de cœur est enregistré toutes les
+    10 s au plus et au démarrage du jeu. Quand la sortie indique que l'écran
+    principal du jeu est prêt, un événement `job://progress` avec l'étape
+    `running` (« En jeu ») est émis une seule fois par lancement. Si l'option
+    `closeLauncherOnGameStart` (désactivée par défaut) est active, le launcher
+    appelle `app.exit(0)` à ce moment : seul le launcher se ferme, Minecraft
+    continue.
+11. Au démarrage du launcher, `reconcile_open_sessions` clôture les sessions
+    restées ouvertes avec la date du journal de l'instance ou le dernier
+    battement de cœur, enregistre le temps par serveur, et laisse ouvertes les
+    sessions dont le processus Java vit encore (un thread les surveille). Les
+    commandes qui modifient les données d'un profil refusent aussi qu'une
+    partie soit encore en cours.
+12. Attente du code de sortie dans un thread bloquant dédié
     (`spawn_blocking`) pour ne pas immobiliser un worker Tokio pendant toute la
     partie, puis mise à jour de `lastPlayedAt`. Un arrêt anormal est expliqué
     par `explain_exit` à partir des dernières lignes du journal : mémoire
     insuffisante, mod incompatible ou manquant, Java trop ancien, pilote
     graphique, option JVM refusée ou crash JVM. Le code brut n'est pas affiché
     à l'utilisateur.
-12. Clôture de la session de jeu (durée réelle, code de fermeture) et
+13. Clôture de la session de jeu (durée réelle, code de fermeture,
+    enregistrement du temps par serveur depuis le journal de l'instance) et
     évaluation des badges du profil. Les nouveaux badges sont enregistrés puis
     envoyés à l'interface par `badge://unlocked` si l'option des badges est
     active.
@@ -477,6 +546,25 @@ L'annulation arrête le téléchargement ou tue le processus Java. Sous Windows,
   `contain: paint`. Les animations CSS et les transitions sont coupées par
   `data-motion="off"` quand le réglage Animations est désactivé.
 
+## 9.2 Langues, notes de version et sauvegarde automatique
+
+- **Langues** : le réglage `language` accepte `fr` et `en` (Rust et TypeScript).
+  L'interface utilise un traducteur léger (`src/lib/i18n.ts`) dont les clés
+  sont les textes français ; les dictionnaires anglais sont découpés par
+  domaine dans `src/lib/i18n/en/` et les messages dynamiques du moteur sont
+  traduits par motifs. Les dates, tailles et durées utilisent la locale
+  active (`fr-FR` ou `en-US`). La langue s'applique après enregistrement des
+  paramètres.
+- **Nouveautés** : les notes `release-notes.md` (français) et
+  `release-notes.en.md` (anglais) sont intégrées à l'application et lues par
+  `src/lib/changelog.ts`. La page Nouveautés suit la langue de l'interface ;
+  `seenChangelogVersion` mémorise la dernière version consultée et pilote la
+  pastille de la barre latérale.
+- **Sauvegarde automatique** : l'option `autoBackupEnabled` est activée par
+  défaut ; l'interface appelle `auto_backup_if_due` au démarrage et après la
+  fermeture de Minecraft, sans bloquer l'interface et sans afficher d'erreur
+  bloquante en cas d'échec.
+
 ## 10. Sécurité
 
 - Validation des identifiants de profil : ASCII, tiret, underscore. Les noms
@@ -513,6 +601,12 @@ L'annulation arrête le téléchargement ou tue le processus Java. Sous Windows,
 - Le désinstalleur NSIS utilise un crochet (`src-tauri/nsis/hooks.nsh`) : la
   case « Supprimer les données de l'application » efface réellement
   `%APPDATA%\EclatLauncher`, jamais pendant une mise à jour.
+- Les noms et adresses de serveurs sont validés (longueur, caractères autorisés,
+  port 1 à 65535). La lecture de `level.dat`, des statistiques de monde, des
+  icônes et du journal de l'instance est plafonnée en taille, profondeur et
+  nombre d'entrées ; aucune donnée de monde ou de serveur n'est envoyée sur
+  Internet. Les sauvegardes automatiques sont limitées aux 5 plus récentes par
+  profil.
 - Licence MIT (`LICENSE`) et notices des composants tiers
   (`THIRD_PARTY_NOTICES.md`).
 
@@ -520,7 +614,7 @@ L'annulation arrête le téléchargement ou tue le processus Java. Sous Windows,
 
 | Vérification | Résultat |
 |---|---|
-| `cargo test --workspace` | 137 tests réussis et 4 tests réseau ignorés sous Linux lors de la vérification de la 0.8.2, dont le test de détection « En jeu » (`detects_when_minecraft_has_started`), 11 tests des modpacks `.mrpack` (facettes et refus Vanilla, installation avec overrides et manifeste, refus mauvais jeu/loader/format, chemins et URL interdits, lien symbolique, SHA-1 incorrect, conflit préalable, réinstallation, suppression conservant les fichiers modifiés, traversée de manifeste), les tests des packs de textures et shaders, le test de migration des réglages sans `onboardingCompleted`, les 6 tests `core-stats` et les tests ciblés de la 0.4.3 ; sous Windows, la CI exécute les tests unitaires et les tests multiplateformes |
+| `cargo test --workspace` | 178 tests réussis, 0 échec et 4 tests réseau ignorés sous Linux lors de la vérification de la 0.9.0 : migration SQLite 5, réglages 0.9.0, sessions (PID, battement de cœur, réconciliation, temps par serveur), normalisation d'adresses et favoris, mondes (NBT gzip, statistiques de jeu, icônes), sauvegarde automatique (échéance, rétention), mises à jour de mods (rapport, remplacement, fichier modifié refusé, tri par date), Quilt/Fabric triés, filtrage des natives par architecture, règles OS des bibliothèques de loader, nouvelles tentatives du téléchargeur, tests 0.8.x conservés ; sous Windows, la CI exécute les tests unitaires et les tests multiplateformes |
 | Messages de mise à jour | Tests unitaires réussis : réseau, version absente, signature invalide, droits Windows, échec d'installation |
 | Export et import complets | Tests unitaires réussis : profils, réglages, sauvegardes, doublons renommés, archive étrangère refusée |
 | Mods les plus téléchargés sans requête | Test unitaire réussi ; aperçu navigateur vérifié : 4 751 mods Fabric 26.4, Fabric API en tête, icônes réelles |
@@ -530,11 +624,12 @@ L'annulation arrête le téléchargement ou tue le processus Java. Sous Windows,
 | Installation complète simulée | 1 test |
 | Test réseau Forge et NeoForge (`-- --ignored`) | Réussi le 15 décembre 2026 avec Java 25 : Forge 67.0.5 et NeoForge 26.4.0.34-beta installés pour 26.4, version fusionnée et plan de lancement vérifiés |
 | Test réseau Modrinth (`-- --ignored`) | Réussi le 16 décembre 2026 : installation réelle d'un pack de textures (Fresh Animations) et d'un shader (Complementary Shaders - Reimagined) pour 1.21.1 sur une version Vanilla, fichiers présents dans `resourcepacks` et `shaderpacks` ; installation réelle du modpack Fabulously Optimized (projet `1KVo5zza`, 1.21.1 Fabric), fichiers vérifiés présents et suppression réussie |
-| `npm run build` | Réussi pour la 0.8.2 le 16 décembre 2026 (TypeScript strict + build Vite, pages découpées en chunks séparés) |
-| Aperçu navigateur | Vérifié pour la 0.8.2 le 16 décembre 2026 : page Statistiques avec carte « Série actuelle » animée (flamme interactive, série max, états sans série et record égalé) en thèmes sombre et clair ; vérifié pour la 0.8.1 : accueil sans carte « État du launcher », étapes de lancement et état « En jeu » (`01-accueil.png`, `03-bandeau-mise-a-jour.png`, `08-accueil-en-jeu.png`) ; vérifications 0.8.0 (onglet Modpacks avec les plus téléchargés en tête pour 26.4 Fabric, recherche par pertinence, bouton Vérifier, captures `01-accueil.png` à `07-modpacks.png` et GIF de mise à jour), 0.7.0 (Packs de textures, Shaders) et 0.6.0 (premier démarrage, pseudo synchronisé, Versions, Paramètres) conservées |
+| `npm run build` | Réussi pour la 0.9.0 le 17 décembre 2026 (TypeScript strict + build Vite, pages découpées en chunks séparés, nouveaux chunks `WorldsServersPage` et `ChangelogPage`) |
+| Aperçu navigateur | Vérifié pour la 0.9.0 le 17 décembre 2026 avec les données simulées : onglet Mondes & Serveurs (mondes avec version, mode de jeu, temps de jeu, taille, alerte de version différente ; serveurs avec favori, ajout et retrait), mises à jour de mods (bandeau, « Tout mettre à jour », états À jour/Incompatible), page Nouveautés et pastille non lue, bascule français/anglais appliquée après enregistrement, nouveaux interrupteurs des Paramètres (fermeture du launcher désactivée par défaut, sauvegarde automatique activée par défaut), pages principales en anglais sans texte français résiduel ; vérifications 0.8.x conservées |
 | Compilation Tauri native sous Linux | Non exécutée : WebKit/GTK absent. La compilation Windows est faite par GitHub Actions |
 | Compilation Windows et installeur NSIS | Version 0.4.2 réussie le 16 décembre 2026 (exécution 49781347742, exécution `main` 49781345797 réussie aussi) : `Eclat Launcher_0.4.2_x64-setup.exe`, 6 592 506 octets, SHA-256 `778f99ee84a23c02bc6feaf99ec4acc80c32a21dc03b9a2d206eda0eefda2430` ; installeur français (`languages: ["French"]`, `src-tauri/nsis/French.nsh`) ; Release GitHub `v0.4.2` publiée avec l'installeur, `.sig` et `latest.json`. Releases `v0.4.1` et `v0.4.0` conservées. Le contrôle de version de la 0.4.3 a échoué sous PowerShell 7 (`ConvertFrom-Json` refuse la clé vide `packages[""]`) ; corrigé dans la 0.5.0, dont la compilation est lancée par la CI |
-| Lancement réel de Minecraft | Non observé |
+| Lancement réel de Minecraft sous Windows | Confirmé par le mainteneur (lancement, jeu et mise à jour fonctionnels sous Windows) |
+| Nouveautés 0.9.0 sous Windows | Compilation Tauri et comportements Windows (fermeture du launcher pendant une partie, sauvegarde automatique, lectures des journaux et des mondes réels) non exécutés dans cet environnement Linux ; à valider par la CI Windows et un essai réel |
 
 Le test d'installation complet utilise un serveur HTTP simulé. Il vérifie le
 téléchargement, les hashs, les natives, l'index des assets, Java et la base. Le
@@ -583,12 +678,12 @@ Linux, mais ne lance pas le jeu.
 
 - Le shell Tauri n'est pas compilé sous Linux (WebKit/GTK absent) ; la
   compilation Windows est faite par GitHub Actions.
-- La fenêtre, les événements IPC et l'installeur doivent être testés sur Windows
-  réel, y compris pour la 0.5.0. Les statistiques et badges sont couverts par
-  les tests Rust et l'aperçu navigateur ; le lancement réel de Minecraft sous
-  Windows reste à observer.
-- Aucun lancement réel de Minecraft n'a été observé, que ce soit Vanilla,
-  Fabric, Quilt, Forge ou NeoForge.
+- Le lancement réel de Minecraft et les mises à jour sous Windows ont été
+  confirmés par le mainteneur. Les nouveautés 0.9.0 propres à Windows
+  (fermeture du launcher en cours de partie, sauvegarde automatique, lecture
+  des journaux et des mondes réels) ne sont pas encore exécutées dans cet
+  environnement : elles sont couvertes par les tests Rust et l'aperçu
+  navigateur seulement.
 - Les tests d'intégration du moteur (`install_flow`, `loader_flow`) et le test
   d'installation Java simulée sont limités à Unix ; Forge/NeoForge n'ont pas
   de test mocké complet.

@@ -51,4 +51,10 @@ export const backupIpc = {
     if (!isTauri) browserOnly();
     await invoke("delete_backup", { profileId, backupId });
   },
+
+  /** Creates an automatic backup when one is due; returns null when skipped. */
+  async autoBackupIfDue(profileId: string): Promise<BackupInfo | null> {
+    if (!isTauri) return null;
+    return invoke<BackupInfo | null>("auto_backup_if_due", { profileId });
+  },
 };

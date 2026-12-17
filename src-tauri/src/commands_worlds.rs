@@ -1,0 +1,78 @@
+use core_profiles::repo::ProfileRepo;
+use core_stats::{ServerInfo, WorldInfo};
+use eclat_core::{
+    error::{CommandError, EclatError},
+    settings::SettingsStore,
+};
+use tauri::State;
+
+use crate::state::AppState;
+
+fn interrupted() -> CommandError {
+    CommandError::from(EclatError::Internal(
+        "La lecture des mondes et des serveurs a été interrompue. Réessaie.".to_string(),
+    ))
+}
+
+#[tauri::command]
+pub async fn list_worlds(
+    state: State<'_, AppState>,
+    profile_id: String,
+) -> Result<Vec<WorldInfo>, CommandError> {
+    let db = state.db.clone();
+    let paths = state.paths.clone();
+    tauri::async_runtime::spawn_blocking(move || {
+        let profile = ProfileRepo::new(&db).get(&profile_id)?;
+        let fallback = SettingsStore::new(&db)
+            .load()
+            .map(|settings| settings.local_username)
+            .unwrap_or_else(|_| "Joueur".to_string());
+        core_stats::list_worlds(&paths, &profile, &fallback)
+    })
+    .await
+    .map_err(|_| interrupted())?
+    .map_err(CommandError::from)
+}
+
+#[tauri::command]
+pub async fn list_servers(
+    state: State<'_, AppState>,
+    profile_id: String,
+) -> Result<Vec<ServerInfo>, CommandError> {
+    let db = state.db.clone();
+    tauri::async_runtime::spawn_blocking(move || core_stats::list_servers(&db, &profile_id))
+        .await
+        .map_err(|_| interrupted())?
+        .map_err(CommandError::from)
+}
+
+#[tauri::command]
+pub async fn add_server_favorite(
+    state: State<'_, AppState>,
+    profile_id: String,
+    name: String,
+    address: String,
+) -> Result<ServerInfo, CommandError> {
+    let db = state.db.clone();
+    tauri::async_runtime::spawn_blocking(move || {
+        core_stats::add_server_favorite(&db, &profile_id, &name, &address)
+    })
+    .await
+    .map_err(|_| interrupted())?
+    .map_err(CommandError::from)
+}
+
+#[tauri::command]
+pub async fn remove_server_favorite(
+    state: State<'_, AppState>,
+    profile_id: String,
+    address: String,
+) -> Result<bool, CommandError> {
+    let db = state.db.clone();
+    tauri::async_runtime::spawn_blocking(move || {
+        core_stats::remove_server_favorite(&db, &profile_id, &address)
+    })
+    .await
+    .map_err(|_| interrupted())?
+    .map_err(CommandError::from)
+}

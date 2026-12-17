@@ -1,4 +1,5 @@
 import { create } from "zustand";
+import { t } from "../lib/i18n";
 import { errorMessage, isTauri } from "../lib/ipc";
 import {
   checkLauncherUpdate,
@@ -189,14 +190,16 @@ export const useUpdatesStore = create<UpdatesStore>((set, get) => ({
         if (info) {
           useToastStore.getState().push({
             tone: "info",
-            title: "Mise à jour disponible",
-            message: `Éclat Launcher ${info.version} est prêt à être installé.`,
+            title: t("Mise à jour disponible"),
+            message: t("Éclat Launcher {version} est prêt à être installé.", {
+              version: info.version,
+            }),
           });
         } else {
           useToastStore.getState().push({
             tone: "success",
-            title: "Éclat Launcher est à jour",
-            message: "Tu utilises déjà la dernière version publiée.",
+            title: t("Éclat Launcher est à jour"),
+            message: t("Tu utilises déjà la dernière version publiée."),
           });
         }
       }
@@ -206,7 +209,7 @@ export const useUpdatesStore = create<UpdatesStore>((set, get) => ({
       if (manual) {
         useToastStore.getState().push({
           tone: "error",
-          title: "Vérification impossible",
+          title: t("Vérification impossible"),
           message,
         });
       }
@@ -239,8 +242,9 @@ export const useUpdatesStore = create<UpdatesStore>((set, get) => ({
     if (Object.keys(useJobsStore.getState().jobs).length > 0) {
       set({
         installPhase: "error",
-        installError:
+        installError: t(
           "Attends la fin de l'installation ou de la partie en cours avant d'installer la mise à jour.",
+        ),
       });
       return;
     }
@@ -250,7 +254,7 @@ export const useUpdatesStore = create<UpdatesStore>((set, get) => ({
         installPhase: "error",
         installError:
           get().lastError ??
-          "Le suivi de la mise à jour n'a pas pu être préparé. Réessaie.",
+          t("Le suivi de la mise à jour n'a pas pu être préparé. Réessaie."),
         dialogOpen: true,
       });
       return;
@@ -286,7 +290,7 @@ export const useUpdatesStore = create<UpdatesStore>((set, get) => ({
       // mise à jour en cours ni faire croire que l'installation a échoué.
       useToastStore.getState().push({
         tone: "error",
-        title: "Ouverture du navigateur impossible",
+        title: t("Ouverture du navigateur impossible"),
         message: errorMessage(error),
       });
     }
@@ -306,8 +310,10 @@ export const useUpdatesStore = create<UpdatesStore>((set, get) => ({
     });
     useToastStore.getState().push({
       tone: "info",
-      title: "Aperçu navigateur",
-      message: "Redémarrage simulé : dans l'application Windows, le launcher redémarre tout seul.",
+      title: t("Aperçu navigateur"),
+      message: t(
+        "Redémarrage simulé : dans l'application Windows, le launcher redémarre tout seul.",
+      ),
     });
   },
 }));

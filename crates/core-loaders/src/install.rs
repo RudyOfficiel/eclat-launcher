@@ -5,7 +5,8 @@ use core_minecraft::http_client;
 use core_minecraft::install::{install_vanilla_from_urls, InstallProgress, InstallStage};
 use core_minecraft::launch::read_version_json;
 use core_minecraft::manifest::{ASSET_BASE_URL, VERSION_MANIFEST_URL};
-use core_minecraft::maven::maven_path;
+use core_minecraft::maven::{is_native_classifier, maven_path, parse_maven_name};
+use core_minecraft::rules::{native_classifier_matches, rules_allow, RuleContext};
 use core_minecraft::version::Library;
 use core_profiles::model::{LoaderKind, Profile};
 use downloader::{DownloadProgress, DownloadTask, Downloader};
@@ -363,7 +364,21 @@ pub(crate) fn library_tasks(
 ) -> Result<Vec<DownloadTask>, EclatError> {
     let mut tasks = Vec::new();
     let mut seen = std::collections::HashSet::new();
+    let context = RuleContext::current();
     for library in libraries {
+        // Les profils Forge/NeoForge contiennent des bibliothèques propres à
+        // d'autres OS ou architectures : ne télécharge que celles utiles ici.
+        if !rules_allow(&library.rules, &context) {
+            continue;
+        }
+        let name_classifier = parse_maven_name(&library.name).and_then(|coordinate| coordinate.classifier);
+        if let Some(classifier) = name_classifier.as_deref() {
+            if is_native_classifier(Some(classifier))
+                && !native_classifier_matches(classifier, &context)
+            {
+                continue;
+            }
+        }
         let Some(downloads) = library.downloads.as_ref() else {
             continue;
         };
@@ -374,6 +389,11 @@ pub(crate) fn library_tasks(
             downloads.classifiers.iter().collect();
         classifiers.sort_by(|left, right| left.0.cmp(right.0));
         for (classifier, artifact) in classifiers {
+            if is_native_classifier(Some(classifier.as_str()))
+                && !native_classifier_matches(classifier, &context)
+            {
+                continue;
+            }
             add_library_task(
                 paths,
                 library,

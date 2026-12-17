@@ -30,7 +30,7 @@ Interface React en français, moteur Rust, application Tauri 2.
 La dernière version publiée se trouve dans les
 [Releases GitHub](https://github.com/RudyOfficiel/eclat-launcher/releases/latest).
 Télécharge l'installeur publié (par exemple
-`Eclat.Launcher_0.8.2_x64-setup.exe` : GitHub remplace les espaces du nom par
+`Eclat.Launcher_0.9.0_x64-setup.exe` : GitHub remplace les espaces du nom par
 des points) et lance-le.
 
 - L'installeur s'installe pour l'utilisateur courant, sans droits
@@ -57,6 +57,7 @@ version.
 Le mode local ne demande aucun compte Microsoft. Il utilise une identité hors
 ligne : les serveurs en ligne qui exigent une authentification Mojang refusent
 ces connexions. La connexion Microsoft n'est pas disponible dans cette version.
+L'interface est disponible en français et en anglais.
 
 ## Fonctionnalités
 
@@ -73,11 +74,28 @@ ces connexions. La connexion Microsoft n'est pas disponible dans cette version.
 - **Lancement sans fenêtre de console** : Java et les installateurs de loaders
   démarrent sans terminal visible sous Windows ; seule la fenêtre de Minecraft
   s'ouvre.
+- **Jeu indépendant du launcher** : fermer le launcher ne ferme pas Minecraft.
+  L'option « Fermer le launcher au démarrage de Minecraft » (désactivée par
+  défaut) ferme le launcher dès que le jeu est prêt ; la partie continue. La
+  session en cours est conservée et clôturée avec sa durée réelle à la prochaine
+  ouverture du launcher.
 - **Versions** : liste réelle des versions Mojang (avec ou sans instantanés).
   Le joueur choisit le type de version (Vanilla, Fabric, Quilt, Forge ou
   NeoForge), installe une version ou la sélectionne par défaut ; JOUER lance
   ensuite cette version. La largeur, la hauteur et le plein écran choisis dans
   Paramètres sont transmis au jeu.
+- **Mondes & Serveurs** : nouvel onglet en deux catégories. **Mondes** affiche
+  chaque monde de la version sélectionnée avec son icône, son nom, sa version
+  (lue dans `level.dat`), son mode de jeu, la présence du mode Hardcore, sa
+  taille, la date de la dernière partie et le temps joué (lu dans les
+  statistiques enregistrées par Minecraft pour ce monde). Une alerte signale un
+  monde joué avec une autre version que celle du profil. **Serveurs** affiche
+  les serveurs favoris et les serveurs déjà visités avec leur nom, leur adresse,
+  leur temps de jeu et la date de la dernière connexion. Le temps par serveur
+  est calculé à partir du journal de Minecraft de l'instance, à la fin de la
+  partie ou à la prochaine ouverture du launcher. Les favoris s'ajoutent et se
+  retirent depuis l'onglet ; retirer un favori conserve le temps de jeu
+  enregistré.
 - **Forge et NeoForge** : l'installateur officiel est téléchargé depuis le
   dépôt Maven officiel, son empreinte SHA-1 est vérifiée et exigée, puis il est
   exécuté avec Java sans interface. La version obtenue est fusionnée avec la
@@ -87,6 +105,13 @@ ces connexions. La connexion Microsoft n'est pas disponible dans cette version.
   pertinence. Le fichier principal est vérifié par SHA-1 (empreinte obligatoire)
   avant installation ; les dépendances requises sont résolues et un manifeste
   local suit les fichiers installés. Les icônes viennent de Modrinth.
+  Le bouton « Vérifier les mises à jour » compare les mods installés aux
+  dernières versions compatibles sur Modrinth : chaque mod indique s'il est à
+  jour, s'il a une mise à jour disponible (avec bouton « Mettre à jour ») ou
+  s'il est incompatible avec la version ou le chargeur sélectionné. « Tout
+  mettre à jour » installe les mises à jour l'une après l'autre et affiche un
+  bilan. Un fichier de mod modifié manuellement n'est ni remplacé ni supprimé
+  sans contrôle : l'opération est refusée avec un message clair.
 - **Modpacks** : l'onglet **Modpacks** cherche les modpacks `.mrpack` sur
   Modrinth pour la version et le loader sélectionnés. Le fichier `.mrpack`
   principal et chaque fichier déclaré sont vérifiés par SHA-1 avant
@@ -132,6 +157,12 @@ ces connexions. La connexion Microsoft n'est pas disponible dans cette version.
   et un son. Les badges se désactivent dans Paramètres : l'onglet est masqué
   et aucun son ni animation n'est déclenché. Les statistiques restent
   enregistrées localement.
+- **Nouveautés** : onglet qui affiche les notes de version directement dans le
+  launcher, avec la version actuelle mise en évidence. Une pastille signale
+  qu'une nouvelle version n'a pas encore été lue. Le contenu suit la langue de
+  l'interface.
+- **Langue** : interface en français ou en anglais, choisie dans Paramètres
+  (la langue s'applique après enregistrement).
 - **Fluidité et performance** : pages chargées à la demande (le bundle initial
   reste léger), attente de la fermeture de Minecraft hors des workers Tokio,
   orbes de fond allégés et animations respectant le réglage d'accessibilité.
@@ -164,7 +195,6 @@ ces connexions. La connexion Microsoft n'est pas disponible dans cette version.
 
 - **Connexion Microsoft** : absente (inscription Azure et accord Mojang
   nécessaires). Les serveurs en ligne exigeant Mojang ne sont pas accessibles.
-- **Langue anglaise** : l'interface et l'installeur sont en français.
 - **Signature Windows de l'installeur** : absente (avertissement SmartScreen).
 - **Linux et macOS** : non pris en charge.
 
@@ -202,24 +232,29 @@ crates/core-loaders/    Fabric, Quilt, Forge, NeoForge
 crates/core-mods/       recherche Modrinth, dépendances, mods, modpacks .mrpack, packs de textures, shaders
 crates/core-backup/     archives zip, restauration, import/export
 crates/core-system/     matériel réel et recommandations
-crates/core-stats/      statistiques locales, sessions et badges
+crates/core-stats/      statistiques locales, sessions, badges, mondes et serveurs
 docs/                   architecture, guide Windows, captures
 scripts/                icône et vérification Windows
 ```
 
 ## Limites connues
 
-- Aucun lancement réel de Minecraft dans l'application Windows n'a encore été
-  observé (Vanilla, Fabric, Quilt, Forge, NeoForge). Les installateurs réels
-  Forge et NeoForge ont été exécutés avec succès sous Linux, sans lancer le jeu.
-- L'installeur et les mises à jour réelles sous Windows restent à confirmer sur
-  un PC Windows (installation, passage d'une version à la suivante, redémarrage).
+- Le lancement réel de Minecraft, l'installation et les mises à jour sous
+  Windows ont été testés et confirmés par le mainteneur. Les combinaisons de
+  versions et de loaders autres que celles testées restent à vérifier au cas
+  par cas.
 - Certains tests d'intégration du moteur (téléchargements simulés) ne
   s'exécutent que sous Unix ; la CI Windows exécute les tests unitaires et
   vérifie la compilation de l'application et de l'installeur.
-- Une seule version de jeu est testée en profondeur : 26.4. Les versions
-  anciennes à assets virtuels ne sont pas garanties.
-- Les captures d'écran et l'interface web sont vérifiées dans l'aperçu
+- Les versions anciennes dont le manifeste utilise `minecraftArguments` (par
+  exemple 1.8.9 ou 1.12.2) ne sont pas prises en charge avec un loader ; les
+  versions Vanilla correspondantes ne sont pas garanties.
+- Le temps de jeu par monde vient des statistiques enregistrées par Minecraft
+  dans le monde ; s'il n'y en a pas, le temps affiché est nul. Le temps par
+  serveur vient du journal de Minecraft écrit dans l'instance : une partie sans
+  journal exploitable n'ajoute aucun temps. Le temps par serveur n'est pas
+  suivi en direct pendant la partie.
+- L'onglet Nouveautés et les autres pages sont vérifiés dans l'aperçu
   navigateur ; les comportements propres à WebView2 restent à confirmer.
 
 ## Auteur

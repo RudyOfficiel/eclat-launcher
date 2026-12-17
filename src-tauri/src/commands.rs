@@ -15,7 +15,10 @@ use core_profiles::{
     model::{LoaderKind, NewProfile, Profile},
     repo::ProfileRepo,
 };
-use core_stats::{evaluate_badges, finish_session, start_session, BadgeUnlockedEvent};
+use core_stats::{
+    evaluate_badges, finalize_session, heartbeat_session, set_session_pid, start_session,
+    BadgeUnlockedEvent,
+};
 use downloader::DownloadProgress;
 use eclat_core::{
     db::Database,
@@ -414,12 +417,10 @@ pub async fn start_install(
                         .to_string(),
             )));
         }
-        if installer_version == Some(true) {
+        if installer_version == Some(true) || profile.mc_version.trim() != version_id {
             let mut target = profile.clone();
-            if target.mc_version.trim() != version_id {
-                target.mc_version = version_id.clone();
-                target.loader_version = None;
-            }
+            target.mc_version = version_id.clone();
+            target.loader_version = None;
             return start_loader_install(app, state, target, Some(version_id)).await;
         }
         return start_loader_install(app, state, profile, None).await;
@@ -435,6 +436,7 @@ pub async fn start_install(
         .map_err(CommandError::from)?;
     let app_for_task = app.clone();
     let job_id_for_task = job_id.clone();
+    let profile_id_for_task = profile_id.clone();
 
     tauri::async_runtime::spawn(async move {
         let state = app_for_task.state::<AppState>();
@@ -486,6 +488,21 @@ pub async fn start_install(
 
         match result {
             Ok(report) => {
+                // Une installation Vanilla réussie sélectionne la version dans
+                // le profil, comme l'annonce l'interface.
+                let selected = (|| -> Result<(), EclatError> {
+                    let repo = ProfileRepo::new(&state.db);
+                    let mut stored = repo.get(&profile_id_for_task)?;
+                    stored.mc_version = version_id.clone();
+                    stored.loader = LoaderKind::Vanilla;
+                    stored.loader_version = None;
+                    repo.update(&stored)
+                })();
+                if let Err(error) = selected {
+                    eprintln!(
+                        "[Éclat] La version {version_id} n'a pas pu être sélectionnée automatiquement : {error}"
+                    );
+                }
                 emit_finished(
                     &app_for_task,
                     &job_id_for_task,
@@ -520,6 +537,14 @@ pub async fn start_launch(
     let profile = ProfileRepo::new(&state.db)
         .get(&profile_id)
         .map_err(CommandError::from)?;
+    if core_stats::profile_has_running_session(&state.db, &profile_id)
+        .map_err(CommandError::from)?
+    {
+        return Err(CommandError::from(EclatError::Validation(
+            "Minecraft est déjà en cours pour ce profil. Ferme le jeu avant de lancer une autre partie."
+                .to_string(),
+        )));
+    }
     let version_id = if profile.loader == LoaderKind::Vanilla {
         profile.mc_version.clone()
     } else {
@@ -687,6 +712,22 @@ pub async fn start_launch(
         } else {
             start_session(&state.db, &profile.id, &version_id, profile.loader.as_str()).ok()
         };
+        if let Some(session_id) = session_id {
+            // La session est liée au processus Java : si le launcher se ferme
+            // pendant la partie, elle pourra être clôturée à la prochaine
+            // ouverture sans être perdue.
+            let _ = set_session_pid(&state.db, session_id, child_pid);
+            let _ = heartbeat_session(&state.db, session_id);
+        }
+        let close_on_start = settings.close_launcher_on_game_start;
+        let session_tracker = session_id.map(|session_id| {
+            Arc::new(SessionTracker {
+                db: state.db.clone(),
+                session_id,
+                last_heartbeat: Mutex::new(Instant::now()),
+                close_on_start,
+            })
+        });
 
         let _ = std::fs::create_dir_all(state.paths.logs_dir());
         let logs_dir = state.paths.logs_dir();
@@ -716,6 +757,7 @@ pub async fn start_launch(
             job_id_for_task.clone(),
             Arc::clone(&log_file),
             Arc::clone(&game_started),
+            session_tracker.clone(),
         );
         let stderr_thread = spawn_log_reader(
             child.stderr.take(),
@@ -723,6 +765,7 @@ pub async fn start_launch(
             job_id_for_task.clone(),
             Arc::clone(&log_file),
             Arc::clone(&game_started),
+            session_tracker.clone(),
         );
 
         // Attendre la fin de Minecraft dans un thread bloquant dédié pour ne
@@ -761,7 +804,7 @@ pub async fn start_launch(
         };
         emit_finished(&app_for_task, &job_id_for_task, "launch", ok, &message);
         if let Some(session_id) = session_id {
-            let _ = finish_session(&state.db, session_id, ok);
+            let _ = finalize_session(&state.db, &state.paths, session_id, ok);
             if let Ok(summary) = evaluate_badges(&state.db, &state.paths, &profile.id) {
                 if !summary.newly_unlocked.is_empty() {
                     let badges_enabled = SettingsStore::new(&state.db)
@@ -979,12 +1022,43 @@ fn emit_finished(app: &AppHandle, job_id: &str, kind: &str, ok: bool, message: &
 
 const MAX_LOG_LINE_BYTES: usize = 8192;
 
+/// Suit une session de jeu pendant la lecture des journaux : battement de
+/// cœur périodique pour la clôturer plus tard si le launcher se ferme, et
+/// fermeture du launcher au démarrage du jeu si l'option est active.
+struct SessionTracker {
+    db: Database,
+    session_id: i64,
+    last_heartbeat: Mutex<Instant>,
+    close_on_start: bool,
+}
+
+impl SessionTracker {
+    fn heartbeat_now(&self) {
+        let _ = heartbeat_session(&self.db, self.session_id);
+        if let Ok(mut last) = self.last_heartbeat.lock() {
+            *last = Instant::now();
+        }
+    }
+
+    fn heartbeat_throttled(&self) {
+        let due = self
+            .last_heartbeat
+            .lock()
+            .map(|last| last.elapsed() >= Duration::from_secs(10))
+            .unwrap_or(false);
+        if due {
+            self.heartbeat_now();
+        }
+    }
+}
+
 fn emit_log_line(
     app: &AppHandle,
     job_id: &str,
     log_file: &Arc<Mutex<Option<std::fs::File>>>,
     raw: &[u8],
     game_started: &AtomicBool,
+    session: Option<&SessionTracker>,
 ) {
     let line = String::from_utf8_lossy(raw)
         .trim_end_matches('\r')
@@ -1002,6 +1076,9 @@ fn emit_log_line(
             line: line.clone(),
         },
     );
+    if let Some(tracker) = session {
+        tracker.heartbeat_throttled();
+    }
     // Le jeu reste « en cours » tant que le processus tourne. Dès que sa
     // sortie montre que l'écran principal est prêt, on signale « En jeu ».
     if !game_started.load(Ordering::Relaxed)
@@ -1019,6 +1096,16 @@ fn emit_log_line(
             0,
             0,
         );
+        if let Some(tracker) = session {
+            // Dernier battement avant une éventuelle fermeture du launcher.
+            tracker.heartbeat_now();
+            if tracker.close_on_start {
+                // Le processus Java est indépendant : fermer le launcher ne
+                // l'arrête pas. La session restée ouverte sera clôturée à la
+                // prochaine ouverture du launcher.
+                app.exit(0);
+            }
+        }
     }
 }
 
@@ -1028,6 +1115,7 @@ fn spawn_log_reader<R: std::io::Read + Send + 'static>(
     job_id: String,
     log_file: Arc<Mutex<Option<std::fs::File>>>,
     game_started: Arc<AtomicBool>,
+    session: Option<Arc<SessionTracker>>,
 ) -> Option<std::thread::JoinHandle<()>> {
     let mut stream = stream?;
     Some(std::thread::spawn(move || {
@@ -1042,7 +1130,14 @@ fn spawn_log_reader<R: std::io::Read + Send + 'static>(
             for &byte in &buffer[..read] {
                 if byte == b'\n' {
                     if !discarding {
-                        emit_log_line(&app, &job_id, &log_file, &line, &game_started);
+                        emit_log_line(
+                            &app,
+                            &job_id,
+                            &log_file,
+                            &line,
+                            &game_started,
+                            session.as_deref(),
+                        );
                     }
                     line.clear();
                     discarding = false;
@@ -1051,7 +1146,14 @@ fn spawn_log_reader<R: std::io::Read + Send + 'static>(
                         line.push(byte);
                     } else {
                         // Ligne trop longue : on la coupe sans interrompre la lecture.
-                        emit_log_line(&app, &job_id, &log_file, &line, &game_started);
+                        emit_log_line(
+                            &app,
+                            &job_id,
+                            &log_file,
+                            &line,
+                            &game_started,
+                            session.as_deref(),
+                        );
                         line.clear();
                         discarding = true;
                     }
@@ -1059,7 +1161,14 @@ fn spawn_log_reader<R: std::io::Read + Send + 'static>(
             }
         }
         if !discarding && !line.is_empty() {
-            emit_log_line(&app, &job_id, &log_file, &line, &game_started);
+            emit_log_line(
+                &app,
+                &job_id,
+                &log_file,
+                &line,
+                &game_started,
+                session.as_deref(),
+            );
         }
     }))
 }

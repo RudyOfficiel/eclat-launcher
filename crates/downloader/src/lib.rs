@@ -10,7 +10,7 @@ use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio_util::sync::CancellationToken;
 
 pub const USER_AGENT: &str =
-    "EclatLauncher/0.8.2 (+https://github.com/RudyOfficiel/eclat-launcher)";
+    "EclatLauncher/0.9.0 (+https://github.com/RudyOfficiel/eclat-launcher)";
 
 /// Plafond de sécurité pour un téléchargement dont la taille n'est pas annoncée.
 pub const MAX_DOWNLOAD_BYTES: u64 = 4 * 1024 * 1024 * 1024;
@@ -182,10 +182,22 @@ async fn download_one(
     if task.destination.exists() {
         if let Some(expected) = &task.sha1 {
             if verify_file(&task.destination, expected).await? {
+                // Fichier déjà présent et valide : compte sa taille dans la
+                // progression pour ne pas laisser la barre bloquée à 0 %.
+                let existing = tokio::fs::metadata(&task.destination)
+                    .await
+                    .map(|metadata| metadata.len())
+                    .unwrap_or(0);
+                state.bytes_downloaded.fetch_add(existing, Ordering::Relaxed);
                 return Ok(());
             }
             tokio::fs::remove_file(&task.destination).await?;
         } else {
+            let existing = tokio::fs::metadata(&task.destination)
+                .await
+                .map(|metadata| metadata.len())
+                .unwrap_or(0);
+            state.bytes_downloaded.fetch_add(existing, Ordering::Relaxed);
             return Ok(());
         }
     }
@@ -217,11 +229,19 @@ async fn download_one(
             Ok(()) => {
                 if let Some(expected) = &task.sha1 {
                     if !verify_file(&part, expected).await? {
+                        // Contenu corrompu (réponse abîmée ou fichier .part
+                        // périmé) : on supprime et on retente au lieu d'échouer
+                        // définitivement au premier essai.
                         let _ = tokio::fs::remove_file(&part).await;
-                        return Err(EclatError::Validation(format!(
+                        last_error = Some(EclatError::Validation(format!(
                             "Le fichier téléchargé est corrompu : {}",
                             task.label
                         )));
+                        if attempt < 2 {
+                            tokio::time::sleep(Duration::from_millis(500 * (attempt as u64 + 1)))
+                                .await;
+                        }
+                        continue;
                     }
                 }
                 tokio::fs::rename(&part, &task.destination).await?;
@@ -501,6 +521,76 @@ mod tests {
             .await
             .expect("resume");
 
+        assert_eq!(tokio::fs::read(&destination).await.expect("read"), full);
+    }
+
+    #[tokio::test]
+    async fn counts_an_existing_valid_file_in_progress() {
+        let directory = tempfile::tempdir().expect("temp dir");
+        let destination = directory.path().join("already.bin");
+        let body = b"already-valid-content".to_vec();
+        tokio::fs::write(&destination, &body)
+            .await
+            .expect("existing file");
+        let progress = Arc::new(std::sync::Mutex::new(DownloadProgress::default()));
+        let progress_for_callback = Arc::clone(&progress);
+        let downloader = Downloader::new(1).expect("downloader");
+        downloader
+            .download_all(
+                vec![DownloadTask {
+                    url: "http://127.0.0.1:9/never".to_string(),
+                    destination: destination.clone(),
+                    sha1: Some(sha1_hex(&body)),
+                    size: Some(body.len() as u64),
+                    label: "déjà présent".to_string(),
+                }],
+                CancellationToken::new(),
+                Arc::new(move |update: DownloadProgress| {
+                    *progress_for_callback.lock().expect("progress") = update;
+                }),
+            )
+            .await
+            .expect("existing file should not be downloaded");
+        let progress = progress.lock().expect("progress");
+        assert_eq!(progress.completed_files, 1);
+        assert_eq!(progress.bytes_downloaded, body.len() as u64);
+        assert_eq!(progress.bytes_total, body.len() as u64);
+    }
+
+    #[tokio::test]
+    async fn retries_when_the_downloaded_content_is_corrupted() {
+        let server = MockServer::start().await;
+        let full = b"expected-good-content".to_vec();
+        let wrong = vec![b'x'; full.len()];
+        Mock::given(method("GET"))
+            .and(path("/flaky"))
+            .respond_with(ResponseTemplate::new(200).set_body_bytes(wrong))
+            .up_to_n_times(1)
+            .mount(&server)
+            .await;
+        Mock::given(method("GET"))
+            .and(path("/flaky"))
+            .respond_with(ResponseTemplate::new(200).set_body_bytes(full.clone()))
+            .mount(&server)
+            .await;
+
+        let directory = tempfile::tempdir().expect("temp dir");
+        let destination = directory.path().join("flaky.bin");
+        let downloader = Downloader::new(1).expect("downloader");
+        downloader
+            .download_all(
+                vec![DownloadTask {
+                    url: format!("{}/flaky", server.uri()),
+                    destination: destination.clone(),
+                    sha1: Some(sha1_hex(&full)),
+                    size: Some(full.len() as u64),
+                    label: "instable".to_string(),
+                }],
+                CancellationToken::new(),
+                Arc::new(|_progress: DownloadProgress| {}),
+            )
+            .await
+            .expect("second attempt should succeed");
         assert_eq!(tokio::fs::read(&destination).await.expect("read"), full);
     }
 

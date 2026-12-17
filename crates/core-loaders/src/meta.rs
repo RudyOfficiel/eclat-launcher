@@ -136,23 +136,105 @@ fn split_numeric(part: &str) -> (u64, &str) {
     (number, &part[end..])
 }
 
-/// Compare deux numéros de version en lisant les segments numériques.
-/// Les suffixes (`-beta`, `+snapshot`) restent comparés après le nombre.
-fn compare_versions(left: &str, right: &str) -> std::cmp::Ordering {
-    let left_parts: Vec<&str> = left.split(['.', '-', '+']).collect();
-    let right_parts: Vec<&str> = right.split(['.', '-', '+']).collect();
-    for (left_part, right_part) in left_parts.iter().zip(right_parts.iter()) {
+/// Sépare le cœur numérique et la préversion d'un numéro de version.
+/// La métadonnée de build (`+snapshot`) n'influence pas l'ordre.
+fn split_core_prerelease(version: &str) -> (&str, Option<&str>) {
+    let without_build = version.split('+').next().unwrap_or(version);
+    match without_build.split_once('-') {
+        Some((core, prerelease)) => (core, Some(prerelease)),
+        None => (without_build, None),
+    }
+}
+
+fn compare_core(left: &str, right: &str) -> std::cmp::Ordering {
+    let left_parts: Vec<&str> = left.split('.').filter(|part| !part.is_empty()).collect();
+    let right_parts: Vec<&str> = right.split('.').filter(|part| !part.is_empty()).collect();
+    let length = left_parts.len().max(right_parts.len());
+    for index in 0..length {
+        let left_part = left_parts.get(index).copied().unwrap_or("0");
+        let right_part = right_parts.get(index).copied().unwrap_or("0");
         let (left_number, left_suffix) = split_numeric(left_part);
         let (right_number, right_suffix) = split_numeric(right_part);
-        match left_number
-            .cmp(&right_number)
-            .then_with(|| left_suffix.cmp(right_suffix))
-        {
-            std::cmp::Ordering::Equal => continue,
-            other => return other,
+        let ordering = left_number.cmp(&right_number).then_with(|| {
+            left_suffix
+                .to_ascii_lowercase()
+                .cmp(&right_suffix.to_ascii_lowercase())
+        });
+        if ordering != std::cmp::Ordering::Equal {
+            return ordering;
         }
     }
-    left_parts.len().cmp(&right_parts.len())
+    std::cmp::Ordering::Equal
+}
+
+fn compare_prerelease(left: Option<&str>, right: Option<&str>) -> std::cmp::Ordering {
+    use std::cmp::Ordering;
+    match (left, right) {
+        (None, None) => Ordering::Equal,
+        // Une version stable est toujours plus récente que sa préversion.
+        (None, Some(_)) => Ordering::Greater,
+        (Some(_), None) => Ordering::Less,
+        (Some(left), Some(right)) => {
+            let left_parts: Vec<&str> = left.split(['.', '-']).collect();
+            let right_parts: Vec<&str> = right.split(['.', '-']).collect();
+            let length = left_parts.len().max(right_parts.len());
+            for index in 0..length {
+                match (left_parts.get(index), right_parts.get(index)) {
+                    (None, None) => break,
+                    (None, Some(_)) => return Ordering::Less,
+                    (Some(_), None) => return Ordering::Greater,
+                    (Some(left_part), Some(right_part)) => {
+                        let (left_number, left_suffix) = split_numeric(left_part);
+                        let (right_number, right_suffix) = split_numeric(right_part);
+                        let left_numeric = left_number > 0 || left_suffix.is_empty();
+                        let right_numeric = right_number > 0 || right_suffix.is_empty();
+                        let ordering = match (left_numeric, right_numeric) {
+                            (true, true) => left_number.cmp(&right_number),
+                            (true, false) => Ordering::Less,
+                            (false, true) => Ordering::Greater,
+                            (false, false) => left_part
+                                .to_ascii_lowercase()
+                                .cmp(&right_part.to_ascii_lowercase()),
+                        };
+                        if ordering != Ordering::Equal {
+                            return ordering;
+                        }
+                        let suffix_ordering = left_suffix
+                            .to_ascii_lowercase()
+                            .cmp(&right_suffix.to_ascii_lowercase());
+                        if suffix_ordering != Ordering::Equal {
+                            return suffix_ordering;
+                        }
+                    }
+                }
+            }
+            Ordering::Equal
+        }
+    }
+}
+
+/// Compare deux versions de loader (semver simplifié) : les segments
+/// numériques se comparent par valeur, et `0.30.2` est plus récent que
+/// `0.30.2-beta.1`, tandis que `0.31.0-beta.6` reste plus récent que `0.30.2`.
+fn compare_versions(left: &str, right: &str) -> std::cmp::Ordering {
+    let (left_core, left_prerelease) = split_core_prerelease(left.trim());
+    let (right_core, right_prerelease) = split_core_prerelease(right.trim());
+    compare_core(left_core, right_core)
+        .then_with(|| compare_prerelease(left_prerelease, right_prerelease))
+        .then_with(|| left.cmp(right))
+}
+
+/// Trie les versions de la plus récente à la plus ancienne. Les services
+/// Fabric et Quilt ne garantissent pas l'ordre de leur réponse.
+fn sort_loader_versions(versions: &mut [LoaderVersion]) {
+    versions.sort_by(|left, right| compare_versions(&right.version, &left.version));
+}
+
+fn is_prerelease(version: &str) -> bool {
+    match split_core_prerelease(version).1 {
+        Some(prerelease) => prerelease.chars().any(|character| character.is_ascii_alphabetic()),
+        None => false,
+    }
 }
 
 /// NeoForge suit deux schémas : `21.1.268` pour Minecraft 1.21.1 (et `21.0.x`
@@ -277,16 +359,26 @@ pub async fn fetch_loader_versions(
             loader_label(loader)
         )));
     }
+    // Fabric et Quilt ne garantissent pas l'ordre de leurs versions : on trie
+    // toujours de la plus récente à la plus ancienne avant de choisir.
+    sort_loader_versions(&mut versions);
     Ok(versions)
 }
 
-/// Choisit la première version stable, sinon la première version publiée.
-/// Les services renvoient déjà la plus récente en tête.
+/// Choisit la version la plus récente marquée stable, sinon la version stable
+/// la plus récente d'après son numéro (sans suffixe `-beta`/`-alpha`/`-rc`),
+/// sinon la version la plus récente publiée.
 pub fn pick_loader_version(versions: &[LoaderVersion]) -> Option<&LoaderVersion> {
-    versions
+    if let Some(stable) = versions.iter().find(|version| version.stable == Some(true)) {
+        return Some(stable);
+    }
+    if let Some(stable) = versions
         .iter()
-        .find(|version| version.stable == Some(true))
-        .or_else(|| versions.first())
+        .find(|version| !is_prerelease(&version.version))
+    {
+        return Some(stable);
+    }
+    versions.first()
 }
 
 pub async fn fetch_loader_profile(
@@ -347,6 +439,74 @@ mod tests {
             "1.14%20Pre-Release%205"
         );
         assert_eq!(encode_segment("a/b"), "a%2Fb");
+    }
+
+    fn loader_version(version: &str, stable: Option<bool>) -> LoaderVersion {
+        LoaderVersion {
+            version: version.to_string(),
+            stable,
+        }
+    }
+
+    #[test]
+    fn sorts_unsorted_quilt_versions_and_picks_the_latest_stable() {
+        let mut versions = vec![
+            loader_version("0.20.0-beta.9", None),
+            loader_version("0.30.2", None),
+            loader_version("0.31.0-beta.6", None),
+        ];
+        sort_loader_versions(&mut versions);
+        let order: Vec<&str> = versions.iter().map(|v| v.version.as_str()).collect();
+        assert_eq!(order, vec!["0.31.0-beta.6", "0.30.2", "0.20.0-beta.9"]);
+        assert_eq!(
+            pick_loader_version(&versions).map(|v| v.version.as_str()),
+            Some("0.30.2")
+        );
+    }
+
+    #[test]
+    fn picks_the_newest_beta_when_no_stable_version_exists() {
+        let mut versions = vec![
+            loader_version("0.31.0-beta.2", None),
+            loader_version("0.31.0-beta.10", None),
+            loader_version("0.30.0-alpha.1", None),
+        ];
+        sort_loader_versions(&mut versions);
+        assert_eq!(
+            versions.iter().map(|v| v.version.as_str()).collect::<Vec<_>>(),
+            vec!["0.31.0-beta.10", "0.31.0-beta.2", "0.30.0-alpha.1"]
+        );
+        assert_eq!(
+            pick_loader_version(&versions).map(|v| v.version.as_str()),
+            Some("0.31.0-beta.10")
+        );
+    }
+
+    #[test]
+    fn fabric_prefers_the_stable_flag_and_the_newest_stable() {
+        let mut versions = vec![
+            loader_version("0.17.2", Some(true)),
+            loader_version("0.19.0-beta.1", Some(false)),
+            loader_version("0.20.1", Some(true)),
+        ];
+        sort_loader_versions(&mut versions);
+        assert_eq!(
+            versions.iter().map(|v| v.version.as_str()).collect::<Vec<_>>(),
+            vec!["0.20.1", "0.19.0-beta.1", "0.17.2"]
+        );
+        assert_eq!(
+            pick_loader_version(&versions).map(|v| v.version.as_str()),
+            Some("0.20.1")
+        );
+    }
+
+    #[test]
+    fn semver_orders_a_stable_release_after_its_prerelease() {
+        use std::cmp::Ordering;
+        assert_eq!(compare_versions("0.30.2", "0.30.2-beta.1"), Ordering::Greater);
+        assert_eq!(compare_versions("0.31.0-beta.6", "0.30.2"), Ordering::Greater);
+        assert_eq!(compare_versions("0.31.0-beta.10", "0.31.0-beta.2"), Ordering::Greater);
+        assert_eq!(compare_versions("67.0.5", "67.0.2"), Ordering::Greater);
     }
 
     #[test]

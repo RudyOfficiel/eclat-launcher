@@ -8,7 +8,8 @@ L'application n'utilise ni outil d'analyse, ni cookie, ni publicité.
 L'application range ses données dans `%APPDATA%\EclatLauncher` :
 
 - `eclat.db` : réglages, version sélectionnée, versions installées, sessions
-  de jeu (statistiques locales) et badges débloqués ;
+  de jeu (statistiques locales), badges débloqués, serveurs favoris et temps
+  de jeu par serveur ;
 - `instances\<identifiant>` : mondes, mods, modpacks, packs de textures, shaders, options
   et captures ;
 - `backups` : sauvegardes de mondes ;
@@ -28,6 +29,13 @@ envoyés sur Internet et ne sont pas inclus dans l'export complet. Les badges
 sont facultatifs : l'option « Activer les badges » des Paramètres masque leur
 onglet et coupe leurs animations et leurs sons, sans supprimer les
 statistiques locales.
+
+L'onglet « Mondes & Serveurs » lit sur ton disque les métadonnées des mondes
+(`level.dat`), leurs statistiques de jeu, leurs icônes et le journal de
+l'instance (`latest.log`) pour calculer le temps passé sur chaque serveur.
+Les noms, adresses et temps de jeu des serveurs favoris restent dans
+`eclat.db` et ne sont jamais envoyés sur Internet, pas plus que les données
+des mondes.
 
 L'export complet (« Exporter tout ») crée un fichier `.zip` en clair qui contient
 les réglages et les sauvegardes de mondes. Garde ce fichier en sécurité et ne le

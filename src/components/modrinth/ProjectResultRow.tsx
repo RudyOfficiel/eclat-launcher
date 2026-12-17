@@ -1,27 +1,16 @@
 import { useEffect, useState } from "react";
 import { Download, Loader2 } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
+import { locale, useT } from "../../lib/i18n";
 import { safeIconUrl, type ModSearchHit } from "../../lib/ipcMods";
 import { Badge } from "../ui/Badge";
 import { Button } from "../ui/Button";
 
 export function formatDownloads(value: number): string {
-  return new Intl.NumberFormat("fr-FR", {
+  return new Intl.NumberFormat(locale(), {
     notation: "compact",
     maximumFractionDigits: 1,
   }).format(value);
-}
-
-export function formatBytes(value: number): string {
-  if (!Number.isFinite(value) || value <= 0) return "0 o";
-  const units = ["o", "Ko", "Mo", "Go"];
-  let size = value;
-  let unit = 0;
-  while (size >= 1024 && unit < units.length - 1) {
-    size /= 1024;
-    unit += 1;
-  }
-  return `${size.toFixed(unit === 0 ? 0 : 1)} ${units[unit]}`;
 }
 
 export function mergeHits(
@@ -59,6 +48,7 @@ function ProjectIcon({
   title: string;
   fallback: LucideIcon;
 }) {
+  const t = useT();
   const [failed, setFailed] = useState(false);
   const safeUrl = safeIconUrl(url);
   useEffect(() => {
@@ -74,7 +64,7 @@ function ProjectIcon({
   return (
     <img
       src={safeUrl}
-      alt={`Icône de ${title}`}
+      alt={t("Icône de {title}", { title })}
       loading="lazy"
       referrerPolicy="no-referrer"
       onError={() => setFailed(true)}
@@ -100,6 +90,7 @@ export function ProjectResultRow({
   fallbackIcon: LucideIcon;
   disabledHint?: string;
 }) {
+  const t = useT();
   return (
     <div className="flex flex-wrap items-start gap-3 rounded-xl border border-line bg-bg/35 p-3 transition-all duration-200 hover:-translate-y-0.5 hover:border-line-strong hover:bg-panel/60">
       <ProjectIcon
@@ -113,14 +104,17 @@ export function ProjectResultRow({
           <p className="truncate text-[13.5px] font-medium text-text">
             {hit.title}
           </p>
-          {installed && <Badge variant="success">Installé</Badge>}
+          {installed && <Badge variant="success">{t("Installé")}</Badge>}
         </div>
         <p className="mt-0.5 text-[11.5px] text-subtle">
-          {hit.author || "Auteur inconnu"}
-          {hit.downloads > 0 && ` · ${formatDownloads(hit.downloads)} téléchargements`}
+          {hit.author || t("Auteur inconnu")}
+          {hit.downloads > 0 &&
+            ` · ${t("{count} téléchargements", {
+              count: formatDownloads(hit.downloads),
+            })}`}
         </p>
         <p className="mt-1 line-clamp-2 text-[12px] leading-relaxed text-muted">
-          {hit.description || "Aucune description fournie."}
+          {hit.description || t("Aucune description fournie.")}
         </p>
         {hit.categories.length > 0 && (
           <div className="mt-2 flex flex-wrap gap-1.5">
@@ -139,7 +133,11 @@ export function ProjectResultRow({
         disabled={disabled || busy}
         title={disabled && disabledHint ? disabledHint : undefined}
         onClick={onInstall}
-        aria-label={installed ? `Réinstaller ${hit.title}` : `Installer ${hit.title}`}
+        aria-label={
+          installed
+            ? t("Réinstaller {name}", { name: hit.title })
+            : t("Installer {name}", { name: hit.title })
+        }
         className="shrink-0"
       >
         {busy ? (
@@ -147,7 +145,11 @@ export function ProjectResultRow({
         ) : (
           <Download className="h-3.5 w-3.5" />
         )}
-        {busy ? "Installation" : installed ? "Réinstaller" : "Installer"}
+        {busy
+          ? t("Installation")
+          : installed
+            ? t("Réinstaller")
+            : t("Installer")}
       </Button>
     </div>
   );

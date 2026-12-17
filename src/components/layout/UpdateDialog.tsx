@@ -9,6 +9,7 @@ import {
   ShieldCheck,
   Sparkles,
 } from "lucide-react";
+import { useT } from "../../lib/i18n";
 import { isTauri } from "../../lib/ipc";
 import {
   formatDownloadSize,
@@ -30,6 +31,7 @@ const RING_RADIUS = 54;
 const RING_CIRCUMFERENCE = 2 * Math.PI * RING_RADIUS;
 
 export function UpdateDialog() {
+  const t = useT();
   const info = useUpdatesStore((state) => state.info);
   const dialogOpen = useUpdatesStore((state) => state.dialogOpen);
   const installPhase = useUpdatesStore((state) => state.installPhase);
@@ -64,27 +66,30 @@ export function UpdateDialog() {
 
   const phaseTitle =
     installPhase === "downloading"
-      ? "Téléchargement en cours…"
+      ? t("Téléchargement en cours…")
       : installPhase === "verifying"
-        ? "Vérification de la signature…"
+        ? t("Vérification de la signature…")
         : installPhase === "installing"
-          ? "Installation en cours…"
+          ? t("Installation en cours…")
           : installPhase === "ready"
-            ? "Mise à jour prête"
-            : "Prêt à télécharger";
+            ? t("Mise à jour prête")
+            : t("Prêt à télécharger");
 
   const phaseDescription =
     installPhase === "downloading"
-      ? "Reste sur cette fenêtre : le launcher vérifie la mise à jour puis l'installe tout seul."
+      ? t("Reste sur cette fenêtre : le launcher vérifie la mise à jour puis l'installe tout seul.")
       : installPhase === "verifying"
-        ? "Le launcher contrôle que la mise à jour est authentique avant de l'installer."
+        ? t("Le launcher contrôle que la mise à jour est authentique avant de l'installer.")
         : installPhase === "installing"
-          ? `Le launcher va se fermer quelques secondes, installer la version ${info.version}, puis redémarrer tout seul.`
+          ? t(
+              "Le launcher va se fermer quelques secondes, installer la version {version}, puis redémarrer tout seul.",
+              { version: info.version },
+            )
           : installPhase === "ready"
-            ? "Le redémarrage est simulé dans l'aperçu navigateur."
+            ? t("Le redémarrage est simulé dans l'aperçu navigateur.")
             : preview
-              ? "Dans l'aperçu navigateur, le téléchargement et l'installation sont simulés. Dans l'application Windows, tout se fait ici, sans quitter le launcher."
-              : "Le téléchargement et l'installation se font ici, sans quitter le launcher.";
+              ? t("Dans l'aperçu navigateur, le téléchargement et l'installation sont simulés. Dans l'application Windows, tout se fait ici, sans quitter le launcher.")
+              : t("Le téléchargement et l'installation se font ici, sans quitter le launcher.");
 
   return (
     <Dialog
@@ -107,14 +112,16 @@ export function UpdateDialog() {
             <div className="pr-8">
               <p className="flex items-center gap-1.5 text-[10px] font-semibold uppercase tracking-[0.24em] text-accent">
                 <Sparkles className="h-3 w-3" />
-                Mise à jour
+                {t("Mise à jour")}
               </p>
               <DialogTitle className="mt-1.5 font-display text-xl font-semibold">
                 Éclat Launcher {info.version}
               </DialogTitle>
               <DialogDescription className="mt-1 text-[12.5px] leading-relaxed">
-                Une nouvelle version est prête. Ton launcher passe de la
-                version {info.currentVersion} à la version {info.version}.
+                {t(
+                  "Une nouvelle version est prête. Ton launcher passe de la version {current} à la version {version}.",
+                  { current: info.currentVersion, version: info.version },
+                )}
               </DialogDescription>
             </div>
 
@@ -151,20 +158,18 @@ export function UpdateDialog() {
                     <CircleAlert className="h-7 w-7" />
                   </div>
                   <p className="mt-3 font-display text-[13px] font-medium text-danger">
-                    La mise à jour n'a pas abouti
+                    {t("La mise à jour n'a pas abouti")}
                   </p>
                   <p className="mt-1.5 max-w-[400px] text-[11.5px] leading-relaxed text-muted">
                     {installError ??
-                      "Une erreur inattendue est survenue pendant la mise à jour."}
+                      t("Une erreur inattendue est survenue pendant la mise à jour.")}
                   </p>
                   <p className="mt-2 text-[11px] text-subtle">
-                    Tu peux réessayer ou télécharger l'installeur depuis
-                    GitHub.
+                    {t("Tu peux réessayer ou télécharger l'installeur depuis GitHub.")}
                   </p>
                   {runningJobs > 0 && (
                     <p className="mt-2 text-[11px] text-warning">
-                      Attends la fin de la partie ou de l'installation en cours
-                      avant de réessayer.
+                      {t("Attends la fin de la partie ou de l'installation en cours avant de réessayer.")}
                     </p>
                   )}
                 </div>
@@ -294,8 +299,8 @@ export function UpdateDialog() {
                         role="progressbar"
                         aria-label={
                           installPhase === "downloading"
-                            ? "Progression du téléchargement de la mise à jour"
-                            : "Progression de l'installation de la mise à jour"
+                            ? t("Progression du téléchargement de la mise à jour")
+                            : t("Progression de l'installation de la mise à jour")
                         }
                         aria-valuemin={0}
                         aria-valuemax={100}
@@ -321,7 +326,7 @@ export function UpdateDialog() {
 
                   {preview && showProgress && (
                     <p className="mt-2 text-[10.5px] text-subtle">
-                      Aperçu navigateur : téléchargement simulé.
+                      {t("Aperçu navigateur : téléchargement simulé.")}
                     </p>
                   )}
 
@@ -334,12 +339,11 @@ export function UpdateDialog() {
                         onClick={() => void install()}
                       >
                         <Download className="update-icon-bob h-4 w-4" />
-                        Télécharger la mise à jour
+                        {t("Télécharger la mise à jour")}
                       </Button>
                       {runningJobs > 0 && (
                         <p className="mt-2 text-[11px] text-warning">
-                          Attends la fin de la partie ou de l'installation en
-                          cours.
+                          {t("Attends la fin de la partie ou de l'installation en cours.")}
                         </p>
                       )}
                     </>
@@ -351,7 +355,7 @@ export function UpdateDialog() {
             <div className="mt-4 flex flex-wrap items-center justify-between gap-3">
               <p className="flex items-center gap-1.5 text-[10.5px] text-subtle">
                 <ShieldCheck className="h-3.5 w-3.5 text-success" />
-                Réglages et sauvegardes conservés.
+                {t("Réglages et sauvegardes conservés.")}
               </p>
               <div className="flex items-center gap-2">
                 {!busy && installPhase !== "ready" && (
@@ -360,7 +364,7 @@ export function UpdateDialog() {
                     onClick={() => void openReleases()}
                     className="rounded-lg px-2 py-1 text-[11px] text-subtle underline-offset-4 transition-colors hover:text-accent hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/60"
                   >
-                    Télécharger sur GitHub
+                    {t("Télécharger sur GitHub")}
                   </button>
                 )}
                 {installPhase === "idle" && (
@@ -369,7 +373,7 @@ export function UpdateDialog() {
                     size="sm"
                     onClick={() => setDialogOpen(false)}
                   >
-                    Plus tard
+                    {t("Plus tard")}
                   </Button>
                 )}
                 {installPhase === "error" && (
@@ -379,7 +383,7 @@ export function UpdateDialog() {
                       size="sm"
                       onClick={() => setDialogOpen(false)}
                     >
-                      Fermer
+                      {t("Fermer")}
                     </Button>
                     <Button
                       variant="primary"
@@ -388,7 +392,7 @@ export function UpdateDialog() {
                       onClick={() => void install()}
                     >
                       <RefreshCw className="h-3.5 w-3.5" />
-                      Réessayer
+                      {t("Réessayer")}
                     </Button>
                   </>
                 )}
@@ -399,7 +403,7 @@ export function UpdateDialog() {
                     onClick={finishPreviewRestart}
                   >
                     <Check className="h-3.5 w-3.5" />
-                    Redémarrer le launcher
+                    {t("Redémarrer le launcher")}
                   </Button>
                 )}
               </div>
