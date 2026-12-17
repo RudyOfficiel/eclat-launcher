@@ -1275,6 +1275,30 @@ textarea {
   --tier-bg: linear-gradient(135deg, rgba(125, 211, 252, 0.24), rgba(14, 116, 144, 0.1));
 }
 
+.badge-tier-diamond {
+  --tier-ink: #67e8f9;
+  --tier-border: rgba(34, 211, 238, 0.45);
+  --tier-bg: linear-gradient(135deg, rgba(34, 211, 238, 0.28), rgba(59, 130, 246, 0.16));
+}
+
+[data-theme="light"] .badge-tier-diamond {
+  --tier-ink: #0e7490;
+  --tier-border: rgba(14, 116, 144, 0.35);
+  --tier-bg: linear-gradient(135deg, rgba(34, 211, 238, 0.2), rgba(59, 130, 246, 0.08));
+}
+
+.badge-tier-legend {
+  --tier-ink: #fda4af;
+  --tier-border: rgba(251, 113, 133, 0.45);
+  --tier-bg: linear-gradient(135deg, rgba(251, 113, 133, 0.28), rgba(245, 158, 11, 0.16));
+}
+
+[data-theme="light"] .badge-tier-legend {
+  --tier-ink: #9f1239;
+  --tier-border: rgba(159, 18, 57, 0.32);
+  --tier-bg: linear-gradient(135deg, rgba(251, 113, 133, 0.18), rgba(245, 158, 11, 0.08));
+}
+
 .badge-tier-special {
   --tier-ink: #f0abfc;
   --tier-border: rgba(232, 121, 249, 0.42);

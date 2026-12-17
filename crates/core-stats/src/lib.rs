@@ -1,6 +1,8 @@
 use std::collections::{HashMap, HashSet};
 
-use chrono::{DateTime, Duration as ChronoDuration, Local, NaiveDate, Timelike, Utc};
+use chrono::{
+    DateTime, Datelike, Duration as ChronoDuration, Local, NaiveDate, Timelike, Utc, Weekday,
+};
 use core_mods::list_installed_mods;
 use core_profiles::repo::ProfileRepo;
 use eclat_core::{db::Database, error::EclatError, paths::AppPaths};
@@ -66,6 +68,8 @@ pub struct BadgeState {
     pub id: String,
     pub title: String,
     pub description: String,
+    pub category: String,
+    pub series: String,
     pub tier: String,
     pub icon: String,
     pub unit: String,
@@ -94,13 +98,20 @@ pub struct BadgeUnlockedEvent {
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum BadgeMetric {
+    Launches,
     Playtime,
-    Sessions,
+    BestDay,
     Streak,
+    DaysPlayed,
     LongestSession,
+    AverageSession,
     Mods,
     Versions,
+    Worlds,
+    Loaders,
     NightOwl,
+    EarlyBird,
+    WeekendDays,
 }
 
 #[derive(Debug, Clone, Copy)]
@@ -113,209 +124,139 @@ struct BadgeDefinition {
     metric: BadgeMetric,
     unit: &'static str,
     target: u64,
+    category: &'static str,
+    series: &'static str,
 }
 
-const BADGES: [BadgeDefinition; 20] = [
-    BadgeDefinition {
-        id: "first-step",
-        title: "Premier pas",
-        description: "Lancer une première partie.",
-        tier: "bronze",
-        icon: "rocket",
-        metric: BadgeMetric::Sessions,
-        unit: "sessions",
-        target: 1,
-    },
-    BadgeDefinition {
-        id: "first-hour",
-        title: "Première heure",
-        description: "Jouer 1 heure au total.",
-        tier: "bronze",
-        icon: "clock",
-        metric: BadgeMetric::Playtime,
-        unit: "seconds",
-        target: 3_600,
-    },
-    BadgeDefinition {
-        id: "two-hours",
-        title: "Deux heures",
-        description: "Jouer 2 heures au total.",
-        tier: "bronze",
-        icon: "timer",
-        metric: BadgeMetric::Playtime,
-        unit: "seconds",
-        target: 7_200,
-    },
-    BadgeDefinition {
-        id: "five-hours",
-        title: "Cinq heures",
-        description: "Jouer 5 heures au total.",
-        tier: "silver",
-        icon: "flame",
-        metric: BadgeMetric::Playtime,
-        unit: "seconds",
-        target: 18_000,
-    },
-    BadgeDefinition {
-        id: "ten-hours",
-        title: "Dix heures",
-        description: "Jouer 10 heures au total.",
-        tier: "silver",
-        icon: "calendar",
-        metric: BadgeMetric::Playtime,
-        unit: "seconds",
-        target: 36_000,
-    },
-    BadgeDefinition {
-        id: "twenty-five-hours",
-        title: "Vingt-cinq heures",
-        description: "Jouer 25 heures au total.",
-        tier: "gold",
-        icon: "medal",
-        metric: BadgeMetric::Playtime,
-        unit: "seconds",
-        target: 90_000,
-    },
-    BadgeDefinition {
-        id: "fifty-hours",
-        title: "Cinquante heures",
-        description: "Jouer 50 heures au total.",
-        tier: "gold",
-        icon: "trophy",
-        metric: BadgeMetric::Playtime,
-        unit: "seconds",
-        target: 180_000,
-    },
-    BadgeDefinition {
-        id: "hundred-hours",
-        title: "Cent heures",
-        description: "Jouer 100 heures au total.",
-        tier: "platinum",
-        icon: "crown",
-        metric: BadgeMetric::Playtime,
-        unit: "seconds",
-        target: 360_000,
-    },
-    BadgeDefinition {
-        id: "ten-sessions",
-        title: "Habitué",
-        description: "Terminer 10 parties.",
-        tier: "bronze",
-        icon: "gamepad",
-        metric: BadgeMetric::Sessions,
-        unit: "sessions",
-        target: 10,
-    },
-    BadgeDefinition {
-        id: "fifty-sessions",
-        title: "Vétéran",
-        description: "Terminer 50 parties.",
-        tier: "silver",
-        icon: "swords",
-        metric: BadgeMetric::Sessions,
-        unit: "sessions",
-        target: 50,
-    },
-    BadgeDefinition {
-        id: "hundred-sessions",
-        title: "Légende du lancement",
-        description: "Terminer 100 parties.",
-        tier: "gold",
-        icon: "shield",
-        metric: BadgeMetric::Sessions,
-        unit: "sessions",
-        target: 100,
-    },
-    BadgeDefinition {
-        id: "streak-3",
-        title: "Trois jours de suite",
-        description: "Jouer 3 jours d'affilée.",
-        tier: "bronze",
-        icon: "calendar-check",
-        metric: BadgeMetric::Streak,
-        unit: "days",
-        target: 3,
-    },
-    BadgeDefinition {
-        id: "streak-7",
-        title: "Une semaine de jeu",
-        description: "Jouer 7 jours d'affilée.",
-        tier: "silver",
-        icon: "calendar-days",
-        metric: BadgeMetric::Streak,
-        unit: "days",
-        target: 7,
-    },
-    BadgeDefinition {
-        id: "streak-14",
-        title: "Deux semaines de suite",
-        description: "Jouer 14 jours d'affilée.",
-        tier: "gold",
-        icon: "calendar-range",
-        metric: BadgeMetric::Streak,
-        unit: "days",
-        target: 14,
-    },
-    BadgeDefinition {
-        id: "streak-30",
-        title: "Un mois de suite",
-        description: "Jouer 30 jours d'affilée.",
-        tier: "platinum",
-        icon: "gem",
-        metric: BadgeMetric::Streak,
-        unit: "days",
-        target: 30,
-    },
-    BadgeDefinition {
-        id: "marathon",
-        title: "Marathon",
-        description: "Rester 2 heures dans une même partie.",
-        tier: "silver",
-        icon: "hourglass",
-        metric: BadgeMetric::LongestSession,
-        unit: "seconds",
-        target: 7_200,
-    },
-    BadgeDefinition {
-        id: "first-mod",
-        title: "Bricoleur",
-        description: "Installer un premier mod.",
-        tier: "bronze",
-        icon: "puzzle",
-        metric: BadgeMetric::Mods,
-        unit: "mods",
-        target: 1,
-    },
-    BadgeDefinition {
-        id: "mod-collector",
-        title: "Collectionneur",
-        description: "Installer 10 mods.",
-        tier: "gold",
-        icon: "package",
-        metric: BadgeMetric::Mods,
-        unit: "mods",
-        target: 10,
-    },
-    BadgeDefinition {
-        id: "explorer",
-        title: "Explorateur",
-        description: "Jouer sur 3 versions différentes.",
-        tier: "silver",
-        icon: "compass",
-        metric: BadgeMetric::Versions,
-        unit: "versions",
-        target: 3,
-    },
-    BadgeDefinition {
-        id: "night-owl",
-        title: "Oiseau de nuit",
-        description: "Lancer une partie entre minuit et 5 h.",
-        tier: "special",
-        icon: "moon",
-        metric: BadgeMetric::NightOwl,
-        unit: "count",
-        target: 1,
-    },
+impl BadgeDefinition {
+    #[allow(clippy::too_many_arguments)]
+    const fn new(
+        id: &'static str,
+        title: &'static str,
+        description: &'static str,
+        tier: &'static str,
+        icon: &'static str,
+        metric: BadgeMetric,
+        unit: &'static str,
+        target: u64,
+        category: &'static str,
+        series: &'static str,
+    ) -> Self {
+        Self {
+            id,
+            title,
+            description,
+            tier,
+            icon,
+            metric,
+            unit,
+            target,
+            category,
+            series,
+        }
+    }
+}
+
+const CAT_PLAYTIME: &str = "playtime";
+const CAT_REGULARITY: &str = "regularity";
+const CAT_ENDURANCE: &str = "endurance";
+const CAT_COLLECTION: &str = "collection";
+const CAT_SPECIAL: &str = "special";
+
+const SERIES_HOURS: &str = "Heures jouées";
+const SERIES_BEST_DAY: &str = "Meilleure journée";
+const SERIES_STREAK: &str = "Série de jours";
+const SERIES_DAYS: &str = "Jours joués";
+const SERIES_SESSION: &str = "Durée d'une partie";
+const SERIES_AVERAGE: &str = "Durée moyenne";
+const SERIES_MODS: &str = "Mods";
+const SERIES_VERSIONS: &str = "Versions";
+const SERIES_WORLDS: &str = "Mondes";
+const SERIES_LOADERS: &str = "Moteurs";
+const SERIES_SPECIAL: &str = "Spéciaux";
+
+const BADGES: [BadgeDefinition; 70] = [
+    // Temps de jeu — heures jouées
+    BadgeDefinition::new("quarter-hour", "Échauffement", "Jouer 15 minutes au total.", "bronze", "footprints", BadgeMetric::Playtime, "seconds", 900, CAT_PLAYTIME, SERIES_HOURS),
+    BadgeDefinition::new("half-hour", "Demi-heure", "Jouer 30 minutes au total.", "bronze", "alarm-clock", BadgeMetric::Playtime, "seconds", 1_800, CAT_PLAYTIME, SERIES_HOURS),
+    BadgeDefinition::new("first-hour", "Première heure", "Jouer 1 heure au total.", "silver", "clock", BadgeMetric::Playtime, "seconds", 3_600, CAT_PLAYTIME, SERIES_HOURS),
+    BadgeDefinition::new("two-hours", "Deux heures", "Jouer 2 heures au total.", "silver", "timer", BadgeMetric::Playtime, "seconds", 7_200, CAT_PLAYTIME, SERIES_HOURS),
+    BadgeDefinition::new("five-hours", "Cinq heures", "Jouer 5 heures au total.", "gold", "flame", BadgeMetric::Playtime, "seconds", 18_000, CAT_PLAYTIME, SERIES_HOURS),
+    BadgeDefinition::new("ten-hours", "Dix heures", "Jouer 10 heures au total.", "gold", "calendar", BadgeMetric::Playtime, "seconds", 36_000, CAT_PLAYTIME, SERIES_HOURS),
+    BadgeDefinition::new("twenty-five-hours", "Vingt-cinq heures", "Jouer 25 heures au total.", "platinum", "medal", BadgeMetric::Playtime, "seconds", 90_000, CAT_PLAYTIME, SERIES_HOURS),
+    BadgeDefinition::new("fifty-hours", "Cinquante heures", "Jouer 50 heures au total.", "platinum", "trophy", BadgeMetric::Playtime, "seconds", 180_000, CAT_PLAYTIME, SERIES_HOURS),
+    BadgeDefinition::new("hundred-hours", "Cent heures", "Jouer 100 heures au total.", "diamond", "crown", BadgeMetric::Playtime, "seconds", 360_000, CAT_PLAYTIME, SERIES_HOURS),
+    BadgeDefinition::new("two-fifty-hours", "Deux cent cinquante heures", "Jouer 250 heures au total.", "diamond", "gem", BadgeMetric::Playtime, "seconds", 900_000, CAT_PLAYTIME, SERIES_HOURS),
+    BadgeDefinition::new("five-hundred-hours", "Cinq cents heures", "Jouer 500 heures au total.", "legend", "star", BadgeMetric::Playtime, "seconds", 1_800_000, CAT_PLAYTIME, SERIES_HOURS),
+    BadgeDefinition::new("thousand-hours", "Mille heures", "Jouer 1 000 heures au total.", "legend", "sparkles", BadgeMetric::Playtime, "seconds", 3_600_000, CAT_PLAYTIME, SERIES_HOURS),
+    // Temps de jeu — meilleure journée
+    BadgeDefinition::new("day-1h", "Journée active", "Jouer 1 heure sur une même journée.", "bronze", "sun", BadgeMetric::BestDay, "seconds", 3_600, CAT_PLAYTIME, SERIES_BEST_DAY),
+    BadgeDefinition::new("day-2h", "Journée chargée", "Jouer 2 heures sur une même journée.", "bronze", "zap", BadgeMetric::BestDay, "seconds", 7_200, CAT_PLAYTIME, SERIES_BEST_DAY),
+    BadgeDefinition::new("day-3h", "Journée intense", "Jouer 3 heures sur une même journée.", "silver", "activity", BadgeMetric::BestDay, "seconds", 10_800, CAT_PLAYTIME, SERIES_BEST_DAY),
+    BadgeDefinition::new("day-4h", "Journée de folie", "Jouer 4 heures sur une même journée.", "gold", "rocket", BadgeMetric::BestDay, "seconds", 14_400, CAT_PLAYTIME, SERIES_BEST_DAY),
+    BadgeDefinition::new("day-6h", "Journée légendaire", "Jouer 6 heures sur une même journée.", "platinum", "award", BadgeMetric::BestDay, "seconds", 21_600, CAT_PLAYTIME, SERIES_BEST_DAY),
+    BadgeDefinition::new("day-8h", "Journée mythique", "Jouer 8 heures sur une même journée.", "diamond", "sunrise", BadgeMetric::BestDay, "seconds", 28_800, CAT_PLAYTIME, SERIES_BEST_DAY),
+    // Régularité — série de jours
+    BadgeDefinition::new("streak-2", "Deux jours de suite", "Jouer 2 jours d'affilée.", "bronze", "calendar-check", BadgeMetric::Streak, "days", 2, CAT_REGULARITY, SERIES_STREAK),
+    BadgeDefinition::new("streak-3", "Trois jours de suite", "Jouer 3 jours d'affilée.", "bronze", "calendar-check", BadgeMetric::Streak, "days", 3, CAT_REGULARITY, SERIES_STREAK),
+    BadgeDefinition::new("streak-7", "Une semaine de jeu", "Jouer 7 jours d'affilée.", "silver", "calendar-days", BadgeMetric::Streak, "days", 7, CAT_REGULARITY, SERIES_STREAK),
+    BadgeDefinition::new("streak-14", "Deux semaines de suite", "Jouer 14 jours d'affilée.", "silver", "calendar-range", BadgeMetric::Streak, "days", 14, CAT_REGULARITY, SERIES_STREAK),
+    BadgeDefinition::new("streak-30", "Un mois de suite", "Jouer 30 jours d'affilée.", "gold", "gem", BadgeMetric::Streak, "days", 30, CAT_REGULARITY, SERIES_STREAK),
+    BadgeDefinition::new("streak-60", "Deux mois de suite", "Jouer 60 jours d'affilée.", "platinum", "calendar-clock", BadgeMetric::Streak, "days", 60, CAT_REGULARITY, SERIES_STREAK),
+    BadgeDefinition::new("streak-100", "Cent jours de suite", "Jouer 100 jours d'affilée.", "diamond", "calendar", BadgeMetric::Streak, "days", 100, CAT_REGULARITY, SERIES_STREAK),
+    BadgeDefinition::new("streak-365", "Un an de suite", "Jouer 365 jours d'affilée.", "legend", "crown", BadgeMetric::Streak, "days", 365, CAT_REGULARITY, SERIES_STREAK),
+    // Régularité — jours joués
+    BadgeDefinition::new("days-1", "Premier jour", "Jouer un premier jour.", "bronze", "calendar-plus", BadgeMetric::DaysPlayed, "days", 1, CAT_REGULARITY, SERIES_DAYS),
+    BadgeDefinition::new("days-5", "Cinq jours de jeu", "Jouer sur 5 jours différents.", "bronze", "calendar", BadgeMetric::DaysPlayed, "days", 5, CAT_REGULARITY, SERIES_DAYS),
+    BadgeDefinition::new("days-10", "Dix jours de jeu", "Jouer sur 10 jours différents.", "silver", "calendar-check", BadgeMetric::DaysPlayed, "days", 10, CAT_REGULARITY, SERIES_DAYS),
+    BadgeDefinition::new("days-25", "Vingt-cinq jours de jeu", "Jouer sur 25 jours différents.", "silver", "calendar-range", BadgeMetric::DaysPlayed, "days", 25, CAT_REGULARITY, SERIES_DAYS),
+    BadgeDefinition::new("days-50", "Cinquante jours de jeu", "Jouer sur 50 jours différents.", "gold", "calendar-clock", BadgeMetric::DaysPlayed, "days", 50, CAT_REGULARITY, SERIES_DAYS),
+    BadgeDefinition::new("days-100", "Cent jours de jeu", "Jouer sur 100 jours différents.", "platinum", "layers", BadgeMetric::DaysPlayed, "days", 100, CAT_REGULARITY, SERIES_DAYS),
+    BadgeDefinition::new("days-200", "Deux cents jours de jeu", "Jouer sur 200 jours différents.", "diamond", "mountain", BadgeMetric::DaysPlayed, "days", 200, CAT_REGULARITY, SERIES_DAYS),
+    BadgeDefinition::new("days-365", "Un an de jeu", "Jouer sur 365 jours différents.", "legend", "trophy", BadgeMetric::DaysPlayed, "days", 365, CAT_REGULARITY, SERIES_DAYS),
+    // Endurance — durée d'une partie
+    BadgeDefinition::new("session-30min", "Demi-heure d'affilée", "Rester 30 minutes dans une même partie.", "bronze", "hourglass", BadgeMetric::LongestSession, "seconds", 1_800, CAT_ENDURANCE, SERIES_SESSION),
+    BadgeDefinition::new("session-1h", "Une heure d'affilée", "Rester 1 heure dans une même partie.", "silver", "clock", BadgeMetric::LongestSession, "seconds", 3_600, CAT_ENDURANCE, SERIES_SESSION),
+    BadgeDefinition::new("marathon", "Marathon", "Rester 2 heures dans une même partie.", "silver", "hourglass", BadgeMetric::LongestSession, "seconds", 7_200, CAT_ENDURANCE, SERIES_SESSION),
+    BadgeDefinition::new("session-3h", "Semi-marathon", "Rester 3 heures dans une même partie.", "gold", "timer", BadgeMetric::LongestSession, "seconds", 10_800, CAT_ENDURANCE, SERIES_SESSION),
+    BadgeDefinition::new("session-4h", "Ultra-marathon", "Rester 4 heures dans une même partie.", "gold", "zap", BadgeMetric::LongestSession, "seconds", 14_400, CAT_ENDURANCE, SERIES_SESSION),
+    BadgeDefinition::new("session-6h", "Épreuve d'endurance", "Rester 6 heures dans une même partie.", "platinum", "shield", BadgeMetric::LongestSession, "seconds", 21_600, CAT_ENDURANCE, SERIES_SESSION),
+    BadgeDefinition::new("session-8h", "Légende de l'endurance", "Rester 8 heures dans une même partie.", "diamond", "award", BadgeMetric::LongestSession, "seconds", 28_800, CAT_ENDURANCE, SERIES_SESSION),
+    // Endurance — durée moyenne
+    BadgeDefinition::new("average-15min", "Bon rythme", "Garder une moyenne de 15 minutes par partie.", "bronze", "activity", BadgeMetric::AverageSession, "seconds", 900, CAT_ENDURANCE, SERIES_AVERAGE),
+    BadgeDefinition::new("average-30min", "Rythme régulier", "Garder une moyenne de 30 minutes par partie.", "silver", "trending-up", BadgeMetric::AverageSession, "seconds", 1_800, CAT_ENDURANCE, SERIES_AVERAGE),
+    BadgeDefinition::new("average-45min", "Belle moyenne", "Garder une moyenne de 45 minutes par partie.", "gold", "target", BadgeMetric::AverageSession, "seconds", 2_700, CAT_ENDURANCE, SERIES_AVERAGE),
+    BadgeDefinition::new("average-1h", "Moyenne d'élite", "Garder une moyenne de 1 heure par partie.", "platinum", "medal", BadgeMetric::AverageSession, "seconds", 3_600, CAT_ENDURANCE, SERIES_AVERAGE),
+    // Collection — mods
+    BadgeDefinition::new("first-mod", "Bricoleur", "Installer un premier mod.", "bronze", "puzzle", BadgeMetric::Mods, "mods", 1, CAT_COLLECTION, SERIES_MODS),
+    BadgeDefinition::new("mods-3", "Amateur de mods", "Installer 3 mods.", "bronze", "hammer", BadgeMetric::Mods, "mods", 3, CAT_COLLECTION, SERIES_MODS),
+    BadgeDefinition::new("mods-5", "Moddeur en herbe", "Installer 5 mods.", "silver", "blocks", BadgeMetric::Mods, "mods", 5, CAT_COLLECTION, SERIES_MODS),
+    BadgeDefinition::new("mod-collector", "Collectionneur", "Installer 10 mods.", "gold", "package", BadgeMetric::Mods, "mods", 10, CAT_COLLECTION, SERIES_MODS),
+    BadgeDefinition::new("mods-25", "Archiviste", "Installer 25 mods.", "platinum", "library", BadgeMetric::Mods, "mods", 25, CAT_COLLECTION, SERIES_MODS),
+    BadgeDefinition::new("mods-50", "Grand collectionneur", "Installer 50 mods.", "diamond", "boxes", BadgeMetric::Mods, "mods", 50, CAT_COLLECTION, SERIES_MODS),
+    BadgeDefinition::new("mods-100", "Légende des mods", "Installer 100 mods.", "legend", "trophy", BadgeMetric::Mods, "mods", 100, CAT_COLLECTION, SERIES_MODS),
+    // Collection — versions
+    BadgeDefinition::new("versions-2", "Curieux", "Jouer sur 2 versions différentes.", "bronze", "layers", BadgeMetric::Versions, "versions", 2, CAT_COLLECTION, SERIES_VERSIONS),
+    BadgeDefinition::new("explorer", "Explorateur", "Jouer sur 3 versions différentes.", "silver", "compass", BadgeMetric::Versions, "versions", 3, CAT_COLLECTION, SERIES_VERSIONS),
+    BadgeDefinition::new("versions-5", "Voyageur", "Jouer sur 5 versions différentes.", "gold", "map", BadgeMetric::Versions, "versions", 5, CAT_COLLECTION, SERIES_VERSIONS),
+    BadgeDefinition::new("versions-10", "Globe-trotteur", "Jouer sur 10 versions différentes.", "platinum", "globe", BadgeMetric::Versions, "versions", 10, CAT_COLLECTION, SERIES_VERSIONS),
+    BadgeDefinition::new("versions-15", "Connaisseur", "Jouer sur 15 versions différentes.", "diamond", "book-open", BadgeMetric::Versions, "versions", 15, CAT_COLLECTION, SERIES_VERSIONS),
+    BadgeDefinition::new("versions-20", "Encyclopédie vivante", "Jouer sur 20 versions différentes.", "legend", "graduation-cap", BadgeMetric::Versions, "versions", 20, CAT_COLLECTION, SERIES_VERSIONS),
+    // Collection — mondes
+    BadgeDefinition::new("worlds-1", "Premier monde", "Avoir au moins 1 monde.", "bronze", "box", BadgeMetric::Worlds, "worlds", 1, CAT_COLLECTION, SERIES_WORLDS),
+    BadgeDefinition::new("worlds-3", "Bâtisseur de mondes", "Avoir au moins 3 mondes.", "silver", "hammer", BadgeMetric::Worlds, "worlds", 3, CAT_COLLECTION, SERIES_WORLDS),
+    BadgeDefinition::new("worlds-5", "Géographe", "Avoir au moins 5 mondes.", "gold", "map", BadgeMetric::Worlds, "worlds", 5, CAT_COLLECTION, SERIES_WORLDS),
+    BadgeDefinition::new("worlds-10", "Cartographe", "Avoir au moins 10 mondes.", "platinum", "compass", BadgeMetric::Worlds, "worlds", 10, CAT_COLLECTION, SERIES_WORLDS),
+    BadgeDefinition::new("worlds-20", "Maître des mondes", "Avoir au moins 20 mondes.", "diamond", "mountain", BadgeMetric::Worlds, "worlds", 20, CAT_COLLECTION, SERIES_WORLDS),
+    // Collection — moteurs
+    BadgeDefinition::new("loaders-2", "Deux moteurs", "Jouer avec 2 moteurs différents.", "bronze", "cpu", BadgeMetric::Loaders, "loaders", 2, CAT_COLLECTION, SERIES_LOADERS),
+    BadgeDefinition::new("loaders-3", "Touche-à-tout", "Jouer avec 3 moteurs différents.", "silver", "settings", BadgeMetric::Loaders, "loaders", 3, CAT_COLLECTION, SERIES_LOADERS),
+    BadgeDefinition::new("loaders-5", "Maître des moteurs", "Jouer avec les 5 moteurs.", "gold", "crown", BadgeMetric::Loaders, "loaders", 5, CAT_COLLECTION, SERIES_LOADERS),
+    // Spéciaux
+    BadgeDefinition::new("first-step", "Premier pas", "Lancer une première partie.", "special", "rocket", BadgeMetric::Launches, "count", 1, CAT_SPECIAL, SERIES_SPECIAL),
+    BadgeDefinition::new("night-owl", "Oiseau de nuit", "Lancer une partie entre minuit et 5 h.", "special", "moon", BadgeMetric::NightOwl, "count", 1, CAT_SPECIAL, SERIES_SPECIAL),
+    BadgeDefinition::new("early-bird", "Lève-tôt", "Lancer une partie entre 5 h et 7 h.", "special", "sunrise", BadgeMetric::EarlyBird, "count", 1, CAT_SPECIAL, SERIES_SPECIAL),
+    BadgeDefinition::new("weekend-1", "Week-end de jeu", "Jouer un samedi ou un dimanche.", "special", "sun", BadgeMetric::WeekendDays, "days", 1, CAT_SPECIAL, SERIES_SPECIAL),
 ];
 
 fn row_to_session(row: &rusqlite::Row<'_>) -> rusqlite::Result<PlaySession> {
@@ -672,7 +613,11 @@ pub fn close_open_sessions(db: &Database) -> Result<usize, EclatError> {
 struct ComputedStats {
     stats: PlayerStats,
     distinct_versions: u64,
-    night_owl: bool,
+    distinct_loaders: u64,
+    total_launches: u64,
+    night_sessions: u64,
+    early_bird: bool,
+    weekend_days: u64,
 }
 
 fn parse_local(value: &str) -> Option<DateTime<Local>> {
@@ -708,6 +653,12 @@ fn compute_stats(
     let sessions: Vec<PlaySession> = statement
         .query_map([profile_id], row_to_session)?
         .collect::<rusqlite::Result<Vec<_>>>()?;
+    drop(statement);
+    let total_launches: u64 = connection.query_row(
+        "SELECT COUNT(*) FROM play_sessions WHERE profile_id = ?1",
+        [profile_id],
+        |row| row.get::<_, i64>(0),
+    )? as u64;
 
     let mut total_seconds = 0u64;
     let mut longest_session_seconds = 0u64;
@@ -717,7 +668,9 @@ fn compute_stats(
     let mut version_totals: HashMap<String, (u64, u64)> = HashMap::new();
     let mut loader_totals: HashMap<String, (u64, u64)> = HashMap::new();
     let mut versions: HashSet<String> = HashSet::new();
-    let mut night_owl = false;
+    let mut night_sessions = 0u64;
+    let mut early_bird = false;
+    let mut weekend_dates: HashSet<NaiveDate> = HashSet::new();
 
     for session in &sessions {
         total_seconds = total_seconds.saturating_add(session.duration_seconds);
@@ -744,8 +697,14 @@ fn compute_stats(
             let date = local.date_naive();
             let entry = day_seconds.entry(date).or_insert(0);
             *entry = entry.saturating_add(session.duration_seconds);
-            if local.hour() < 5 {
-                night_owl = true;
+            let hour = local.hour();
+            if hour < 5 {
+                night_sessions += 1;
+            } else if hour < 7 {
+                early_bird = true;
+            }
+            if matches!(local.weekday(), Weekday::Sat | Weekday::Sun) {
+                weekend_dates.insert(date);
             }
         }
     }
@@ -845,7 +804,11 @@ fn compute_stats(
     Ok(ComputedStats {
         stats,
         distinct_versions: versions.len() as u64,
-        night_owl,
+        distinct_loaders: loader_totals.len() as u64,
+        total_launches,
+        night_sessions,
+        early_bird,
+        weekend_days: weekend_dates.len() as u64,
     })
 }
 
@@ -860,17 +823,24 @@ pub fn player_stats(
 
 fn progress_for(metric: BadgeMetric, computed: &ComputedStats) -> u64 {
     match metric {
+        BadgeMetric::Launches => computed.total_launches,
         BadgeMetric::Playtime => computed.stats.total_seconds,
-        BadgeMetric::Sessions => computed.stats.total_sessions,
+        BadgeMetric::BestDay => computed.stats.best_day_seconds,
         BadgeMetric::Streak => computed.stats.best_streak_days,
+        BadgeMetric::DaysPlayed => computed.stats.days_played,
         BadgeMetric::LongestSession => computed.stats.longest_session_seconds,
+        BadgeMetric::AverageSession => computed.stats.average_session_seconds,
         BadgeMetric::Mods => computed.stats.mods_installed,
         BadgeMetric::Versions => computed.distinct_versions,
-        BadgeMetric::NightOwl => u64::from(computed.night_owl),
+        BadgeMetric::Worlds => computed.stats.worlds_count,
+        BadgeMetric::Loaders => computed.distinct_loaders,
+        BadgeMetric::NightOwl => computed.night_sessions,
+        BadgeMetric::EarlyBird => u64::from(computed.early_bird),
+        BadgeMetric::WeekendDays => computed.weekend_days,
     }
 }
 
-/// Évalue les 20 badges, enregistre les nouveaux déblocages et renvoie l'état
+/// Évalue les 70 badges, enregistre les nouveaux déblocages et renvoie l'état
 /// complet. `newly_unlocked` ne contient que les badges débloqués pendant cet
 /// appel, pour déclencher une seule animation et un seul son.
 pub fn evaluate_badges(
@@ -932,6 +902,8 @@ pub fn evaluate_badges(
             id: definition.id.to_string(),
             title: definition.title.to_string(),
             description: definition.description.to_string(),
+            category: definition.category.to_string(),
+            series: definition.series.to_string(),
             tier: definition.tier.to_string(),
             icon: definition.icon.to_string(),
             unit: definition.unit.to_string(),
@@ -1019,14 +991,30 @@ mod tests {
     }
 
     #[test]
-    fn badge_catalog_has_twenty_unique_badges() {
-        assert_eq!(BADGES.len(), 20);
+    fn badge_catalog_has_seventy_unique_badges() {
+        assert_eq!(BADGES.len(), 70);
         let mut ids = HashSet::new();
         for badge in BADGES.iter() {
             assert!(ids.insert(badge.id), "id en double : {}", badge.id);
             assert!(badge.target > 0);
             assert!(!badge.title.is_empty());
             assert!(!badge.description.is_empty());
+            assert!(!badge.category.is_empty());
+            assert!(!badge.series.is_empty());
+            assert!(
+                [
+                    "bronze", "silver", "gold", "platinum", "diamond", "legend", "special",
+                ]
+                .contains(&badge.tier),
+                "palier inconnu : {}",
+                badge.tier
+            );
+        }
+        for removed in ["ten-sessions", "fifty-sessions", "hundred-sessions"] {
+            assert!(
+                !ids.contains(removed),
+                "badge supprimé encore présent : {removed}"
+            );
         }
     }
 
@@ -1087,20 +1075,23 @@ mod tests {
         let (_dir, db, paths, profile_id) = setup();
         insert_session(&db, &profile_id, "1.21.1", "fabric", local_noon(0), 3_600, true);
         let first = evaluate_badges(&db, &paths, &profile_id).expect("evaluate");
-        assert_eq!(first.total_count, 20);
+        assert_eq!(first.total_count, 70);
         let first_ids: Vec<&str> = first
             .newly_unlocked
             .iter()
             .map(|badge| badge.id.as_str())
             .collect();
         assert!(first_ids.contains(&"first-step"));
+        assert!(first_ids.contains(&"quarter-hour"));
         assert!(first_ids.contains(&"first-hour"));
+        assert!(first_ids.contains(&"day-1h"));
+        assert!(first_ids.contains(&"days-1"));
         assert!(!first_ids.contains(&"five-hours"));
-        assert_eq!(first.unlocked_count, 2);
+        assert!(first.unlocked_count >= 10);
 
         let second = evaluate_badges(&db, &paths, &profile_id).expect("evaluate again");
         assert!(second.newly_unlocked.is_empty());
-        assert_eq!(second.unlocked_count, 2);
+        assert_eq!(second.unlocked_count, first.unlocked_count);
         let five_hours = second
             .badges
             .iter()
@@ -1110,6 +1101,8 @@ mod tests {
         assert_eq!(five_hours.progress, 3_600);
         assert_eq!(five_hours.target, 18_000);
         assert_eq!(five_hours.progress_percent, 20.0);
+        assert_eq!(five_hours.category, "playtime");
+        assert_eq!(five_hours.series, "Heures jouées");
 
         insert_session(&db, &profile_id, "1.21.1", "fabric", local_noon(1), 14_400, true);
         let third = evaluate_badges(&db, &paths, &profile_id).expect("evaluate 5h");
@@ -1121,8 +1114,10 @@ mod tests {
         assert!(third_ids.contains(&"five-hours"));
         assert!(third_ids.contains(&"two-hours"));
         assert!(third_ids.contains(&"marathon"));
+        assert!(third_ids.contains(&"streak-2"));
+        assert!(third_ids.contains(&"day-4h"));
         assert!(!third_ids.contains(&"ten-hours"));
-        assert_eq!(third.unlocked_count, 5);
+        assert!(third.unlocked_count > first.unlocked_count);
     }
 
     #[test]
@@ -1174,6 +1169,37 @@ mod tests {
         assert!(!ids.contains(&"mod-collector"));
         let stats = player_stats(&db, &paths, &profile_id).expect("stats");
         assert_eq!(stats.mods_installed, 1);
+    }
+
+    #[test]
+    fn unlocks_early_bird_weekend_and_loader_badges() {
+        let (_dir, db, paths, profile_id) = setup();
+        let today = Local::now().date_naive();
+        let mut saturday = today;
+        while saturday.weekday() != Weekday::Sat {
+            saturday = saturday - ChronoDuration::days(1);
+        }
+        let morning = Local
+            .with_ymd_and_hms(saturday.year(), saturday.month(), saturday.day(), 6, 30, 0)
+            .single()
+            .expect("morning");
+        insert_session(&db, &profile_id, "1.20.1", "fabric", morning, 900, true);
+        insert_session(&db, &profile_id, "1.20.4", "quilt", local_noon(0), 900, true);
+        insert_session(&db, &profile_id, "1.21.1", "vanilla", local_noon(1), 900, true);
+
+        let summary = evaluate_badges(&db, &paths, &profile_id).expect("evaluate");
+        let ids: Vec<&str> = summary
+            .newly_unlocked
+            .iter()
+            .map(|badge| badge.id.as_str())
+            .collect();
+        assert!(ids.contains(&"early-bird"));
+        assert!(ids.contains(&"weekend-1"));
+        assert!(ids.contains(&"loaders-2"));
+        assert!(ids.contains(&"loaders-3"));
+        assert!(ids.contains(&"versions-2"));
+        assert!(!ids.contains(&"loaders-5"));
+        assert!(!ids.contains(&"versions-5"));
     }
 
     #[test]

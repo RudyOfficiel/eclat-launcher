@@ -57,7 +57,7 @@ npm run desktop:build
 Fichier produit :
 
 ```text
-src-tauri\target\release\bundle\nsis\Eclat Launcher_0.9.2_x64-setup.exe
+src-tauri\target\release\bundle\nsis\Eclat Launcher_0.9.3_x64-setup.exe
 ```
 
 L'installeur s'installe en mode « utilisateur courant », sans droits
@@ -107,7 +107,7 @@ launchers installés ne peuvent plus recevoir de mise à jour automatique.
 
 ### Publier une version
 
-1. Mets le même numéro de version (exemple `0.9.2`) dans `package.json`,
+1. Mets le même numéro de version (exemple `0.9.3`) dans `package.json`,
    `package-lock.json`, `src-tauri/Cargo.toml`, `src-tauri/Cargo.lock`
    (uniquement le paquet `eclat-launcher`), `src-tauri/tauri.conf.json`,
    `src/lib/ipc.ts` (aperçu), `src/lib/updates.ts` (aperçu) et
@@ -118,13 +118,13 @@ launchers installés ne peuvent plus recevoir de mise à jour automatique.
 3. Envoie le code sur `main` et attends une CI verte.
 4. Crée et envoie l'étiquette :
    ```powershell
-   git tag v0.9.2
-   git push origin v0.9.2
+   git tag v0.9.3
+   git push origin v0.9.3
    ```
 5. Le workflow vérifie les versions, construit et signe l'installeur, puis crée
    la Release avec l'installeur, sa signature `.sig` et `latest.json`. GitHub
    remplace les espaces du nom de l'asset par des points
-   (`Eclat.Launcher_0.9.2_x64-setup.exe`) ; `latest.json` pointe vers ce nom.
+   (`Eclat.Launcher_0.9.3_x64-setup.exe`) ; `latest.json` pointe vers ce nom.
 
 La mise à jour automatique lit
 `https://github.com/RudyOfficiel/eclat-launcher/releases/latest/download/latest.json`.

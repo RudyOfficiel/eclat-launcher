@@ -1,3 +1,16 @@
+## Éclat Launcher 0.9.3
+
+### Badges
+- Refonte de l'onglet **Badges** : la page est organisée en cinq familles (Temps de jeu, Régularité, Endurance, Collection, Spéciaux) et sept paliers (Bronze, Argent, Or, Platine, Diamant, Légende, Spécial).
+- 70 badges au total, dont 53 nouveaux défis : heures jouées (de 15 min à 1 000 h), records sur une journée, séries de jours (2 à 365) et jours joués, durée d'une partie et durée moyenne, mods, versions, mondes, moteurs, lève-tôt et week-end.
+- Nouvelle synthèse en haut de page avec anneau de progression, compteur par palier et prochain objectif ; filtres par état (Tous, Débloqués, À débloquer) et par famille.
+- Les badges liés au nombre de parties terminées (« Habitué », « Vétéran », « Légende du lancement ») ont été retirés. « Premier pas » récompense maintenant le lancement d'une première partie.
+
+### Technique
+- Version 0.9.3.
+- Le moteur `core-stats` calcule les nouvelles familles de badges (meilleure journée, jours joués, durée moyenne, mondes, moteurs, oiseau de nuit, lève-tôt, week-end) et expose la catégorie, la série et le palier de chaque badge.
+- Nouvelles traductions françaises et anglaises ; README et documentation d'architecture mis à jour.
+
 ## Éclat Launcher 0.9.2
 
 ### Skins

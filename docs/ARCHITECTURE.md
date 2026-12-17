@@ -2,7 +2,7 @@
 
 ## 1. Objectif
 
-Éclat Launcher (version 0.9.2, licence MIT) installe et lance Minecraft Java
+Éclat Launcher (version 0.9.3, licence MIT) installe et lance Minecraft Java
 Edition sur Windows, avec une instance de jeu unique et un choix simple de la
 version : fondations, interface en français et en anglais, moteur Vanilla,
 loaders Fabric, Quilt, Forge et NeoForge, mods avec mises à jour, modpacks
@@ -79,7 +79,7 @@ code réel et testé.
 | `core-mods` | Recherche Modrinth (plus téléchargés sans requête, pertinence sinon), mods avec dépendances et mises à jour, modpacks `.mrpack` vérifiés, packs de textures et shaders | Livré |
 | `core-backup` | Sauvegardes zip, restauration, refus des chemins `..`, export et import complets | Livré |
 | `core-system` | Matériel réel, RAM recommandée, presets, usage | Livré |
-| `core-stats` | Sessions de jeu locales persistantes, statistiques par profil, 20 badges, mondes (NBT et statistiques), serveurs favoris et temps par serveur | Livré |
+| `core-stats` | Sessions de jeu locales persistantes, statistiques par profil, 70 badges, mondes (NBT et statistiques), serveurs favoris et temps par serveur | Livré |
 | `core-skin` | 100 skins intégrés (30 originaux + 70 skins de créateurs sous licences MIT et zlib), catalogue avec auteur et licence, validation des identifiants, copie de l'agent local et du skin dans le dossier de données | Livré |
 | `core-auth` | Microsoft, Xbox, XSTS, entitlements | Non commencé |
 | `core-diagnostics` | Crash reports, export | Non commencé |
@@ -539,11 +539,14 @@ L'annulation arrête le téléchargement ou tue le processus Java. Sous Windows,
   de série, meilleur jour, version et chargeur favoris (au temps de jeu),
   mods présents dans le manifeste, mondes détectés dans `saves`, 14 derniers
   jours et 10 dernières parties.
-- Les 20 badges couvrent les paliers de temps (1 h, 2 h, 5 h, 10 h, 25 h,
-  50 h, 100 h), le nombre de parties (1, 10, 50, 100), les séries (3, 7, 14,
-  30 jours), le marathon de 2 h, les mods (1 et 10), trois versions différentes
-  et une partie lancée entre minuit et 5 h. Chaque badge a un palier (bronze,
-  argent, or, platine ou spécial), une icône et une progression.
+- Les 70 badges sont rangés en cinq familles (temps de jeu, régularité,
+  endurance, collection, spéciaux) et en séries de paliers progressifs : heures
+  jouées (15 min à 1 000 h), meilleure journée, séries de jours (2 à 365) et
+  jours joués, durée d'une partie et durée moyenne, mods, versions, mondes et
+  moteurs, plus des défis spéciaux (premier lancement, oiseau de nuit, lève-tôt,
+  week-end). Chaque badge a un palier (bronze, argent, or, platine, diamant,
+  légende ou spécial), une catégorie, une série, une icône et une progression.
+  Les badges liés au nombre de parties terminées ont été retirés.
 - `evaluate_badges` enregistre les nouveaux déblocages avec `INSERT OR IGNORE`
   et ne renvoie dans `newly_unlocked` que ceux créés pendant l'appel, pour
   déclencher une seule animation et un seul son. L'évaluation a lieu après une

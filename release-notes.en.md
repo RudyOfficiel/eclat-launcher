@@ -1,3 +1,16 @@
+## Éclat Launcher 0.9.3
+
+### Badges
+- **Badges** tab redesign: the page is organized into five families (Playtime, Consistency, Endurance, Collection, Special) and seven tiers (Bronze, Silver, Gold, Platinum, Diamond, Legend, Special).
+- 70 badges in total, including 53 new challenges: hours played (from 15 min to 1,000 h), single-day records, day streaks (2 to 365) and days played, single-game length and average length, mods, versions, worlds, engines, early bird and weekend.
+- New summary at the top of the page with a progress ring, per-tier counters and the next goal; filters by state (All, Unlocked, To unlock) and by family.
+- Badges based on the number of finished games ("Regular", "Veteran", "Launch legend") were removed. "First step" now rewards starting a first game.
+
+### Technical
+- Version 0.9.3.
+- The `core-stats` engine computes the new badge families (best day, days played, average length, worlds, engines, night owl, early bird, weekend) and exposes each badge's category, series and tier.
+- New French and English translations; README and architecture documentation updated.
+
 ## Éclat Launcher 0.9.2
 
 ### Skins

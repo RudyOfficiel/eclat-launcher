@@ -30,7 +30,7 @@ Interface React en français, moteur Rust, application Tauri 2.
 La dernière version publiée se trouve dans les
 [Releases GitHub](https://github.com/RudyOfficiel/eclat-launcher/releases/latest).
 Télécharge l'installeur publié (par exemple
-`Eclat.Launcher_0.9.2_x64-setup.exe` : GitHub remplace les espaces du nom par
+`Eclat.Launcher_0.9.3_x64-setup.exe` : GitHub remplace les espaces du nom par
 des points) et lance-le.
 
 - L'installeur s'installe pour l'utilisateur courant, sans droits
@@ -162,13 +162,14 @@ L'interface est disponible en français et en anglais.
   historique des 10 dernières parties. Chaque partie est enregistrée dans la
   base SQLite locale au lancement et à la fermeture de Minecraft ; rien n'est
   envoyé sur Internet.
-- **Badges facultatifs** : onglet séparé des Statistiques, avec 20 badges
-  (paliers de temps de jeu 1 h, 2 h, 5 h, 10 h, 25 h, 50 h et 100 h, nombre de
-  parties, séries de jours, marathon de 2 h, mods installés, versions
-  explorées et oiseau de nuit). Un déblocage déclenche une célébration animée
-  et un son. Les badges se désactivent dans Paramètres : l'onglet est masqué
-  et aucun son ni animation n'est déclenché. Les statistiques restent
-  enregistrées localement.
+- **Badges facultatifs** : onglet séparé des Statistiques, avec 70 badges
+  organisés en cinq familles (temps de jeu, régularité, endurance, collection,
+  spéciaux) et sept paliers (bronze, argent, or, platine, diamant, légende,
+  spécial). Les défis couvrent les heures jouées, les records sur une journée,
+  les séries de jours, la durée des parties, les mods, versions, mondes et
+  moteurs. Un déblocage déclenche une célébration animée et un son. Les badges
+  se désactivent dans Paramètres : l'onglet est masqué et aucun son ni
+  animation n'est déclenché. Les statistiques restent enregistrées localement.
 - **Nouveautés** : onglet qui affiche les notes de version directement dans le
   launcher, avec la version actuelle mise en évidence. Une pastille signale
   qu'une nouvelle version n'a pas encore été lue. Le contenu suit la langue de

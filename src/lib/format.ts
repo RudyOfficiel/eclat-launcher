@@ -96,14 +96,16 @@ export function formatBadgeProgress(badge: BadgeState): string {
   switch (unit) {
     case "seconds":
       return `${formatDuration(progress)} / ${formatDuration(target)}`;
-    case "sessions":
-      return `${progress} / ${target} ${target > 1 ? t("parties") : t("partie")}`;
     case "days":
       return `${progress} / ${target} ${target > 1 ? t("jours") : t("jour")}`;
     case "mods":
       return `${progress} / ${target} ${target > 1 ? t("mods") : t("mod")}`;
     case "versions":
       return `${progress} / ${target} ${target > 1 ? t("versions") : t("version")}`;
+    case "worlds":
+      return `${progress} / ${target} ${target > 1 ? t("mondes") : t("monde")}`;
+    case "loaders":
+      return `${progress} / ${target} ${target > 1 ? t("moteurs") : t("moteur")}`;
     default:
       return `${progress} / ${target}`;
   }

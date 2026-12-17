@@ -209,6 +209,8 @@ export interface BadgeState {
   id: string;
   title: string;
   description: string;
+  category: string;
+  series: string;
   tier: string;
   icon: string;
   unit: string;

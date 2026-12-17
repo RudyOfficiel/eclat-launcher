@@ -1,6 +1,16 @@
 import { t } from "./i18n";
 
-/** Localized label of a badge tier (bronze, silver, gold, platinum, special). */
+export const BADGE_TIER_ORDER = [
+  "bronze",
+  "silver",
+  "gold",
+  "platinum",
+  "diamond",
+  "legend",
+  "special",
+] as const;
+
+/** Localized label of a badge tier. */
 export function badgeTierLabel(tier: string): string {
   switch (tier) {
     case "bronze":
@@ -11,9 +21,20 @@ export function badgeTierLabel(tier: string): string {
       return t("Or");
     case "platinum":
       return t("Platine");
+    case "diamond":
+      return t("Diamant");
+    case "legend":
+      return t("Légende");
     case "special":
       return t("Spécial");
     default:
       return t("Badge");
   }
+}
+
+/** Order of tiers, from the easiest to the most prestigious. */
+export function badgeTierRank(tier: string): number {
+  const order: readonly string[] = BADGE_TIER_ORDER;
+  const index = order.indexOf(tier);
+  return index === -1 ? order.length : index;
 }
