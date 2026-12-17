@@ -1,7 +1,7 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
   "productName": "Eclat Launcher",
-  "version": "0.9.1",
+  "version": "0.9.2",
   "identifier": "com.eclat.launcher",
   "build": {
     "beforeDevCommand": "npm run dev",
@@ -43,7 +43,10 @@
     "resources": {
       "resources/offline-skin/offlineskininjector-0.1.2.jar": "offline-skin/offlineskininjector-0.1.2.jar",
       "resources/offline-skin/LICENSE-OfflineSkinInjector-GPL-3.0.txt": "offline-skin/LICENSE-OfflineSkinInjector-GPL-3.0.txt",
-      "resources/offline-skin/SOURCE.txt": "offline-skin/SOURCE.txt"
+      "resources/offline-skin/SOURCE.txt": "offline-skin/SOURCE.txt",
+      "resources/skin-credits/CREDITS.md": "skin-credits/CREDITS.md",
+      "resources/skin-credits/LICENSE-youtubers-ingame-MIT.txt": "skin-credits/LICENSE-youtubers-ingame-MIT.txt",
+      "resources/skin-credits/LICENSE-youtubers-plus-Zlib.txt": "skin-credits/LICENSE-youtubers-plus-Zlib.txt"
     },
     "icon": [
       "icons/32x32.png",

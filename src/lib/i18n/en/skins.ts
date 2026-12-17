@@ -19,6 +19,11 @@ export const messages: Record<string, string> = {
   "Hiver": "Winter",
   "Néon": "Neon",
   "Mystère": "Mystery",
+  "Créateurs": "Creators",
+  "Auteur du skin : {credit} · Licence {license}":
+    "Skin author: {credit} · License {license}",
+  "Skins de créateurs : supercat765 (Youtubers+ Mod, licence zlib) et Janne_MC (Youtubers Ingame, licence MIT).":
+    "Creator skins: supercat765 (Youtubers+ Mod, zlib license) and Janne_MC (Youtubers Ingame, MIT license).",
   "Impossible d'enregistrer le skin.": "Could not save the skin.",
   "Skin par défaut rétabli": "Default skin restored",
   "Le skin {name} sera appliqué au prochain lancement de Minecraft.":

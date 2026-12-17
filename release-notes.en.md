@@ -1,3 +1,17 @@
+## Éclat Launcher 0.9.2
+
+### Skins
+- 70 new real YouTube creator skins in the **Creators** category, bringing the gallery to 100 skins: Dream, Technoblade, MrBeast, DanTDM, CaptainSparklez, Stampy Cat, Mumbo Jumbo, Xisuma, Vegetta777, and more.
+- 19 modern skins come from the Youtubers Ingame 3.0.0 mod by Janne_MC (MIT license) and 51 classic skins from the Youtubers+ Mod 1.10.4 by supercat765 (zlib license).
+- The selected skin's author and license are shown in the Skins tab.
+- Credits and full license texts are installed with the launcher; skins remain visible only to the player.
+
+### Technical
+- Version 0.9.2.
+- The `core-skin` catalogue contains 100 skins (30 original and 70 creator skins), each with its author and license.
+- New import scripts `scripts/import_creator_skins.py` and `scripts/skins_defs_creators.py`; skin and credits generation updated.
+- Catalogue tests and browser preview updated.
+
 ## Éclat Launcher 0.9.1
 
 ### Skins

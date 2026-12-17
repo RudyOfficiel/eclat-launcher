@@ -2,7 +2,7 @@
 
 ## 1. Objectif
 
-Éclat Launcher (version 0.9.1, licence MIT) installe et lance Minecraft Java
+Éclat Launcher (version 0.9.2, licence MIT) installe et lance Minecraft Java
 Edition sur Windows, avec une instance de jeu unique et un choix simple de la
 version : fondations, interface en français et en anglais, moteur Vanilla,
 loaders Fabric, Quilt, Forge et NeoForge, mods avec mises à jour, modpacks
@@ -40,6 +40,7 @@ eclat-launcher/
 │  ├─ src/state.rs           démarrage, chemins, SQLite, jobs
 │  ├─ capabilities/          permissions minimales
 │  ├─ resources/offline-skin/ agent Java de skin local (tiers, GPL-3.0)
+│  ├─ resources/skin-credits/ crédits et licences des skins de créateurs
 │  └─ tauri.conf.json        fenêtre, CSP, bundle NSIS
 ├─ crates/
 │  ├─ eclat-core/            erreurs, chemins, SQLite, réglages, versions
@@ -54,7 +55,7 @@ eclat-launcher/
 │  ├─ core-stats/            sessions, statistiques, badges, mondes et serveurs
 │  └─ core-skin/             skins intégrés, catalogue, préparation de l'agent
 ├─ docs/                     architecture, guide Windows
-├─ scripts/                  icône, vérification Windows
+├─ scripts/                  icône, génération et import des skins, vérification Windows
 └─ Cargo.toml                workspace des crates métier
 ```
 
@@ -79,7 +80,7 @@ code réel et testé.
 | `core-backup` | Sauvegardes zip, restauration, refus des chemins `..`, export et import complets | Livré |
 | `core-system` | Matériel réel, RAM recommandée, presets, usage | Livré |
 | `core-stats` | Sessions de jeu locales persistantes, statistiques par profil, 20 badges, mondes (NBT et statistiques), serveurs favoris et temps par serveur | Livré |
-| `core-skin` | 30 skins intégrés (PNG 64×64 et catalogue), validation des identifiants, copie de l'agent local et du skin dans le dossier de données | Livré |
+| `core-skin` | 100 skins intégrés (30 originaux + 70 skins de créateurs sous licences MIT et zlib), catalogue avec auteur et licence, validation des identifiants, copie de l'agent local et du skin dans le dossier de données | Livré |
 | `core-auth` | Microsoft, Xbox, XSTS, entitlements | Non commencé |
 | `core-diagnostics` | Crash reports, export | Non commencé |
 
@@ -485,6 +486,10 @@ avec un message clair.
    du PNG, `mode=self`, `model=classic`, l'UUID hors ligne et le pseudo. Sans
    skin choisi, aucun argument n'est ajouté. L'agent sert le PNG sur
    `127.0.0.1` et l'injecte dans authlib pour le joueur local uniquement.
+   Le catalogue couvre 100 skins (30 originaux et 70 skins de créateurs issus
+   de Youtubers Ingame et de Youtubers+ Mod, avec auteur et licence) ;
+   `scripts/import_creator_skins.py` extrait les skins de créateurs et
+   `scripts/generate_skins.py` produit les PNG, le catalogue et l'index Rust.
 9. Ajout de `--fullscreen` si le réglage est actif.
 10. Démarrage du processus Java sans shell et sans fenêtre de console
    (`CREATE_NO_WINDOW` sous Windows, également utilisé pour les installateurs
@@ -620,14 +625,15 @@ L'annulation arrête le téléchargement ou tue le processus Java. Sous Windows,
   nombre d'entrées ; aucune donnée de monde ou de serveur n'est envoyée sur
   Internet. Les sauvegardes automatiques sont limitées aux 5 plus récentes par
   profil.
-- Licence MIT (`LICENSE`) et notices des composants tiers
-  (`THIRD_PARTY_NOTICES.md`).
+- Licence MIT (`LICENSE`), notices des composants tiers
+  (`THIRD_PARTY_NOTICES.md`) et crédits des skins de créateurs
+  (`crates/core-skin/CREDITS.md`, licences installées dans `skin-credits/`).
 
 ## 11. Tests et vérifications
 
 | Vérification | Résultat |
 |---|---|
-| `cargo test --workspace` | 184 tests réussis, 0 échec et 4 tests réseau ignorés sous Linux le 17 décembre 2026 : skins (catalogue de 30 skins, validation de `selectedSkinId`, préparation de l'agent et du PNG, arguments JVM `-javaagent` et `-Dofflineskininjector.*`), migration SQLite 5, réglages 0.9.0, sessions (PID, battement de cœur, réconciliation, temps par serveur), normalisation d'adresses et favoris, mondes (NBT gzip, statistiques de jeu, icônes), sauvegarde automatique (échéance, rétention), mises à jour de mods (rapport, remplacement, fichier modifié refusé, tri par date), Quilt/Fabric triés, filtrage des natives par architecture, règles OS des bibliothèques de loader, nouvelles tentatives du téléchargeur, tests 0.8.x conservés ; sous Windows, la CI exécute les tests unitaires et les tests multiplateformes |
+| `cargo test --workspace` | 184 tests réussis, 0 échec et 4 tests réseau ignorés sous Linux le 17 décembre 2026 : skins (catalogue de 100 skins dont 70 de créateurs avec auteur et licence, validation de `selectedSkinId`, préparation de l'agent et du PNG, arguments JVM `-javaagent` et `-Dofflineskininjector.*`), migration SQLite 5, réglages 0.9.0, sessions (PID, battement de cœur, réconciliation, temps par serveur), normalisation d'adresses et favoris, mondes (NBT gzip, statistiques de jeu, icônes), sauvegarde automatique (échéance, rétention), mises à jour de mods (rapport, remplacement, fichier modifié refusé, tri par date), Quilt/Fabric triés, filtrage des natives par architecture, règles OS des bibliothèques de loader, nouvelles tentatives du téléchargeur, tests 0.8.x conservés ; sous Windows, la CI exécute les tests unitaires et les tests multiplateformes |
 | Messages de mise à jour | Tests unitaires réussis : réseau, version absente, signature invalide, droits Windows, échec d'installation |
 | Export et import complets | Tests unitaires réussis : profils, réglages, sauvegardes, doublons renommés, archive étrangère refusée |
 | Mods les plus téléchargés sans requête | Test unitaire réussi ; aperçu navigateur vérifié : 4 751 mods Fabric 26.4, Fabric API en tête, icônes réelles |
@@ -637,8 +643,8 @@ L'annulation arrête le téléchargement ou tue le processus Java. Sous Windows,
 | Installation complète simulée | 1 test |
 | Test réseau Forge et NeoForge (`-- --ignored`) | Réussi le 15 décembre 2026 avec Java 25 : Forge 67.0.5 et NeoForge 26.4.0.34-beta installés pour 26.4, version fusionnée et plan de lancement vérifiés |
 | Test réseau Modrinth (`-- --ignored`) | Réussi le 16 décembre 2026 : installation réelle d'un pack de textures (Fresh Animations) et d'un shader (Complementary Shaders - Reimagined) pour 1.21.1 sur une version Vanilla, fichiers présents dans `resourcepacks` et `shaderpacks` ; installation réelle du modpack Fabulously Optimized (projet `1KVo5zza`, 1.21.1 Fabric), fichiers vérifiés présents et suppression réussie |
-| `npm run build` | Réussi pour la 0.9.0 le 17 décembre 2026 (TypeScript strict + build Vite, pages découpées en chunks séparés, nouveaux chunks `WorldsServersPage` et `ChangelogPage`) ; rebuild avec les skins réussi le 17 décembre 2026 (`SkinsPage` chargée à la demande, 30 skins embarqués) |
-| Aperçu navigateur | Vérifié pour la 0.9.0 le 17 décembre 2026 avec les données simulées : onglet Mondes & Serveurs (mondes avec version, mode de jeu, temps de jeu, taille, alerte de version différente ; serveurs avec favori, ajout et retrait), mises à jour de mods (bandeau, « Tout mettre à jour », états À jour/Incompatible), page Nouveautés et pastille non lue, bascule français/anglais appliquée après enregistrement, nouveaux interrupteurs des Paramètres (fermeture du launcher désactivée par défaut, sauvegarde automatique activée par défaut), pages principales en anglais sans texte français résiduel ; vérifications 0.8.x conservées ; onglet Skins vérifié le 17 décembre 2026 en français et en anglais (30 skins et skin par défaut, filtres par catégorie, sélection, persistance après rechargement, retour au skin par défaut, aucun débordement à 1000 × 600) |
+| `npm run build` | Réussi pour la 0.9.0 le 17 décembre 2026 (TypeScript strict + build Vite, pages découpées en chunks séparés, nouveaux chunks `WorldsServersPage` et `ChangelogPage`) ; rebuild avec les 100 skins réussi le 17 décembre 2026 (`SkinsPage` chargée à la demande, 100 skins embarqués, chunk `SkinsPage` de 281 kB) |
+| Aperçu navigateur | Vérifié pour la 0.9.0 le 17 décembre 2026 avec les données simulées : onglet Mondes & Serveurs (mondes avec version, mode de jeu, temps de jeu, taille, alerte de version différente ; serveurs avec favori, ajout et retrait), mises à jour de mods (bandeau, « Tout mettre à jour », états À jour/Incompatible), page Nouveautés et pastille non lue, bascule français/anglais appliquée après enregistrement, nouveaux interrupteurs des Paramètres (fermeture du launcher désactivée par défaut, sauvegarde automatique activée par défaut), pages principales en anglais sans texte français résiduel ; vérifications 0.8.x conservées ; onglet Skins vérifié le 17 décembre 2026 en français et en anglais : 100 skins et skin par défaut, filtres par catégorie dont Créateurs (70), sélection, auteur et licence affichés (Dream : Janne_MC / MIT ; Mumbo Jumbo : supercat765 / Zlib), note de crédit des sources, retour au skin par défaut, ressources PNG chargées, aucun débordement horizontal à 500 px ; persistance après rechargement et absence de débordement à 1000 × 600 vérifiées avec la version 0.9.1 à 30 skins |
 | Agent de skin local (hors jeu) | Vérifié le 17 décembre 2026 avec Java 25 et authlib 13.0.85 (Minecraft 26.4) : `getPackedTextures` et `unpackTextures` interceptés, textures renvoyées avec l'état `SIGNED`, PNG servi sur `127.0.0.1` identique (SHA-256) au skin choisi, chemin contenant un espace accepté ; aucun lancement réel du jeu |
 | Compilation Tauri native sous Linux | Non exécutée : WebKit/GTK absent. La compilation Windows est faite par GitHub Actions |
 | Compilation Windows et installeur NSIS | Version 0.4.2 réussie le 16 décembre 2026 (exécution 49781347742, exécution `main` 49781345797 réussie aussi) : `Eclat Launcher_0.4.2_x64-setup.exe`, 6 592 506 octets, SHA-256 `778f99ee84a23c02bc6feaf99ec4acc80c32a21dc03b9a2d206eda0eefda2430` ; installeur français (`languages: ["French"]`, `src-tauri/nsis/French.nsh`) ; Release GitHub `v0.4.2` publiée avec l'installeur, `.sig` et `latest.json`. Releases `v0.4.1` et `v0.4.0` conservées. Le contrôle de version de la 0.4.3 a échoué sous PowerShell 7 (`ConvertFrom-Json` refuse la clé vide `packages[""]`) ; corrigé dans la 0.5.0, dont la compilation est lancée par la CI |

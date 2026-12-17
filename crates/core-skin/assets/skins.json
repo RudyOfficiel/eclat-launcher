@@ -5,7 +5,9 @@
     "nameEn": "City Dweller",
     "category": "classic",
     "descFr": "Un look de tous les jours : hoodie moutarde et jean marine.",
-    "descEn": "An everyday look with a mustard hoodie and navy jeans."
+    "descEn": "An everyday look with a mustard hoodie and navy jeans.",
+    "credit": "Éclat Launcher",
+    "license": "MIT"
   },
   {
     "id": "riviera",
@@ -13,7 +15,9 @@
     "nameEn": "Riviera",
     "category": "classic",
     "descFr": "Chemise corail à fleurs et short en toile pour les beaux jours.",
-    "descEn": "A coral flower shirt and canvas shorts for sunny days."
+    "descEn": "A coral flower shirt and canvas shorts for sunny days.",
+    "credit": "Éclat Launcher",
+    "license": "MIT"
   },
   {
     "id": "atelier",
@@ -21,7 +25,9 @@
     "nameEn": "Studio",
     "category": "classic",
     "descFr": "Béret noir, marinière et écharpe rouge d'artiste.",
-    "descEn": "A black beret, striped sailor shirt and red artist scarf."
+    "descEn": "A black beret, striped sailor shirt and red artist scarf.",
+    "credit": "Éclat Launcher",
+    "license": "MIT"
   },
   {
     "id": "sportif",
@@ -29,7 +35,9 @@
     "nameEn": "Athlete",
     "category": "classic",
     "descFr": "Maillot rouge, bandeau et baskets pour courir partout.",
-    "descEn": "A red jersey, headband and sneakers for running everywhere."
+    "descEn": "A red jersey, headband and sneakers for running everywhere.",
+    "credit": "Éclat Launcher",
+    "license": "MIT"
   },
   {
     "id": "automne",
@@ -37,7 +45,9 @@
     "nameEn": "Autumn",
     "category": "classic",
     "descFr": "Pull olive, écharpe rouille et bottes pour une journée fraîche.",
-    "descEn": "An olive sweater, rust scarf and boots for a crisp day."
+    "descEn": "An olive sweater, rust scarf and boots for a crisp day.",
+    "credit": "Éclat Launcher",
+    "license": "MIT"
   },
   {
     "id": "aventurier",
@@ -45,7 +55,9 @@
     "nameEn": "Adventurer",
     "category": "adventure",
     "descFr": "Gilet de terrain, écharpe rouge et poches pleines de trésors.",
-    "descEn": "A field vest, red scarf and pockets full of treasures."
+    "descEn": "A field vest, red scarf and pockets full of treasures.",
+    "credit": "Éclat Launcher",
+    "license": "MIT"
   },
   {
     "id": "explorateur",
@@ -53,7 +65,9 @@
     "nameEn": "Explorer",
     "category": "adventure",
     "descFr": "Chapeau à large bord, veste kaki et boussole en poche.",
-    "descEn": "A wide-brim hat, khaki vest and a compass in the pocket."
+    "descEn": "A wide-brim hat, khaki vest and a compass in the pocket.",
+    "credit": "Éclat Launcher",
+    "license": "MIT"
   },
   {
     "id": "alpiniste",
@@ -61,7 +75,9 @@
     "nameEn": "Mountaineer",
     "category": "adventure",
     "descFr": "Parka orange à col de fourrure et lunettes de neige.",
-    "descEn": "An orange parka with a fur collar and snow goggles."
+    "descEn": "An orange parka with a fur collar and snow goggles.",
+    "credit": "Éclat Launcher",
+    "license": "MIT"
   },
   {
     "id": "navigateur",
@@ -69,7 +85,9 @@
     "nameEn": "Navigator",
     "category": "adventure",
     "descFr": "Capitaine au long cours : bicorne doré, redingote et ceinture rouge.",
-    "descEn": "A sea captain: gold-trimmed hat, navy coat and red sash."
+    "descEn": "A sea captain: gold-trimmed hat, navy coat and red sash.",
+    "credit": "Éclat Launcher",
+    "license": "MIT"
   },
   {
     "id": "ranger",
@@ -77,7 +95,9 @@
     "nameEn": "Ranger",
     "category": "adventure",
     "descFr": "Capuche forestière, gilet de cuir et carquois dans le dos.",
-    "descEn": "A forest hood, leather vest and a quiver on the back."
+    "descEn": "A forest hood, leather vest and a quiver on the back.",
+    "credit": "Éclat Launcher",
+    "license": "MIT"
   },
   {
     "id": "chevalier",
@@ -85,7 +105,9 @@
     "nameEn": "Knight",
     "category": "fantasy",
     "descFr": "Armure d'acier, tabard bleu et plumet rouge.",
-    "descEn": "Steel armor, a blue tabard and a red plume."
+    "descEn": "Steel armor, a blue tabard and a red plume.",
+    "credit": "Éclat Launcher",
+    "license": "MIT"
   },
   {
     "id": "mage",
@@ -93,7 +115,9 @@
     "nameEn": "Mage",
     "category": "fantasy",
     "descFr": "Robe violette brodée d'or, cheveux argentés et chapeau pointu.",
-    "descEn": "A purple robe with gold trim, silver hair and a pointed hat."
+    "descEn": "A purple robe with gold trim, silver hair and a pointed hat.",
+    "credit": "Éclat Launcher",
+    "license": "MIT"
   },
   {
     "id": "elfe",
@@ -101,7 +125,9 @@
     "nameEn": "Elf",
     "category": "fantasy",
     "descFr": "Longue chevelure platine, diadème d'or et tunique des bois.",
-    "descEn": "Long platinum hair, a gold circlet and a forest tunic."
+    "descEn": "Long platinum hair, a gold circlet and a forest tunic.",
+    "credit": "Éclat Launcher",
+    "license": "MIT"
   },
   {
     "id": "nain",
@@ -109,7 +135,9 @@
     "nameEn": "Dwarf",
     "category": "fantasy",
     "descFr": "Barbe fournie, casque de fer et tunique de forge.",
-    "descEn": "A full beard, iron helm and forge tunic."
+    "descEn": "A full beard, iron helm and forge tunic.",
+    "credit": "Éclat Launcher",
+    "license": "MIT"
   },
   {
     "id": "sorciere",
@@ -117,7 +145,9 @@
     "nameEn": "Witch",
     "category": "fantasy",
     "descFr": "Chapeau violet, cheveux sombres et bas rayés pour jeter des sorts.",
-    "descEn": "A purple hat, dark hair and striped tights for casting spells."
+    "descEn": "A purple hat, dark hair and striped tights for casting spells.",
+    "credit": "Éclat Launcher",
+    "license": "MIT"
   },
   {
     "id": "flocon",
@@ -125,7 +155,9 @@
     "nameEn": "Snowflake",
     "category": "winter",
     "descFr": "Parka bleu glace bordée de fourrure blanche et écharpe assortie.",
-    "descEn": "An ice-blue parka with white fur trim and a matching scarf."
+    "descEn": "An ice-blue parka with white fur trim and a matching scarf.",
+    "credit": "Éclat Launcher",
+    "license": "MIT"
   },
   {
     "id": "bonhomme",
@@ -133,7 +165,9 @@
     "nameEn": "Snowman",
     "category": "winter",
     "descFr": "Chapeau haut de forme, écharpe rouge et boutons de charbon.",
-    "descEn": "A top hat, red scarf and coal buttons."
+    "descEn": "A top hat, red scarf and coal buttons.",
+    "credit": "Éclat Launcher",
+    "license": "MIT"
   },
   {
     "id": "montagne",
@@ -141,7 +175,9 @@
     "nameEn": "Mountain",
     "category": "winter",
     "descFr": "Bonnet blanc, lunettes teintées et veste de ski turquoise.",
-    "descEn": "A white beanie, tinted goggles and a teal ski jacket."
+    "descEn": "A white beanie, tinted goggles and a teal ski jacket.",
+    "credit": "Éclat Launcher",
+    "license": "MIT"
   },
   {
     "id": "feu",
@@ -149,7 +185,9 @@
     "nameEn": "Campfire",
     "category": "winter",
     "descFr": "Manteau vert forêt, col de fourrure et écharpe orange.",
-    "descEn": "A forest-green coat, fur collar and orange scarf."
+    "descEn": "A forest-green coat, fur collar and orange scarf.",
+    "credit": "Éclat Launcher",
+    "license": "MIT"
   },
   {
     "id": "banquise",
@@ -157,7 +195,9 @@
     "nameEn": "Ice Floe",
     "category": "winter",
     "descFr": "Manteau indigo à col blanc et chevelure argentée.",
-    "descEn": "An indigo coat with a white collar and silver hair."
+    "descEn": "An indigo coat with a white collar and silver hair.",
+    "credit": "Éclat Launcher",
+    "license": "MIT"
   },
   {
     "id": "cyber",
@@ -165,7 +205,9 @@
     "nameEn": "Cyber",
     "category": "neon",
     "descFr": "Coupe turquoise, visière lumineuse et veste à bandes néon.",
-    "descEn": "A teal undercut, glowing visor and neon-striped jacket."
+    "descEn": "A teal undercut, glowing visor and neon-striped jacket.",
+    "credit": "Éclat Launcher",
+    "license": "MIT"
   },
   {
     "id": "arcade",
@@ -173,7 +215,9 @@
     "nameEn": "Arcade",
     "category": "neon",
     "descFr": "Casquette bleue, hoodie jaune et manches rouges.",
-    "descEn": "A blue cap, yellow hoodie and red sleeves."
+    "descEn": "A blue cap, yellow hoodie and red sleeves.",
+    "credit": "Éclat Launcher",
+    "license": "MIT"
   },
   {
     "id": "pilote",
@@ -181,7 +225,9 @@
     "nameEn": "Racer",
     "category": "neon",
     "descFr": "Combinaison blanche à bandes course orange et bleues.",
-    "descEn": "A white racing suit with orange and blue racing stripes."
+    "descEn": "A white racing suit with orange and blue racing stripes.",
+    "credit": "Éclat Launcher",
+    "license": "MIT"
   },
   {
     "id": "danseur",
@@ -189,7 +235,9 @@
     "nameEn": "Dancer",
     "category": "neon",
     "descFr": "Veste magenta, casque audio cyan et baskets blanches.",
-    "descEn": "A magenta jacket, cyan headphones and white sneakers."
+    "descEn": "A magenta jacket, cyan headphones and white sneakers.",
+    "credit": "Éclat Launcher",
+    "license": "MIT"
   },
   {
     "id": "hacker",
@@ -197,7 +245,9 @@
     "nameEn": "Hacker",
     "category": "neon",
     "descFr": "Hoodie noir, lunettes vertes et lignes de code lumineuses.",
-    "descEn": "A black hoodie, green glasses and glowing lines of code."
+    "descEn": "A black hoodie, green glasses and glowing lines of code.",
+    "credit": "Éclat Launcher",
+    "license": "MIT"
   },
   {
     "id": "ninja",
@@ -205,7 +255,9 @@
     "nameEn": "Ninja",
     "category": "mystery",
     "descFr": "Tenue sombre, masque et bandeau rouge, silencieux comme l'ombre.",
-    "descEn": "A dark outfit, mask and red headband, silent as a shadow."
+    "descEn": "A dark outfit, mask and red headband, silent as a shadow.",
+    "credit": "Éclat Launcher",
+    "license": "MIT"
   },
   {
     "id": "fantome",
@@ -213,7 +265,9 @@
     "nameEn": "Ghost",
     "category": "mystery",
     "descFr": "Drap blanc bleuté, regard creux et petits plis moelleux.",
-    "descEn": "A pale blue-white sheet, hollow eyes and soft little folds."
+    "descEn": "A pale blue-white sheet, hollow eyes and soft little folds.",
+    "credit": "Éclat Launcher",
+    "license": "MIT"
   },
   {
     "id": "robot",
@@ -221,7 +275,9 @@
     "nameEn": "Robot",
     "category": "mystery",
     "descFr": "Métal brossé, yeux cyan et panneau de contrôle sur la poitrine.",
-    "descEn": "Brushed metal, cyan eyes and a chest control panel."
+    "descEn": "Brushed metal, cyan eyes and a chest control panel.",
+    "credit": "Éclat Launcher",
+    "license": "MIT"
   },
   {
     "id": "astronaute",
@@ -229,7 +285,9 @@
     "nameEn": "Astronaut",
     "category": "mystery",
     "descFr": "Combinaison blanche, visière bleue et sac à dos de mission.",
-    "descEn": "A white suit, blue visor and mission backpack."
+    "descEn": "A white suit, blue visor and mission backpack.",
+    "credit": "Éclat Launcher",
+    "license": "MIT"
   },
   {
     "id": "citrouille",
@@ -237,6 +295,708 @@
     "nameEn": "Pumpkin",
     "category": "mystery",
     "descFr": "Tête de citrouille sculptée, tige verte et veste violette.",
-    "descEn": "A carved pumpkin head, green stem and purple jacket."
+    "descEn": "A carved pumpkin head, green stem and purple jacket.",
+    "credit": "Éclat Launcher",
+    "license": "MIT"
+  },
+  {
+    "id": "alphastein",
+    "nameFr": "Alphastein",
+    "nameEn": "Alphastein",
+    "category": "creators",
+    "descFr": "Créateur de contenu Minecraft et de vidéos de jeu vidéo.",
+    "descEn": "Minecraft and gaming content creator.",
+    "credit": "Janne_MC",
+    "license": "MIT"
+  },
+  {
+    "id": "bastighg",
+    "nameFr": "BastiGHG",
+    "nameEn": "BastiGHG",
+    "category": "creators",
+    "descFr": "Créateur de contenu Minecraft très apprécié en Allemagne, connu pour ses séries de survie.",
+    "descEn": "Popular German Minecraft creator known for his survival series.",
+    "credit": "Janne_MC",
+    "license": "MIT"
+  },
+  {
+    "id": "castcrafter",
+    "nameFr": "CastCrafter",
+    "nameEn": "CastCrafter",
+    "category": "creators",
+    "descFr": "Créateur allemand de contenu Minecraft, connu pour ses vidéos et ses projets communautaires.",
+    "descEn": "German Minecraft creator known for his videos and community projects.",
+    "credit": "Janne_MC",
+    "license": "MIT"
+  },
+  {
+    "id": "concrafter",
+    "nameFr": "Concrafter",
+    "nameEn": "Concrafter",
+    "category": "creators",
+    "descFr": "Créateur de contenu Minecraft et de jeux vidéo en Allemagne.",
+    "descEn": "German Minecraft and gaming content creator.",
+    "credit": "Janne_MC",
+    "license": "MIT"
+  },
+  {
+    "id": "dantdm",
+    "nameFr": "DanTDM",
+    "nameEn": "DanTDM",
+    "category": "creators",
+    "descFr": "Créateur britannique célèbre pour ses vidéos Minecraft, ses séries d'aventures et le Dr Trayaurus.",
+    "descEn": "British creator famous for his Minecraft videos, adventure series and Dr Trayaurus.",
+    "credit": "Janne_MC",
+    "license": "MIT"
+  },
+  {
+    "id": "daquavis",
+    "nameFr": "Daquavis",
+    "nameEn": "Daquavis",
+    "category": "creators",
+    "descFr": "Créateur de contenu Minecraft et de divertissement en Allemagne.",
+    "descEn": "German Minecraft and entertainment creator.",
+    "credit": "Janne_MC",
+    "license": "MIT"
+  },
+  {
+    "id": "doctorbenx",
+    "nameFr": "Doctor Benx",
+    "nameEn": "Doctor Benx",
+    "category": "creators",
+    "descFr": "Créateur de contenu Minecraft et de jeux vidéo en Allemagne.",
+    "descEn": "German Minecraft and gaming content creator.",
+    "credit": "Janne_MC",
+    "license": "MIT"
+  },
+  {
+    "id": "drdonut",
+    "nameFr": "Dr Donut",
+    "nameEn": "Dr Donut",
+    "category": "creators",
+    "descFr": "Créateur de contenu Minecraft et de jeux vidéo.",
+    "descEn": "Minecraft and gaming content creator.",
+    "credit": "Janne_MC",
+    "license": "MIT"
+  },
+  {
+    "id": "dream",
+    "nameFr": "Dream",
+    "nameEn": "Dream",
+    "category": "creators",
+    "descFr": "Créateur de contenu Minecraft connu pour ses speedruns et le Dream SMP.",
+    "descEn": "Minecraft creator known for his speedruns and the Dream SMP.",
+    "credit": "Janne_MC",
+    "license": "MIT"
+  },
+  {
+    "id": "farex",
+    "nameFr": "Farex",
+    "nameEn": "Farex",
+    "category": "creators",
+    "descFr": "Créateur de contenu Minecraft et de jeux vidéo en Allemagne.",
+    "descEn": "German Minecraft and gaming content creator.",
+    "credit": "Janne_MC",
+    "license": "MIT"
+  },
+  {
+    "id": "jannemc",
+    "nameFr": "Janne MC",
+    "nameEn": "Janne MC",
+    "category": "creators",
+    "descFr": "Créateur de contenu Minecraft et auteur du mod Youtubers Ingame.",
+    "descEn": "Minecraft creator and author of the Youtubers Ingame mod.",
+    "credit": "Janne_MC",
+    "license": "MIT"
+  },
+  {
+    "id": "mrbeast",
+    "nameFr": "MrBeast",
+    "nameEn": "MrBeast",
+    "category": "creators",
+    "descFr": "Créateur de contenu connu pour ses défis spectaculaires et ses actions caritatives.",
+    "descEn": "Creator known for spectacular challenges and charitable projects.",
+    "credit": "Janne_MC",
+    "license": "MIT"
+  },
+  {
+    "id": "paluten",
+    "nameFr": "Paluten",
+    "nameEn": "Paluten",
+    "category": "creators",
+    "descFr": "Créateur de contenu Minecraft et de jeux vidéo en Allemagne.",
+    "descEn": "German Minecraft and gaming content creator.",
+    "credit": "Janne_MC",
+    "license": "MIT"
+  },
+  {
+    "id": "stegi",
+    "nameFr": "Stegi",
+    "nameEn": "Stegi",
+    "category": "creators",
+    "descFr": "Créateur de contenu Minecraft et de divertissement.",
+    "descEn": "Minecraft and entertainment content creator.",
+    "credit": "Janne_MC",
+    "license": "MIT"
+  },
+  {
+    "id": "technoblade",
+    "nameFr": "Technoblade",
+    "nameEn": "Technoblade",
+    "category": "creators",
+    "descFr": "Créateur légendaire de Minecraft, connu pour son humour, ses talents de joueur et ses vidéos.",
+    "descEn": "Legendary Minecraft creator known for his humour, gameplay skill and videos.",
+    "credit": "Janne_MC",
+    "license": "MIT"
+  },
+  {
+    "id": "thefabo",
+    "nameFr": "TheFabo",
+    "nameEn": "TheFabo",
+    "category": "creators",
+    "descFr": "Créateur de contenu Minecraft et de jeux vidéo.",
+    "descEn": "Minecraft and gaming content creator.",
+    "credit": "Janne_MC",
+    "license": "MIT"
+  },
+  {
+    "id": "trymacs",
+    "nameFr": "Trymacs",
+    "nameEn": "Trymacs",
+    "category": "creators",
+    "descFr": "Créateur de contenu de jeux vidéo et de Minecraft en Allemagne.",
+    "descEn": "German gaming and Minecraft content creator.",
+    "credit": "Janne_MC",
+    "license": "MIT"
+  },
+  {
+    "id": "wichtiger",
+    "nameFr": "Wichtiger",
+    "nameEn": "Wichtiger",
+    "category": "creators",
+    "descFr": "Créateur de contenu Minecraft et de jeux vidéo en Allemagne.",
+    "descEn": "German Minecraft and gaming content creator.",
+    "credit": "Janne_MC",
+    "license": "MIT"
+  },
+  {
+    "id": "xyzoom",
+    "nameFr": "XyZoom",
+    "nameEn": "XyZoom",
+    "category": "creators",
+    "descFr": "Créateur de contenu Minecraft et de jeux vidéo en Allemagne.",
+    "descEn": "German Minecraft and gaming content creator.",
+    "credit": "Janne_MC",
+    "license": "MIT"
+  },
+  {
+    "id": "captainsparklez",
+    "nameFr": "CaptainSparklez",
+    "nameEn": "CaptainSparklez",
+    "category": "creators",
+    "descFr": "Figure historique de YouTube, connu pour ses vidéos Minecraft et ses chansons parodies.",
+    "descEn": "YouTube legend known for his Minecraft videos and parody songs.",
+    "credit": "supercat765",
+    "license": "Zlib"
+  },
+  {
+    "id": "skydoesminecraft",
+    "nameFr": "SkyDoesMinecraft",
+    "nameEn": "SkyDoesMinecraft",
+    "category": "creators",
+    "descFr": "Créateur emblématique des débuts de Minecraft sur YouTube.",
+    "descEn": "Iconic creator from the early days of Minecraft on YouTube.",
+    "credit": "supercat765",
+    "license": "Zlib"
+  },
+  {
+    "id": "antvenom",
+    "nameFr": "AntVenom",
+    "nameEn": "AntVenom",
+    "category": "creators",
+    "descFr": "Créateur historique de contenu Minecraft, connu pour ses vidéos de survie et de mini-jeux.",
+    "descEn": "Veteran Minecraft creator known for survival and minigame videos.",
+    "credit": "supercat765",
+    "license": "Zlib"
+  },
+  {
+    "id": "jeromeasf",
+    "nameFr": "JeromeASF",
+    "nameEn": "JeromeASF",
+    "category": "creators",
+    "descFr": "Créateur canadien de contenu Minecraft, figure de l'époque Team Crafted.",
+    "descEn": "Canadian Minecraft creator and Team Crafted member.",
+    "credit": "supercat765",
+    "license": "Zlib"
+  },
+  {
+    "id": "huskymudkipz",
+    "nameFr": "HuskyMudkipz",
+    "nameEn": "HuskyMudkipz",
+    "category": "creators",
+    "descFr": "Créateur de contenu Minecraft de la grande époque des let's plays.",
+    "descEn": "Minecraft creator from the classic let's play era.",
+    "credit": "supercat765",
+    "license": "Zlib"
+  },
+  {
+    "id": "thebajancanadian",
+    "nameFr": "TheBajanCanadian",
+    "nameEn": "TheBajanCanadian",
+    "category": "creators",
+    "descFr": "Créateur canadien de contenu Minecraft, connu pour ses let's plays et ses mini-jeux.",
+    "descEn": "Canadian Minecraft creator known for let's plays and minigames.",
+    "credit": "supercat765",
+    "license": "Zlib"
+  },
+  {
+    "id": "truemu",
+    "nameFr": "TrueMU",
+    "nameEn": "TrueMU",
+    "category": "creators",
+    "descFr": "Créateur connu sous le nom de MinecraftUniverse, figure classique de YouTube.",
+    "descEn": "Creator known as MinecraftUniverse, a classic YouTube figure.",
+    "credit": "supercat765",
+    "license": "Zlib"
+  },
+  {
+    "id": "deadlox",
+    "nameFr": "Deadlox",
+    "nameEn": "Deadlox",
+    "category": "creators",
+    "descFr": "Créateur de contenu Minecraft, connu pour ses vidéos et collaborations de l'époque classique.",
+    "descEn": "Minecraft creator known for classic-era videos and collaborations.",
+    "credit": "supercat765",
+    "license": "Zlib"
+  },
+  {
+    "id": "sethbling",
+    "nameFr": "SethBling",
+    "nameEn": "SethBling",
+    "category": "creators",
+    "descFr": "Créateur connu pour ses inventions en redstone et ses vidéos Minecraft.",
+    "descEn": "Creator known for his redstone inventions and Minecraft videos.",
+    "credit": "supercat765",
+    "license": "Zlib"
+  },
+  {
+    "id": "mumbojumbo",
+    "nameFr": "Mumbo Jumbo",
+    "nameEn": "Mumbo Jumbo",
+    "category": "creators",
+    "descFr": "Créateur britannique de Hermitcraft, célèbre pour ses constructions en redstone.",
+    "descEn": "British Hermitcraft creator famous for his redstone builds.",
+    "credit": "supercat765",
+    "license": "Zlib"
+  },
+  {
+    "id": "stampycat",
+    "nameFr": "Stampy Cat",
+    "nameEn": "Stampy Cat",
+    "category": "creators",
+    "descFr": "Créateur britannique connu pour sa série « Stampy's Lovely World ».",
+    "descEn": "British creator known for his 'Stampy's Lovely World' series.",
+    "credit": "supercat765",
+    "license": "Zlib"
+  },
+  {
+    "id": "ibalisticsquid",
+    "nameFr": "iBallisticSquid",
+    "nameEn": "iBallisticSquid",
+    "category": "creators",
+    "descFr": "Créateur britannique de contenu Minecraft, compagnon de route de Stampy Cat.",
+    "descEn": "British Minecraft creator and Stampy Cat's longtime friend.",
+    "credit": "supercat765",
+    "license": "Zlib"
+  },
+  {
+    "id": "ldshadowlady",
+    "nameFr": "LDShadowLady",
+    "nameEn": "LDShadowLady",
+    "category": "creators",
+    "descFr": "Créatrice britannique connue pour ses séries Minecraft colorées et ses défis.",
+    "descEn": "British creator known for colourful Minecraft series and challenges.",
+    "credit": "supercat765",
+    "license": "Zlib"
+  },
+  {
+    "id": "smallishbeans",
+    "nameFr": "SmallishBeans",
+    "nameEn": "SmallishBeans",
+    "category": "creators",
+    "descFr": "Créateur britannique de contenu Minecraft, connu pour ses séries de survie et de construction.",
+    "descEn": "British Minecraft creator known for survival and building series.",
+    "credit": "supercat765",
+    "license": "Zlib"
+  },
+  {
+    "id": "prestonplayz",
+    "nameFr": "PrestonPlayz",
+    "nameEn": "PrestonPlayz",
+    "category": "creators",
+    "descFr": "Créateur connu pour ses vidéos Minecraft, ses mini-jeux et ses défis.",
+    "descEn": "Creator known for Minecraft videos, minigames and challenges.",
+    "credit": "supercat765",
+    "license": "Zlib"
+  },
+  {
+    "id": "markiplier",
+    "nameFr": "Markiplier",
+    "nameEn": "Markiplier",
+    "category": "creators",
+    "descFr": "Créateur de contenu de jeu vidéo, célèbre pour ses let's plays et ses projets.",
+    "descEn": "Gaming creator famous for his let's plays and creative projects.",
+    "credit": "supercat765",
+    "license": "Zlib"
+  },
+  {
+    "id": "jacksepticeye",
+    "nameFr": "Jacksepticeye",
+    "nameEn": "Jacksepticeye",
+    "category": "creators",
+    "descFr": "Créateur irlandais de contenu de jeu vidéo, connu pour son énergie et ses let's plays.",
+    "descEn": "Irish gaming creator known for his energy and let's plays.",
+    "credit": "supercat765",
+    "license": "Zlib"
+  },
+  {
+    "id": "aphmau",
+    "nameFr": "Aphmau",
+    "nameEn": "Aphmau",
+    "category": "creators",
+    "descFr": "Créatrice connue pour ses séries Minecraft roleplay et ses personnages.",
+    "descEn": "Creator known for her Minecraft roleplay series and characters.",
+    "credit": "supercat765",
+    "license": "Zlib"
+  },
+  {
+    "id": "explodingtnt",
+    "nameFr": "ExplodingTNT",
+    "nameEn": "ExplodingTNT",
+    "category": "creators",
+    "descFr": "Créateur de contenu Minecraft connu pour ses vidéos humoristiques et ses animations.",
+    "descEn": "Minecraft creator known for comedic videos and animations.",
+    "credit": "supercat765",
+    "license": "Zlib"
+  },
+  {
+    "id": "thinknoodles",
+    "nameFr": "Thinknoodles",
+    "nameEn": "Thinknoodles",
+    "category": "creators",
+    "descFr": "Créateur de contenu Minecraft et de jeux vidéo pour toute la famille.",
+    "descEn": "Minecraft and gaming creator with family-friendly videos.",
+    "credit": "supercat765",
+    "license": "Zlib"
+  },
+  {
+    "id": "petezahhutt",
+    "nameFr": "PeteZahHutt",
+    "nameEn": "PeteZahHutt",
+    "category": "creators",
+    "descFr": "Créateur britannique connu pour ses let's plays Minecraft et ses vidéos de mini-jeux.",
+    "descEn": "British creator known for Minecraft let's plays and minigame videos.",
+    "credit": "supercat765",
+    "license": "Zlib"
+  },
+  {
+    "id": "xisuma",
+    "nameFr": "Xisuma",
+    "nameEn": "Xisuma",
+    "category": "creators",
+    "descFr": "Membre de Hermitcraft, connu pour ses vidéos de survie et ses tutoriels techniques.",
+    "descEn": "Hermitcraft member known for survival videos and technical tutorials.",
+    "credit": "supercat765",
+    "license": "Zlib"
+  },
+  {
+    "id": "ethoslab",
+    "nameFr": "EthosLab",
+    "nameEn": "EthosLab",
+    "category": "creators",
+    "descFr": "Vétéran de Minecraft, créateur de la série « Etho Plays Minecraft ».",
+    "descEn": "Minecraft veteran and creator of the 'Etho Plays Minecraft' series.",
+    "credit": "supercat765",
+    "license": "Zlib"
+  },
+  {
+    "id": "bdoubleo100",
+    "nameFr": "BdoubleO100",
+    "nameEn": "BdoubleO100",
+    "category": "creators",
+    "descFr": "Membre de Hermitcraft et de Mindcrack, connu pour ses constructions soignées.",
+    "descEn": "Hermitcraft and Mindcrack member known for his detailed builds.",
+    "credit": "supercat765",
+    "license": "Zlib"
+  },
+  {
+    "id": "docm77",
+    "nameFr": "docm77",
+    "nameEn": "docm77",
+    "category": "creators",
+    "descFr": "Membre de Hermitcraft, connu pour ses fermes automatiques et ses inventions.",
+    "descEn": "Hermitcraft member known for automatic farms and inventions.",
+    "credit": "supercat765",
+    "license": "Zlib"
+  },
+  {
+    "id": "impulsesv",
+    "nameFr": "ImpulseSV",
+    "nameEn": "ImpulseSV",
+    "category": "creators",
+    "descFr": "Membre de Hermitcraft, connu pour ses projets de redstone et de survie.",
+    "descEn": "Hermitcraft member known for redstone and survival projects.",
+    "credit": "supercat765",
+    "license": "Zlib"
+  },
+  {
+    "id": "tangotek",
+    "nameFr": "TangoTek",
+    "nameEn": "TangoTek",
+    "category": "creators",
+    "descFr": "Membre de Hermitcraft, créateur de mini-jeux et de mécanismes complexes.",
+    "descEn": "Hermitcraft member and creator of minigames and complex contraptions.",
+    "credit": "supercat765",
+    "license": "Zlib"
+  },
+  {
+    "id": "zombiecleo",
+    "nameFr": "ZombieCleo",
+    "nameEn": "ZombieCleo",
+    "category": "creators",
+    "descFr": "Membre de Hermitcraft, connue pour ses tenues, ses personnages et son humour.",
+    "descEn": "Hermitcraft member known for her outfits, characters and humour.",
+    "credit": "supercat765",
+    "license": "Zlib"
+  },
+  {
+    "id": "falsesymmetry",
+    "nameFr": "FalseSymmetry",
+    "nameEn": "FalseSymmetry",
+    "category": "creators",
+    "descFr": "Membre de Hermitcraft, connue pour ses constructions et ses vidéos de survie.",
+    "descEn": "Hermitcraft member known for her builds and survival videos.",
+    "credit": "supercat765",
+    "license": "Zlib"
+  },
+  {
+    "id": "keralis",
+    "nameFr": "Keralis",
+    "nameEn": "Keralis",
+    "category": "creators",
+    "descFr": "Membre de Hermitcraft, connu pour ses constructions colorées et son style unique.",
+    "descEn": "Hermitcraft member known for his colourful builds and unique style.",
+    "credit": "supercat765",
+    "license": "Zlib"
+  },
+  {
+    "id": "ssundee",
+    "nameFr": "SSundee",
+    "nameEn": "SSundee",
+    "category": "creators",
+    "descFr": "Créateur de contenu Minecraft et de jeux vidéo, figure des débuts de YouTube.",
+    "descEn": "Minecraft and gaming creator from the early days of YouTube.",
+    "credit": "supercat765",
+    "license": "Zlib"
+  },
+  {
+    "id": "lachlan",
+    "nameFr": "Lachlan",
+    "nameEn": "Lachlan",
+    "category": "creators",
+    "descFr": "Créateur australien de contenu Minecraft et de jeux vidéo.",
+    "descEn": "Australian Minecraft and gaming content creator.",
+    "credit": "supercat765",
+    "license": "Zlib"
+  },
+  {
+    "id": "vikkstar123",
+    "nameFr": "Vikkstar123",
+    "nameEn": "Vikkstar123",
+    "category": "creators",
+    "descFr": "Créateur britannique, membre des Sidemen et figure de Minecraft sur YouTube.",
+    "descEn": "British creator, Sidemen member and Minecraft YouTube figure.",
+    "credit": "supercat765",
+    "license": "Zlib"
+  },
+  {
+    "id": "vanossgaming",
+    "nameFr": "VanossGaming",
+    "nameEn": "VanossGaming",
+    "category": "creators",
+    "descFr": "Créateur connu pour ses vidéos de gaming humoristiques et ses animations.",
+    "descEn": "Creator known for comedic gaming videos and animations.",
+    "credit": "supercat765",
+    "license": "Zlib"
+  },
+  {
+    "id": "elrichmc",
+    "nameFr": "ElRichMC",
+    "nameEn": "ElRichMC",
+    "category": "creators",
+    "descFr": "Créateur espagnol de contenu Minecraft, connu pour ses séries et ses mini-jeux.",
+    "descEn": "Spanish Minecraft creator known for his series and minigames.",
+    "credit": "supercat765",
+    "license": "Zlib"
+  },
+  {
+    "id": "vegetta777",
+    "nameFr": "Vegetta777",
+    "nameEn": "Vegetta777",
+    "category": "creators",
+    "descFr": "Créateur espagnol très suivi, connu pour ses séries Minecraft et ses aventures.",
+    "descEn": "Popular Spanish creator known for Minecraft series and adventures.",
+    "credit": "supercat765",
+    "license": "Zlib"
+  },
+  {
+    "id": "willyrex",
+    "nameFr": "Willyrex",
+    "nameEn": "Willyrex",
+    "category": "creators",
+    "descFr": "Créateur espagnol de contenu de jeu vidéo, figure de Minecraft en Espagne.",
+    "descEn": "Spanish gaming creator and a major Minecraft figure in Spain.",
+    "credit": "supercat765",
+    "license": "Zlib"
+  },
+  {
+    "id": "zexyzek",
+    "nameFr": "ZexyZek",
+    "nameEn": "ZexyZek",
+    "category": "creators",
+    "descFr": "Créateur de contenu Minecraft connu pour ses vidéos de trolls et de défis.",
+    "descEn": "Minecraft creator known for troll and challenge videos.",
+    "credit": "supercat765",
+    "license": "Zlib"
+  },
+  {
+    "id": "stacyplays",
+    "nameFr": "StacyPlays",
+    "nameEn": "StacyPlays",
+    "category": "creators",
+    "descFr": "Créatrice de contenu Minecraft, connue pour ses séries d'aventures et ses animaux.",
+    "descEn": "Minecraft creator known for adventure series and her animals.",
+    "credit": "supercat765",
+    "license": "Zlib"
+  },
+  {
+    "id": "sqaishey",
+    "nameFr": "Sqaishey",
+    "nameEn": "Sqaishey",
+    "category": "creators",
+    "descFr": "Créatrice britannique connue pour ses vidéos Minecraft douces et créatives.",
+    "descEn": "British creator known for gentle, creative Minecraft videos.",
+    "credit": "supercat765",
+    "license": "Zlib"
+  },
+  {
+    "id": "slamacow",
+    "nameFr": "Slamacow",
+    "nameEn": "Slamacow",
+    "category": "creators",
+    "descFr": "Animateur et créateur de contenu Minecraft, connu pour ses court-métrages.",
+    "descEn": "Animator and Minecraft creator known for his short films.",
+    "credit": "supercat765",
+    "license": "Zlib"
+  },
+  {
+    "id": "cavemanfilms",
+    "nameFr": "CavemanFilms",
+    "nameEn": "CavemanFilms",
+    "category": "creators",
+    "descFr": "Créateur de contenu Minecraft, connu pour ses séries d'aventures et ses personnages.",
+    "descEn": "Minecraft creator known for adventure series and characters.",
+    "credit": "supercat765",
+    "license": "Zlib"
+  },
+  {
+    "id": "bluemonkey",
+    "nameFr": "BlueMonkey",
+    "nameEn": "BlueMonkey",
+    "category": "creators",
+    "descFr": "Créateur de contenu Minecraft, figure des vidéos d'aventures de l'époque classique.",
+    "descEn": "Minecraft creator from the classic era of adventure videos.",
+    "credit": "supercat765",
+    "license": "Zlib"
+  },
+  {
+    "id": "logdotzip",
+    "nameFr": "Logdotzip",
+    "nameEn": "Logdotzip",
+    "category": "creators",
+    "descFr": "Créateur de contenu Minecraft, connu pour ses vidéos sur les maps et les mods.",
+    "descEn": "Minecraft creator known for map and mod videos.",
+    "credit": "supercat765",
+    "license": "Zlib"
+  },
+  {
+    "id": "bodil40",
+    "nameFr": "Bodil40",
+    "nameEn": "Bodil40",
+    "category": "creators",
+    "descFr": "Créateur historique de contenu Minecraft, connu pour ses vidéos et ses mini-jeux.",
+    "descEn": "Veteran Minecraft creator known for videos and minigames.",
+    "credit": "supercat765",
+    "license": "Zlib"
+  },
+  {
+    "id": "honeydew",
+    "nameFr": "Honeydew",
+    "nameEn": "Honeydew",
+    "category": "creators",
+    "descFr": "Figure de Yogscast, connu pour son humour et ses séries Minecraft.",
+    "descEn": "Yogscast member known for his humour and Minecraft series.",
+    "credit": "supercat765",
+    "license": "Zlib"
+  },
+  {
+    "id": "xephos",
+    "nameFr": "Xephos",
+    "nameEn": "Xephos",
+    "category": "creators",
+    "descFr": "Cofondateur de Yogscast et figure historique des vidéos Minecraft britanniques.",
+    "descEn": "Yogscast co-founder and a historic figure in British Minecraft videos.",
+    "credit": "supercat765",
+    "license": "Zlib"
+  },
+  {
+    "id": "kurtmac",
+    "nameFr": "KurtJMac",
+    "nameEn": "KurtJMac",
+    "category": "creators",
+    "descFr": "Créateur connu pour sa série « Far Lands or Bust » et ses let's plays Minecraft.",
+    "descEn": "Creator known for his 'Far Lands or Bust' series and Minecraft let's plays.",
+    "credit": "supercat765",
+    "license": "Zlib"
+  },
+  {
+    "id": "vechs",
+    "nameFr": "Vechs",
+    "nameEn": "Vechs",
+    "category": "creators",
+    "descFr": "Créateur des cartes « Super Hostile », célèbres défis Minecraft.",
+    "descEn": "Creator of the 'Super Hostile' maps, famous Minecraft challenges.",
+    "credit": "supercat765",
+    "license": "Zlib"
+  },
+  {
+    "id": "pauseunpause",
+    "nameFr": "PauseUnpause",
+    "nameEn": "PauseUnpause",
+    "category": "creators",
+    "descFr": "Ancien membre de Mindcrack, connu pour ses let's plays en multijoueur.",
+    "descEn": "Former Mindcrack member known for multiplayer let's plays.",
+    "credit": "supercat765",
+    "license": "Zlib"
+  },
+  {
+    "id": "vintagebeef",
+    "nameFr": "VintageBeef",
+    "nameEn": "VintageBeef",
+    "category": "creators",
+    "descFr": "Membre de Mindcrack et créateur de contenu Minecraft.",
+    "descEn": "Mindcrack member and Minecraft content creator.",
+    "credit": "supercat765",
+    "license": "Zlib"
   }
 ]

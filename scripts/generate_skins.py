@@ -1,6 +1,13 @@
 #!/usr/bin/env python3
 """Génère la galerie de skins intégrés d'Éclat Launcher.
 
+La galerie contient :
+- 30 skins originaux dessinés par ce script (catégories classiques, aventure,
+  fantastique, hiver, néon et mystère) ;
+- 70 skins réels de créateurs YouTube (catégorie « creators »), importés depuis
+  leurs projets sources par `scripts/import_creator_skins.py` dans
+  `scripts/creator_skins/`.
+
 Sorties :
   crates/core-skin/assets/skins/<id>.png   skins 64x64 (format 1.8+, modèle classique)
   crates/core-skin/assets/skins.json      catalogue partagé Rust / interface
@@ -18,14 +25,17 @@ from PIL import Image, ImageDraw
 from skins_defs_a import SKINS_A, build_skin
 from skins_defs_b import SKINS_B
 from skins_defs_c import SKINS_C
+from skins_defs_creators import CREATORS
 
 ROOT = Path(__file__).resolve().parent.parent
 CRATE = ROOT / "crates" / "core-skin"
 SKINS_DIR = CRATE / "assets" / "skins"
+CREATOR_SRC_DIR = ROOT / "scripts" / "creator_skins"
 CATALOG = CRATE / "assets" / "skins.json"
 GENERATED = CRATE / "src" / "generated.rs"
 
 META_KEYS = ("id", "name_fr", "name_en", "category", "desc_fr", "desc_en")
+CREATOR_KEYS = ("credit", "license")
 BASE_BOXES = ("head", "body", "rarm", "rleg", "lleg", "larm")
 FRONT_CROPS = (
     # (x, y, w, h, dest_x, dest_y) dans une unité de 16x32 pixels.
@@ -42,7 +52,7 @@ FRONT_CROPS = (
     (20, 52, 4, 12, 8, 20),  # jambe gauche
     (4, 52, 4, 12, 8, 20),   # jambe gauche (surcouche)
 )
-CATEGORIES_ORDER = ["classic", "adventure", "fantasy", "winter", "neon", "mystery"]
+CATEGORIES_ORDER = ["classic", "adventure", "fantasy", "winter", "neon", "mystery", "creators"]
 
 
 def check_base_opaque(image, skin_id):
@@ -76,7 +86,8 @@ def render_front(image, scale=4):
 
 
 def write_contact_sheet(entries, target):
-    cols, rows = 6, 5
+    cols = 6
+    rows = max(1, (len(entries) + cols - 1) // cols)
     cell_w, cell_h = 96, 168
     sheet = Image.new("RGBA", (cols * cell_w, rows * cell_h), (16, 16, 22, 255))
     draw = ImageDraw.Draw(sheet)
@@ -93,7 +104,8 @@ def write_contact_sheet(entries, target):
 
 
 def main():
-    entries = SKINS_A + SKINS_B + SKINS_C
+    originals = SKINS_A + SKINS_B + SKINS_C
+    entries = originals + CREATORS
     ids = [entry["id"] for entry in entries]
     if len(ids) != len(set(ids)):
         raise SystemExit("Identifiants de skins en double.")
@@ -101,17 +113,39 @@ def main():
         for key in META_KEYS:
             if not isinstance(entry.get(key), str) or not entry[key].strip():
                 raise SystemExit(f"{entry.get('id')}: champ {key} manquant.")
+        if entry["category"] == "creators":
+            for key in CREATOR_KEYS:
+                if not isinstance(entry.get(key), str) or not entry[key].strip():
+                    raise SystemExit(f"{entry.get('id')}: champ {key} manquant.")
+        if entry["category"] not in CATEGORIES_ORDER:
+            raise SystemExit(f"{entry['id']}: catégorie inconnue {entry['category']}")
 
     SKINS_DIR.mkdir(parents=True, exist_ok=True)
+    keep = set(ids)
     for old in SKINS_DIR.glob("*.png"):
-        old.unlink()
+        if old.stem not in keep:
+            old.unlink()
 
     catalog = []
     for entry in entries:
-        image = build_skin(entry)
+        is_creator = entry["category"] == "creators"
+        if is_creator:
+            source = CREATOR_SRC_DIR / f"{entry['id']}.png"
+            if not source.is_file():
+                raise SystemExit(
+                    f"{entry['id']}: PNG source absent ({source}). Lance scripts/import_creator_skins.py."
+                )
+            image = Image.open(source).convert("RGBA")
+            credit = entry["credit"]
+            license_name = entry["license"]
+        else:
+            image = build_skin(entry)
+            credit = "Éclat Launcher"
+            license_name = "MIT"
         if image.size != (64, 64) or image.mode != "RGBA":
             raise SystemExit(f"{entry['id']}: image invalide.")
-        check_base_opaque(image, entry["id"])
+        if not is_creator:
+            check_base_opaque(image, entry["id"])
         image.save(SKINS_DIR / f"{entry['id']}.png", optimize=True)
         catalog.append(
             {
@@ -121,6 +155,8 @@ def main():
                 "category": entry["category"],
                 "descFr": entry["desc_fr"],
                 "descEn": entry["desc_en"],
+                "credit": credit,
+                "license": license_name,
             }
         )
 
@@ -151,7 +187,7 @@ def main():
         target = sys.argv[sys.argv.index("--preview") + 1]
         write_contact_sheet(entries, target)
         print(f"Aperçu : {target}")
-    print(f"{len(entries)} skins générés dans {SKINS_DIR}")
+    print(f"{len(entries)} skins générés dans {SKINS_DIR} ({len(originals)} originaux, {len(CREATORS)} créateurs)")
 
 
 if __name__ == "__main__":

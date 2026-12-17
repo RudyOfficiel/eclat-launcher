@@ -6,7 +6,8 @@ export type SkinCategory =
   | "fantasy"
   | "winter"
   | "neon"
-  | "mystery";
+  | "mystery"
+  | "creators";
 
 export interface Skin {
   id: string;
@@ -15,6 +16,8 @@ export interface Skin {
   category: SkinCategory;
   descFr: string;
   descEn: string;
+  credit: string;
+  license: string;
   image: string;
 }
 
@@ -25,6 +28,8 @@ interface CatalogEntry {
   category: SkinCategory;
   descFr: string;
   descEn: string;
+  credit: string;
+  license: string;
 }
 
 const files = import.meta.glob(
@@ -50,6 +55,7 @@ export const SKIN_CATEGORIES: SkinCategory[] = [
   "winter",
   "neon",
   "mystery",
+  "creators",
 ];
 
 export const SKIN_CATEGORY_LABELS: Record<SkinCategory, string> = {
@@ -59,6 +65,7 @@ export const SKIN_CATEGORY_LABELS: Record<SkinCategory, string> = {
   winter: "Hiver",
   neon: "Néon",
   mystery: "Mystère",
+  creators: "Créateurs",
 };
 
 export function findSkin(id: string | null | undefined): Skin | null {

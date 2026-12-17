@@ -238,6 +238,14 @@ export function SkinsPage() {
                     "Minecraft affiche Steve ou Alex tant qu'aucun skin n'est choisi.",
                   )}
             </p>
+            {selected && (
+              <p className="mt-1.5 text-[11px] text-subtle">
+                {t("Auteur du skin : {credit} · Licence {license}", {
+                  credit: selected.credit,
+                  license: selected.license,
+                })}
+              </p>
+            )}
             <div className="mt-3 flex items-start gap-2 rounded-xl border border-line bg-bg/35 px-3 py-2 text-[11.5px] leading-relaxed text-muted">
               <Info className="mt-0.5 h-3.5 w-3.5 shrink-0 text-accent" aria-hidden />
               <p>
@@ -319,6 +327,11 @@ export function SkinsPage() {
         {visible.length === 0 && (
           <p className="text-sm text-muted">{t("Aucun skin dans cette catégorie.")}</p>
         )}
+        <p className="text-[11px] leading-relaxed text-subtle">
+          {t(
+            "Skins de créateurs : supercat765 (Youtubers+ Mod, licence zlib) et Janne_MC (Youtubers Ingame, licence MIT).",
+          )}
+        </p>
       </div>
     </motion.div>
   );

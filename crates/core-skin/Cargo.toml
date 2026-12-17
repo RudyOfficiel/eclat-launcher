@@ -3,7 +3,7 @@ name = "core-skin"
 version = "0.1.0"
 edition = "2021"
 license = "MIT"
-description = "Galerie de skins locaux intégrés d'Éclat Launcher"
+description = "Galerie de 100 skins locaux intégrés d'Éclat Launcher (originaux et créateurs)"
 
 [dependencies]
 serde = { version = "1", features = ["derive"] }

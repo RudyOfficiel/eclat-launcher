@@ -30,7 +30,7 @@ Interface React en français, moteur Rust, application Tauri 2.
 La dernière version publiée se trouve dans les
 [Releases GitHub](https://github.com/RudyOfficiel/eclat-launcher/releases/latest).
 Télécharge l'installeur publié (par exemple
-`Eclat.Launcher_0.9.1_x64-setup.exe` : GitHub remplace les espaces du nom par
+`Eclat.Launcher_0.9.2_x64-setup.exe` : GitHub remplace les espaces du nom par
 des points) et lance-le.
 
 - L'installeur s'installe pour l'utilisateur courant, sans droits
@@ -84,12 +84,18 @@ L'interface est disponible en français et en anglais.
   NeoForge), installe une version ou la sélectionne par défaut ; JOUER lance
   ensuite cette version. La largeur, la hauteur et le plein écran choisis dans
   Paramètres sont transmis au jeu.
-- **Skins** : 30 skins intégrés (classiques, aventure, fantastique, hiver,
-  néon et mystère) à choisir dans l'onglet Skins, avec aperçu et skin
-  Minecraft par défaut. Aucun fichier n'est importé. Le skin choisi est
-  appliqué au lancement suivant par l'agent Java tiers OfflineSkinInjector ;
-  il n'est visible que par le joueur, les autres joueurs voient le skin par
-  défaut.
+- **Skins** : 100 skins intégrés à choisir dans l'onglet Skins, avec aperçu
+  et skin Minecraft par défaut : 30 créations originales (classiques,
+  aventure, fantastique, hiver, néon et mystère) et 70 skins réels de
+  créateurs YouTube (Dream, Technoblade, MrBeast, DanTDM, CaptainSparklez,
+  Stampy Cat, Mumbo Jumbo, etc.), réunis dans la catégorie **Créateurs**.
+  Aucun fichier n'est importé. Le skin choisi est appliqué au lancement
+  suivant par l'agent Java tiers OfflineSkinInjector ; il n'est visible que
+  par le joueur, les autres joueurs voient le skin par défaut. L'auteur et la
+  licence du skin choisi sont affichés ; les crédits et licences des skins de
+  créateurs sont détaillés dans
+  [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) et
+  [crates/core-skin/CREDITS.md](crates/core-skin/CREDITS.md).
 - **Mondes & Serveurs** : nouvel onglet en deux catégories. **Mondes** affiche
   chaque monde de la version sélectionnée avec son icône, son nom, sa version
   (lue dans `level.dat`), son mode de jeu, la présence du mode Hardcore, sa
@@ -195,6 +201,11 @@ L'interface est disponible en français et en anglais.
   [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)). Il lit uniquement le PNG
   du skin intégré choisi et le sert sur `127.0.0.1` ; aucun fichier du joueur
   n'est importé.
+- Les 70 skins de créateurs viennent de **Youtubers Ingame 3.0.0** de Janne_MC
+  (licence MIT) et de **Youtubers+ Mod 1.10.4** de supercat765 (licence zlib).
+  Leur provenance, leurs empreintes et les textes des licences sont fournis
+  dans le dépôt et installés dans `skin-credits/`. Éclat Launcher n'est ni
+  approuvé ni affilié à ces créateurs, à YouTube ou à Mojang Studios.
 - Les messages d'erreur sont simplifiés en français. Le détail technique reste
   dans les journaux locaux pour le diagnostic.
 - Aucun compte, aucun mot de passe, aucune télémétrie. Les requêtes réseau et
@@ -206,7 +217,7 @@ L'interface est disponible en français et en anglais.
 
 - **Connexion Microsoft** : absente (inscription Azure et accord Mojang
   nécessaires). Les serveurs en ligne exigeant Mojang ne sont pas accessibles.
-- **Skins personnalisés et visibles par les autres** : seuls les 30 skins
+- **Skins personnalisés et visibles par les autres** : seuls les 100 skins
   intégrés sont proposés ; le skin choisi n'est visible que par le joueur.
 - **Signature Windows de l'installeur** : absente (avertissement SmartScreen).
 - **Linux et macOS** : non pris en charge.
@@ -248,7 +259,7 @@ crates/core-system/     matériel réel et recommandations
 crates/core-stats/      statistiques locales, sessions, badges, mondes et serveurs
 crates/core-skin/       skins intégrés et préparation de l'agent local
 docs/                   architecture, guide Windows, captures
-scripts/                icône et vérification Windows
+scripts/                icône, skins, import des skins de créateurs et vérification Windows
 ```
 
 ## Limites connues

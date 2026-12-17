@@ -1,10 +1,15 @@
 //! Galerie de skins locaux intégrés.
 //!
-//! Les skins sont des PNG 64x64 originaux, livrés avec le launcher : le joueur
-//! choisit un modèle dans la galerie et aucun fichier n'est importé. Au
-//! lancement, le launcher transmet le PNG choisi et l'agent Java
-//! `OfflineSkinInjector` (ressource séparée, licence GPL-3.0) qui applique le
-//! skin au joueur local. Les autres joueurs ne le voient pas.
+//! La galerie contient 30 skins originaux du projet et 70 skins réels de
+//! créateurs YouTube (Youtubers Ingame, licence MIT ; Youtubers+ Mod, licence
+//! zlib). Tous sont des PNG 64x64 livrés avec le launcher : le joueur choisit
+//! un modèle dans la galerie et aucun fichier n'est importé. Au lancement, le
+//! launcher transmet le PNG choisi et l'agent Java `OfflineSkinInjector`
+//! (ressource séparée, licence GPL-3.0) qui applique le skin au joueur local.
+//! Les autres joueurs ne le voient pas.
+//!
+//! Les crédits et licences de chaque skin sont dans `CREDITS.md` et
+//! `THIRD_PARTY_NOTICES.md`.
 
 mod generated;
 
@@ -20,8 +25,8 @@ pub const AGENT_JAR_NAME: &str = "offlineskininjector-0.1.2.jar";
 pub const AGENT_RESOURCE_PATH: &str = "offline-skin/offlineskininjector-0.1.2.jar";
 /// Sous-dossier de `%APPDATA%\EclatLauncher` qui reçoit les fichiers de lancement.
 pub const RUNTIME_DIR_NAME: &str = "skins";
-/// Nombre de skins de la galerie intégrée.
-pub const SKIN_COUNT: usize = 30;
+/// Nombre de skins de la galerie intégrée (30 originaux + 70 créateurs).
+pub const SKIN_COUNT: usize = 100;
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -32,6 +37,8 @@ pub struct SkinInfo {
     pub category: String,
     pub desc_fr: String,
     pub desc_en: String,
+    pub credit: String,
+    pub license: String,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -142,9 +149,10 @@ mod tests {
     }
 
     #[test]
-    fn catalog_has_thirty_complete_and_unique_skins() {
+    fn catalog_has_hundred_complete_and_unique_skins() {
         let list = catalog();
         assert_eq!(list.len(), SKIN_COUNT);
+        assert_eq!(SKIN_COUNT, 100);
         let mut ids = std::collections::HashSet::new();
         let categories = [
             "classic",
@@ -153,7 +161,9 @@ mod tests {
             "winter",
             "neon",
             "mystery",
+            "creators",
         ];
+        let mut creators = 0;
         for skin in list {
             assert!(
                 ids.insert(skin.id.as_str()),
@@ -162,20 +172,44 @@ mod tests {
             );
             assert!(
                 !skin.id.is_empty()
-                    && skin
-                        .id
-                        .chars()
-                        .all(|character| character.is_ascii_lowercase() || character == '-'),
+                    && skin.id.chars().all(|character| {
+                        character.is_ascii_lowercase()
+                            || character.is_ascii_digit()
+                            || character == '-'
+                    }),
                 "identifiant invalide : {}",
                 skin.id
             );
             assert!(categories.contains(&skin.category.as_str()), "{}", skin.id);
-            for value in [&skin.name_fr, &skin.name_en, &skin.desc_fr, &skin.desc_en] {
+            for value in [
+                &skin.name_fr,
+                &skin.name_en,
+                &skin.desc_fr,
+                &skin.desc_en,
+                &skin.credit,
+                &skin.license,
+            ] {
                 assert!(!value.trim().is_empty(), "métadonnée vide pour {}", skin.id);
+            }
+            if skin.category == "creators" {
+                creators += 1;
             }
             assert!(find(&skin.id).is_some());
             assert!(is_valid_id(&skin.id));
         }
+        assert_eq!(creators, 70);
+        assert_eq!(list.len() - creators, 30);
+        let dream = find("dream").expect("skin Dream");
+        assert_eq!(dream.credit, "Janne_MC");
+        assert_eq!(dream.license, "MIT");
+        let technoblade = find("technoblade").expect("skin Technoblade");
+        assert_eq!(technoblade.credit, "Janne_MC");
+        let captain = find("captainsparklez").expect("skin CaptainSparklez");
+        assert_eq!(captain.credit, "supercat765");
+        assert_eq!(captain.license, "Zlib");
+        let original = find("citadin").expect("skin original");
+        assert_eq!(original.credit, "Éclat Launcher");
+        assert_eq!(original.license, "MIT");
         assert!(!is_valid_id("skin-inconnu"));
         assert!(!is_valid_id(""));
         assert!(find("skin-inconnu").is_none());
