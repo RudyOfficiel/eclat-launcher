@@ -284,8 +284,8 @@ export const messages: Record<string, string> = {
     "Browser preview: simulated available update",
   "Téléchargement animé et installation en un clic depuis le launcher":
     "Animated download and one-click installation from the launcher",
-  "Vérification automatique au démarrage, au plus une fois par 24 h":
-    "Automatic check at startup, at most once every 24 hours",
+  "Vérification automatique au démarrage, puis toutes les 6 h":
+    "Automatic check at startup, then every 6 hours",
   "Message clair et lien de secours vers GitHub si la mise à jour échoue":
     "Clear message and fallback link to GitHub if the update fails",
   "Mise à jour": "Update",

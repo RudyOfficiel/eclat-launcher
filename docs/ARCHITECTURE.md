@@ -2,7 +2,7 @@
 
 ## 1. Objectif
 
-Éclat Launcher (version 0.9.3, licence MIT) installe et lance Minecraft Java
+Éclat Launcher (version 0.9.4, licence MIT) installe et lance Minecraft Java
 Edition sur Windows, avec une instance de jeu unique et un choix simple de la
 version : fondations, interface en français et en anglais, moteur Vanilla,
 loaders Fabric, Quilt, Forge et NeoForge, mods avec mises à jour, modpacks
@@ -342,10 +342,14 @@ Tauri CLI 2.13.1.
 2. Le plugin officiel `tauri-plugin-updater` interroge
 `https://github.com/RudyOfficiel/eclat-launcher/releases/latest/download/latest.json`
 et compare la version avec celle de l'application.
-3. Au démarrage, la vérification est silencieuse, attendue une fois par 24 h au
-plus et désactivable dans Paramètres (`checkUpdates`). La date du dernier
-contrôle est gardée dans le stockage local. Le bouton « Vérifier les mises à
-jour » des Paramètres lance un contrôle immédiat.
+3. La vérification est silencieuse : au démarrage puis toutes les 6 h tant que
+le launcher reste ouvert, et désactivable dans Paramètres (`checkUpdates`). La
+date du dernier contrôle est gardée dans le stockage local : elle permet de
+respecter l'intervalle de 6 h même après un redémarrage (un contrôle est
+programmé au bout du temps restant). Un échec réseau est retenté au bout d'une
+heure. Une mise à jour trouvée arrête la boucle jusqu'à l'installation. Le
+bouton « Vérifier les mises à jour » des Paramètres lance un contrôle immédiat
+et reprogramme le cycle.
 4. Si une version plus récente existe, un bandeau doré s'affiche. La fenêtre de
 mise à jour montre les notes, demande confirmation, puis appelle
 `install_update`.

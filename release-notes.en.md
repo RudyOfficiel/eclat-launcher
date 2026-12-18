@@ -1,3 +1,17 @@
+## Éclat Launcher 0.9.4
+
+### Updates
+- The automatic update check now runs every 6 hours while the launcher is open, in addition to startup (previously: once every 24 hours).
+- The 6-hour interval is kept even after a restart: the check is scheduled again after the remaining time.
+- After a network failure, the check is retried after one hour. A found update stops the loop until it is installed.
+- The "Check for updates" button in Settings still starts an immediate check and reschedules the cycle.
+- The setting is now called "Check automatically" and its text shows the 6-hour rhythm.
+
+### Technical
+- Version 0.9.4.
+- Updates store: 6-hour interval, resume after the remaining time, retry after 1 hour.
+- French and English translations, README, PRIVACY and architecture documentation updated.
+
 ## Éclat Launcher 0.9.3
 
 ### Badges

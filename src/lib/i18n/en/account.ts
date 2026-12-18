@@ -138,13 +138,13 @@ export const messages: Record<string, string> = {
     "Version {version} is available: download and install it in one click.",
   "La dernière vérification a échoué.": "The last check failed.",
   "À jour · dernière vérification : {date}": "Up to date · last check: {date}",
-  "Vérification automatique au démarrage, une fois toutes les 24 h.":
-    "Automatic check at startup, once every 24 hours.",
+  "Vérification automatique au démarrage puis toutes les 6 h.":
+    "Automatic check at startup, then every 6 hours.",
   "Vérification automatique désactivée. Clique sur « Vérifier les mises à jour » quand tu veux.":
     "Automatic checks are off. Click “Check for updates” whenever you want.",
-  "Vérifier au démarrage": "Check at startup",
-  "Une vérification silencieuse est faite au lancement, au plus une fois toutes les 24 h. Seul GitHub est contacté ; aucune donnée n'est envoyée.":
-    "A silent check runs at launch, at most once every 24 hours. Only GitHub is contacted; no data is sent.",
+  "Vérifier automatiquement": "Check automatically",
+  "Une vérification silencieuse est faite au lancement puis toutes les 6 h. Seul GitHub est contacté ; aucune donnée n'est envoyée.":
+    "A silent check runs at launch, then every 6 hours. Only GitHub is contacted; no data is sent.",
 
   // Settings — privacy and badges
   "Confidentialité et avancé": "Privacy and advanced",

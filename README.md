@@ -30,7 +30,7 @@ Interface React en français, moteur Rust, application Tauri 2.
 La dernière version publiée se trouve dans les
 [Releases GitHub](https://github.com/RudyOfficiel/eclat-launcher/releases/latest).
 Télécharge l'installeur publié (par exemple
-`Eclat.Launcher_0.9.3_x64-setup.exe` : GitHub remplace les espaces du nom par
+`Eclat.Launcher_0.9.4_x64-setup.exe` : GitHub remplace les espaces du nom par
 des points) et lance-le.
 
 - L'installeur s'installe pour l'utilisateur courant, sans droits
@@ -150,7 +150,7 @@ L'interface est disponible en français et en anglais.
   sauvegarde » applique les réglages et recopie les sauvegardes sans supprimer
   les existantes. Par sécurité, le chemin Java et les arguments JVM de
   l'archive ne sont **pas** importés.
-- **Mises à jour** : vérification au démarrage (au plus une fois par 24 h, si
+- **Mises à jour** : vérification au démarrage puis toutes les 6 h (si
   l'option est cochée) et depuis Paramètres. Le joueur confirme avant de
   télécharger ; aucune mise à jour n'est proposée pendant une partie ou une
   installation. La signature et la version du paquet sont vérifiées avant

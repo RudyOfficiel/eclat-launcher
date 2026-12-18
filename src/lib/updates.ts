@@ -10,12 +10,12 @@ export const RELEASES_URL =
 /** Version fictive de l'aperçu navigateur : montre l'interface sans mentir. */
 function mockUpdateInfo(): UpdateInfo {
   return {
-    currentVersion: "0.9.3",
-    version: "0.9.3",
+    currentVersion: "0.9.4",
+    version: "0.9.4",
     notes: [
       t("Aperçu navigateur : simulation d'une mise à jour disponible"),
       t("Téléchargement animé et installation en un clic depuis le launcher"),
-      t("Vérification automatique au démarrage, au plus une fois par 24 h"),
+      t("Vérification automatique au démarrage, puis toutes les 6 h"),
       t("Message clair et lien de secours vers GitHub si la mise à jour échoue"),
     ].join("\n"),
   };

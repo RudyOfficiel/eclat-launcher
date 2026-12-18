@@ -68,8 +68,8 @@ partage pas.
   NeoForge (`maven.minecraftforge.net`, `maven.neoforged.net`) pour les loaders
   et leurs bibliothèques ;
 - GitHub (`github.com`, `objects.githubusercontent.com`) pour vérifier les
-  mises à jour au démarrage (au plus une fois toutes les 24 heures si l'option
-  est cochée), télécharger l'installateur d'une mise à jour acceptée, et ouvrir
+  mises à jour au démarrage puis toutes les 6 heures (si l'option est cochée),
+  télécharger l'installateur d'une mise à jour acceptée, et ouvrir
   la page des versions quand tu cliques sur le lien.
 - pour les modpacks, les fichiers déclarés dans `modrinth.index.json` peuvent
   aussi être téléchargés depuis les hôtes autorisés par le format `.mrpack` :

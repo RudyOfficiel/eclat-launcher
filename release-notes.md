@@ -1,3 +1,17 @@
+## Éclat Launcher 0.9.4
+
+### Mises à jour
+- La vérification automatique des mises à jour tourne maintenant toutes les 6 h tant que le launcher est ouvert, en plus du démarrage (avant : une fois toutes les 24 h).
+- L'intervalle de 6 h est respecté même après un redémarrage : la vérification est reprogrammée au bout du temps restant.
+- En cas d'échec réseau, la vérification est retentée au bout d'une heure. Une mise à jour trouvée arrête la boucle jusqu'à son installation.
+- Le bouton « Vérifier les mises à jour » des Paramètres lance toujours un contrôle immédiat et reprogramme le cycle.
+- Le réglage s'appelle maintenant « Vérifier automatiquement » et son texte indique le rythme de 6 h.
+
+### Technique
+- Version 0.9.4.
+- Store des mises à jour : intervalle de 6 h, reprise au temps restant, nouvel essai après 1 h.
+- Traductions françaises et anglaises, README, PRIVACY et documentation d'architecture mis à jour.
+
 ## Éclat Launcher 0.9.3
 
 ### Badges

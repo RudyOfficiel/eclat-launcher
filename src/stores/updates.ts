@@ -13,7 +13,9 @@ import { useJobsStore } from "./jobs";
 import { useToastStore } from "./toasts";
 
 const LAST_CHECK_KEY = "eclat.update.lastCheck.v1";
-const CHECK_INTERVAL_MS = 24 * 60 * 60 * 1000;
+const CHECK_INTERVAL_MS = 6 * 60 * 60 * 1000;
+// Un échec réseau est retenté au bout d'une heure au lieu d'attendre le cycle.
+const CHECK_RETRY_MS = 60 * 60 * 1000;
 const MOCK_DELAY_MS = 900;
 const REAL_DELAY_MS = 3500;
 
@@ -80,7 +82,36 @@ interface UpdatesStore {
   finishPreviewRestart: () => void;
 }
 
-export const useUpdatesStore = create<UpdatesStore>((set, get) => ({
+export const useUpdatesStore = create<UpdatesStore>((set, get) => {
+  function clearAutoTimer(): void {
+    if (autoTimer !== null) {
+      window.clearTimeout(autoTimer);
+      autoTimer = null;
+    }
+  }
+
+  // Une seule vérification silencieuse est programmée à la fois. Une mise à
+  // jour trouvée ou l'option désactivée arrête la boucle.
+  function scheduleAutoCheck(delayMs: number): void {
+    clearAutoTimer();
+    const state = get();
+    if (!useAppStore.getState().settings.checkUpdates) return;
+    if (state.checking || state.info || isBusyPhase(state.installPhase)) return;
+    autoTimer = window.setTimeout(() => {
+      autoTimer = null;
+      void get().check(false);
+    }, delayMs);
+  }
+
+  function scheduleNextAutoCheck(): void {
+    clearAutoTimer();
+    const state = get();
+    if (!useAppStore.getState().settings.checkUpdates) return;
+    if (state.checking || state.info || isBusyPhase(state.installPhase)) return;
+    scheduleAutoCheck(state.lastError ? CHECK_RETRY_MS : CHECK_INTERVAL_MS);
+  }
+
+  return {
   checking: false,
   info: null,
   lastCheckedAt: readLastCheck(),
@@ -139,28 +170,24 @@ export const useUpdatesStore = create<UpdatesStore>((set, get) => ({
   },
 
   autoCheck: async () => {
-    if (autoTimer !== null) {
-      window.clearTimeout(autoTimer);
-      autoTimer = null;
-    }
+    clearAutoTimer();
     if (!useAppStore.getState().settings.checkUpdates) return;
     const state = get();
     if (state.checking || state.info || isBusyPhase(state.installPhase)) {
       return;
     }
+    let delay = isTauri ? REAL_DELAY_MS : MOCK_DELAY_MS;
     if (isTauri && state.lastCheckedAt) {
-      const age = Date.now() - new Date(state.lastCheckedAt).getTime();
-      if (Number.isFinite(age) && age >= 0 && age < CHECK_INTERVAL_MS) {
-        return;
+      const last = new Date(state.lastCheckedAt).getTime();
+      if (Number.isFinite(last)) {
+        const elapsed = Date.now() - last;
+        if (elapsed >= 0 && elapsed < CHECK_INTERVAL_MS) {
+          // Vérification récente : on attend le temps restant avant 6 h.
+          delay = Math.max(REAL_DELAY_MS, CHECK_INTERVAL_MS - elapsed);
+        }
       }
     }
-    autoTimer = window.setTimeout(
-      () => {
-        autoTimer = null;
-        void get().check(false);
-      },
-      isTauri ? REAL_DELAY_MS : MOCK_DELAY_MS,
-    );
+    scheduleAutoCheck(delay);
   },
 
   check: async (manual = false) => {
@@ -214,6 +241,9 @@ export const useUpdatesStore = create<UpdatesStore>((set, get) => ({
         });
       }
     }
+    // Programme le prochain contrôle : 6 h après une vérification réussie,
+    // 1 h après un échec, et rien tant qu'une mise à jour est proposée.
+    scheduleNextAutoCheck();
   },
 
   openDialog: () => {
@@ -316,4 +346,5 @@ export const useUpdatesStore = create<UpdatesStore>((set, get) => ({
       ),
     });
   },
-}));
+  };
+});

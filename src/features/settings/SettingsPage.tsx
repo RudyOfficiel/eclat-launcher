@@ -477,7 +477,7 @@ export function SettingsPage() {
         : checkedLabel
           ? t("À jour · dernière vérification : {date}", { date: checkedLabel })
           : form.checkUpdates
-            ? t("Vérification automatique au démarrage, une fois toutes les 24 h.")
+            ? t("Vérification automatique au démarrage puis toutes les 6 h.")
             : t("Vérification automatique désactivée. Clique sur « Vérifier les mises à jour » quand tu veux.");
 
   return (
@@ -903,8 +903,8 @@ export function SettingsPage() {
             )}
           </div>
           <ToggleRow
-            title={t("Vérifier au démarrage")}
-            description={t("Une vérification silencieuse est faite au lancement, au plus une fois toutes les 24 h. Seul GitHub est contacté ; aucune donnée n'est envoyée.")}
+            title={t("Vérifier automatiquement")}
+            description={t("Une vérification silencieuse est faite au lancement puis toutes les 6 h. Seul GitHub est contacté ; aucune donnée n'est envoyée.")}
             checked={form.checkUpdates}
             onChange={(value) => patch({ checkUpdates: value })}
           />
