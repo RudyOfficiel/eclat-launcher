@@ -57,7 +57,7 @@ npm run desktop:build
 Fichier produit :
 
 ```text
-src-tauri\target\release\bundle\nsis\Eclat Launcher_0.9.4_x64-setup.exe
+src-tauri\target\release\bundle\nsis\Eclat Launcher_0.9.5_x64-setup.exe
 ```
 
 L'installeur s'installe en mode « utilisateur courant », sans droits
@@ -107,7 +107,7 @@ launchers installés ne peuvent plus recevoir de mise à jour automatique.
 
 ### Publier une version
 
-1. Mets le même numéro de version (exemple `0.9.4`) dans `package.json`,
+1. Mets le même numéro de version (exemple `0.9.5`) dans `package.json`,
    `package-lock.json`, `src-tauri/Cargo.toml`, `src-tauri/Cargo.lock`
    (uniquement le paquet `eclat-launcher`), `src-tauri/tauri.conf.json`,
    `src/lib/ipc.ts` (aperçu), `src/lib/updates.ts` (aperçu) et
@@ -118,13 +118,13 @@ launchers installés ne peuvent plus recevoir de mise à jour automatique.
 3. Envoie le code sur `main` et attends une CI verte.
 4. Crée et envoie l'étiquette :
    ```powershell
-   git tag v0.9.4
-   git push origin v0.9.4
+   git tag v0.9.5
+   git push origin v0.9.5
    ```
 5. Le workflow vérifie les versions, construit et signe l'installeur, puis crée
    la Release avec l'installeur, sa signature `.sig` et `latest.json`. GitHub
    remplace les espaces du nom de l'asset par des points
-   (`Eclat.Launcher_0.9.4_x64-setup.exe`) ; `latest.json` pointe vers ce nom.
+   (`Eclat.Launcher_0.9.5_x64-setup.exe`) ; `latest.json` pointe vers ce nom.
 
 La mise à jour automatique lit
 `https://github.com/RudyOfficiel/eclat-launcher/releases/latest/download/latest.json`.
@@ -161,6 +161,9 @@ compilée par la CI et reste à tester sur un PC Windows réel.
 3. Vérifier la résolution fenêtrée choisie dans Paramètres.
 4. Choisir Fabric puis Forge/NeoForge dans Versions, installer et lancer.
 5. Installer un mod depuis l'onglet Mods, vérifier le fichier et la liste.
+   Cliquer sur Désactiver : le fichier devient `<nom>.jar.disabled` et le mod
+   reste listé comme désactivé. Lancer le jeu sans ce mod, puis cliquer sur
+   Réactiver et vérifier que le fichier `.jar` est revenu.
 6. Installer un modpack `.mrpack` depuis l'onglet Modpacks (Fabric, Quilt, Forge
    ou NeoForge), vérifier les fichiers, les overrides, le manifeste
    `.eclat-modpacks.json`, la réinstallation du même projet et la suppression

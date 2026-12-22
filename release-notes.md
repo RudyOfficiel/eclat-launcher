@@ -1,3 +1,15 @@
+## Éclat Launcher 0.9.5
+
+### Mods
+- Chaque mod installé a maintenant un bouton **Désactiver** / **Réactiver** dans l'onglet Mods. Un mod désactivé reste dans la liste et son fichier n'est pas supprimé : il est renommé avec l'extension `.disabled`, donc le jeu ne le charge plus.
+- Le joueur peut lancer le jeu sans un mod, puis le réactiver quand il veut. Un badge « Désactivé » et le nom réel du fichier s'affichent.
+- Une mise à jour d'un mod désactivé le laisse désactivé. Un fichier modifié à la main n'est pas renommé, et la suppression retire aussi le fichier d'un mod désactivé.
+
+### Technique
+- Version 0.9.5.
+- Moteur `core-mods` : champ `disabled` dans le manifeste `.eclat-mods.json` et fonction `set_mod_enabled` (renommage `nom.jar` ↔ `nom.jar.disabled`).
+- Nouvelle commande Tauri `set_mod_enabled`, bouton dans l'onglet Mods, aperçu navigateur simulé, traductions françaises et anglaises, documentation d'architecture et guide Windows mis à jour.
+
 ## Éclat Launcher 0.9.4
 
 ### Mises à jour

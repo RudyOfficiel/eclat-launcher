@@ -5,6 +5,8 @@ import {
   Download,
   Loader2,
   PackageOpen,
+  Power,
+  PowerOff,
   Puzzle,
   RefreshCw,
   Search,
@@ -70,6 +72,7 @@ export function ModsPage() {
   const installedSeq = useRef(0);
   const [busyProjects, setBusyProjects] = useState<Set<string>>(new Set());
   const [removingProjects, setRemovingProjects] = useState<Set<string>>(new Set());
+  const [togglingProjects, setTogglingProjects] = useState<Set<string>>(new Set());
   const [pendingRemoval, setPendingRemoval] = useState<InstalledMod | null>(null);
 
   const [updateReport, setUpdateReport] = useState<ModUpdatesReport | null>(null);
@@ -89,6 +92,7 @@ export function ModsPage() {
   const mutationBusy =
     busyProjects.size > 0 ||
     removingProjects.size > 0 ||
+    togglingProjects.size > 0 ||
     updatingProjects.size > 0 ||
     bulkUpdating !== null;
 
@@ -115,6 +119,7 @@ export function ModsPage() {
     setInstalledLoading(false);
     setBusyProjects(new Set());
     setRemovingProjects(new Set());
+    setTogglingProjects(new Set());
     setPendingRemoval(null);
     if (!activeProfileId) return;
     setInstalledLoading(true);
@@ -349,6 +354,41 @@ export function ModsPage() {
     }
   }
 
+  async function toggleMod(mod: InstalledMod) {
+    if (!activeProfile || jobsActive || mutationBusy) return;
+    const profileId = activeProfile.id;
+    const enabling = mod.disabled;
+    setTogglingProjects((current) => addToSet(current, mod.projectId));
+    try {
+      await modsIpc.setEnabled(profileId, mod.projectId, enabling);
+      if (useAppStore.getState().activeProfile?.id !== profileId) return;
+      push({
+        tone: "success",
+        title: enabling
+          ? tText("{name} réactivé", { name: mod.name })
+          : tText("{name} désactivé", { name: mod.name }),
+        message: enabling
+          ? tText("Le fichier est de nouveau chargé au prochain lancement.")
+          : tText(
+              "Le fichier reste dans le dossier mods mais le jeu ne le charge plus.",
+            ),
+      });
+      await refreshInstalled(profileId);
+    } catch (err) {
+      if (useAppStore.getState().activeProfile?.id !== profileId) return;
+      push({
+        tone: "error",
+        title: enabling
+          ? tText("Réactivation impossible")
+          : tText("Désactivation impossible"),
+        message: errorMessage(err),
+      });
+      await refreshInstalled(profileId);
+    } finally {
+      setTogglingProjects((current) => removeFromSet(current, mod.projectId));
+    }
+  }
+
   async function updateMod(mod: { projectId: string; name: string }) {
     const profile = useAppStore.getState().activeProfile;
     if (!profile || jobsActive || mutationBusy) return;
@@ -454,7 +494,7 @@ export function ModsPage() {
           </div>
           <p className="mt-2 max-w-2xl text-sm leading-relaxed text-muted">
             {tText(
-              "Mods réels sur Modrinth. Sans recherche, les plus téléchargés pour ta version s'affichent. Chaque fichier est vérifié par SHA-1, les dépendances requises sont installées et le dossier mods de ta version reste suivi par Éclat.",
+              "Mods réels sur Modrinth. Sans recherche, les plus téléchargés pour ta version s'affichent. Chaque fichier est vérifié par SHA-1, les dépendances requises sont installées et le dossier mods de ta version reste suivi par Éclat. Tu peux désactiver un mod sans le supprimer pour lancer le jeu sans lui, puis le réactiver à tout moment.",
             )}
           </p>
         </div>
@@ -485,7 +525,7 @@ export function ModsPage() {
         <Card className="border-warning/25 bg-warning/5 p-4">
           <p className="text-[12.5px] leading-relaxed text-warning">
             {tText(
-              "Une partie ou une installation est en cours. Attends la fin avant d'installer ou de supprimer un mod.",
+              "Une partie ou une installation est en cours. Attends la fin avant d'installer, de désactiver ou de supprimer un mod.",
             )}
           </p>
         </Card>
@@ -927,6 +967,9 @@ export function ModsPage() {
                       {!mod.present && (
                         <Badge variant="danger">{tText("Fichier manquant")}</Badge>
                       )}
+                      {mod.present && mod.disabled && (
+                        <Badge variant="outline">{tText("Désactivé")}</Badge>
+                      )}
                       {info?.status === "update" && (
                         <Badge variant="accent">{tText("Mise à jour disponible")}</Badge>
                       )}
@@ -937,8 +980,14 @@ export function ModsPage() {
                         <Badge variant="warning">{tText("Incompatible")}</Badge>
                       )}
                     </div>
-                    <p className="mt-0.5 truncate font-mono text-[11px] text-subtle">
-                      {mod.filename}
+                    <p
+                      className={`mt-0.5 truncate font-mono text-[11px] text-subtle ${
+                        mod.disabled && mod.present ? "line-through" : ""
+                      }`}
+                    >
+                      {mod.disabled && mod.present
+                        ? `${mod.filename}.disabled`
+                        : mod.filename}
                     </p>
                     {info?.status === "update" &&
                       info.latestVersionNumber && (
@@ -988,6 +1037,36 @@ export function ModsPage() {
                     )}
                     <Button
                       size="sm"
+                      variant="secondary"
+                      disabled={
+                        jobsActive ||
+                        mutationBusy ||
+                        togglingProjects.has(mod.projectId) ||
+                        !mod.present
+                      }
+                      onClick={() => void toggleMod(mod)}
+                      title={
+                        mod.disabled
+                          ? tText("Réactiver ce mod pour le prochain lancement")
+                          : tText("Désactiver ce mod sans supprimer son fichier")
+                      }
+                      aria-label={
+                        mod.disabled
+                          ? tText("Réactiver {name}", { name: mod.name })
+                          : tText("Désactiver {name}", { name: mod.name })
+                      }
+                    >
+                      {togglingProjects.has(mod.projectId) ? (
+                        <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                      ) : mod.disabled ? (
+                        <Power className="h-3.5 w-3.5" />
+                      ) : (
+                        <PowerOff className="h-3.5 w-3.5" />
+                      )}
+                      {mod.disabled ? tText("Réactiver") : tText("Désactiver")}
+                    </Button>
+                    <Button
+                      size="sm"
                       variant="danger"
                       disabled={
                         jobsActive ||
@@ -1027,7 +1106,13 @@ export function ModsPage() {
           <DialogDescription className="mt-2 text-sm leading-relaxed">
             {tText(
               "Le fichier {filename} sera retiré du dossier mods de la version sélectionnée. Cette action ne peut pas être annulée.",
-              { filename: pendingRemoval?.filename ?? "" },
+              {
+                filename: pendingRemoval
+                  ? pendingRemoval.disabled && pendingRemoval.present
+                    ? `${pendingRemoval.filename}.disabled`
+                    : pendingRemoval.filename
+                  : "",
+              },
             )}
           </DialogDescription>
           <DialogActions>

@@ -1131,7 +1131,7 @@ dependencies = [
 
 [[package]]
 name = "eclat-launcher"
-version = "0.9.4"
+version = "0.9.5"
 dependencies = [
  "core-backup",
  "core-java",

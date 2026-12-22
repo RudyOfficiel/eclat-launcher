@@ -2,7 +2,7 @@
 
 ## 1. Objectif
 
-Éclat Launcher (version 0.9.4, licence MIT) installe et lance Minecraft Java
+Éclat Launcher (version 0.9.5, licence MIT) installe et lance Minecraft Java
 Edition sur Windows, avec une instance de jeu unique et un choix simple de la
 version : fondations, interface en français et en anglais, moteur Vanilla,
 loaders Fabric, Quilt, Forge et NeoForge, mods avec mises à jour, modpacks
@@ -124,6 +124,7 @@ search_mods(query, mcVersion, loader, offset, limit) -> ModSearchResult
 install_mod(profileId, projectId) -> InstallReport
 list_installed_mods(profileId) -> InstalledMod[]
 remove_mod(profileId, projectId) -> bool
+set_mod_enabled(profileId, projectId, enabled) -> InstalledMod
 check_mod_updates(profileId) -> ModUpdatesReport
 update_mod(profileId, projectId) -> InstallReport
 
@@ -394,6 +395,11 @@ avec la clé privée rangée dans les secrets GitHub
   HTTPS sur un hôte Modrinth, et les identifiants de projet et de version sont
   contrôlés avant insertion dans les URL. Une mise à jour télécharge le nouveau
   fichier dans un temporaire, vérifie son empreinte, puis remplace l'ancien.
+  Un mod peut être désactivé temporairement sans être supprimé : son fichier
+  est renommé en `<nom>.disabled`, que les loaders ne chargent pas, et son état
+  est gardé dans le manifeste. Le réactiver rétablit le nom `.jar`. Une mise à
+  jour d'un mod désactivé le laisse désactivé. Un fichier modifié manuellement
+  n'est ni renommé ni supprimé.
 - **Packs de textures et shaders** : mêmes contrôles dans `resourcepacks` et
   `shaderpacks`, avec les manifestes locaux `.eclat-resourcepacks.json` et
   `.eclat-shaders.json`. Aucune dépendance n'est résolue et aucun loader n'est

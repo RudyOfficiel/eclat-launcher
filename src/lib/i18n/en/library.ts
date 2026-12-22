@@ -107,6 +107,12 @@ export const messages: Record<string, string> = {
   "{label} : instances/{id}/{folder}": "{label}: instances/{id}/{folder}",
   "Dossier des shaders": "Shaders folder",
   "Dépendances incomplètes": "Incomplete dependencies",
+  "Désactivation impossible": "Disable failed",
+  "Désactiver": "Disable",
+  "Désactiver ce mod sans supprimer son fichier":
+    "Disable this mod without removing its file",
+  "Désactiver {name}": "Disable {name}",
+  "Désactivé": "Disabled",
   "Fichier manquant": "File missing",
   "Filtres appliqués automatiquement : version {version}, chargeur {loader}, type mod. Laisse le champ vide puis clique sur Chercher pour revenir aux mods les plus téléchargés. Rien n'est inventé : tout vient de Modrinth.":
     "Filters applied automatically: version {version}, loader {loader}, mod type. Leave the field empty and click Search to return to the most downloaded mods. Nothing is invented: everything comes from Modrinth.",
@@ -142,6 +148,8 @@ export const messages: Record<string, string> = {
     "The file was removed from the resourcepacks folder.",
   "Le fichier a été retiré du dossier shaderpacks.":
     "The file was removed from the shaderpacks folder.",
+  "Le fichier est de nouveau chargé au prochain lancement.":
+    "The file will be loaded again on the next launch.",
   "Le fichier est vérifié et placé dans le dossier mods de la version.":
     "The file is verified and placed in the version's mods folder.",
   "Le fichier est vérifié et placé dans le dossier resourcepacks de la version.":
@@ -154,6 +162,8 @@ export const messages: Record<string, string> = {
     "The file {filename} will be removed from the {folder} folder of the selected version. This action cannot be undone.",
   "Le fichier était déjà absent. L'entrée a été retirée.":
     "The file was already missing. The entry has been removed.",
+  "Le fichier reste dans le dossier mods mais le jeu ne le charge plus.":
+    "The file stays in the mods folder, but the game no longer loads it.",
   "Le manifeste arrive dès que l'instance a été lue.":
     "The manifest will appear as soon as the instance has been read.",
   "Le nouveau fichier est vérifié et installé.":
@@ -189,8 +199,8 @@ export const messages: Record<string, string> = {
   "Mods installés": "Installed mods",
   "Mods mis à jour": "Mods updated",
   "Mods possibles": "Mods supported",
-  "Mods réels sur Modrinth. Sans recherche, les plus téléchargés pour ta version s'affichent. Chaque fichier est vérifié par SHA-1, les dépendances requises sont installées et le dossier mods de ta version reste suivi par Éclat.":
-    "Real mods from Modrinth. Without a search, the most downloaded mods for your version are shown. Each file is checked with SHA-1, required dependencies are installed, and Éclat keeps track of your version's mods folder.",
+  "Mods réels sur Modrinth. Sans recherche, les plus téléchargés pour ta version s'affichent. Chaque fichier est vérifié par SHA-1, les dépendances requises sont installées et le dossier mods de ta version reste suivi par Éclat. Tu peux désactiver un mod sans le supprimer pour lancer le jeu sans lui, puis le réactiver à tout moment.":
+    "Real mods from Modrinth. Without a search, the most downloaded mods for your version are shown. Each file is checked with SHA-1, required dependencies are installed, and Éclat keeps track of your version's mods folder. You can disable a mod without removing it to launch the game without it, then enable it again at any time.",
   "Override": "Override",
   "Pack de textures": "Resource pack",
   "Packs de textures": "Resource packs",
@@ -202,6 +212,11 @@ export const messages: Record<string, string> = {
   "Rechercher un pack de textures sur Modrinth":
     "Search for a resource pack on Modrinth",
   "Rechercher un shader sur Modrinth": "Search for a shader on Modrinth",
+  "Réactivation impossible": "Enable failed",
+  "Réactiver": "Enable",
+  "Réactiver ce mod pour le prochain lancement":
+    "Enable this mod for the next launch",
+  "Réactiver {name}": "Enable {name}",
   "Réessayer": "Retry",
   "Réinstaller": "Reinstall",
   "Réinstaller {name}": "Reinstall {name}",
@@ -227,8 +242,8 @@ export const messages: Record<string, string> = {
   "Téléchargé": "Downloaded",
   "Un autre modpack ({name}) est déjà installé dans cette version. Supprime-le avant d'en installer un autre.":
     "Another modpack ({name}) is already installed in this version. Remove it before installing another one.",
-  "Une partie ou une installation est en cours. Attends la fin avant d'installer ou de supprimer un mod.":
-    "A game or an installation is running. Wait for it to finish before installing or removing a mod.",
+  "Une partie ou une installation est en cours. Attends la fin avant d'installer, de désactiver ou de supprimer un mod.":
+    "A game or an installation is running. Wait for it to finish before installing, disabling or removing a mod.",
   "Une partie ou une installation est en cours. Attends la fin avant d'installer ou de supprimer un pack de textures.":
     "A game or an installation is running. Wait for it to finish before installing or removing a resource pack.",
   "Une partie ou une installation est en cours. Attends la fin avant d'installer ou de supprimer un shader.":
@@ -295,8 +310,10 @@ export const messages: Record<string, string> = {
   "{count} téléchargements": "{count} downloads",
   "{count} échecs": "{count} failures",
   "{item} déjà retiré": "{item} already removed",
+  "{name} désactivé": "{name} disabled",
   "{name} installé": "{name} installed",
   "{name} mis à jour": "{name} updated",
+  "{name} réactivé": "{name} enabled",
   "{name} ne figure plus dans la liste des mods suivis.":
     "{name} is no longer in the tracked mods list.",
   "{name} ne figure plus dans la liste des {items} suivis.":
@@ -340,6 +357,14 @@ export const patterns: Pattern[] = [
   [
     /^Le fichier (.+) a été modifié manuellement\.(.+)$/,
     "The file $1 was modified manually. Restore it or delete it yourself first.",
+  ],
+  [
+    /^Le fichier (.+) est introuvable dans le dossier mods\.$/,
+    "The file $1 cannot be found in the mods folder.",
+  ],
+  [
+    /^Les fichiers (.+) et (.+) existent tous les deux\. Supprime le doublon avant de changer l'état du mod\.$/,
+    "Both files $1 and $2 exist. Delete the duplicate before changing the mod state.",
   ],
   [
     /^Le fichier (.+) contient un nom de fichier interdit\.$/,

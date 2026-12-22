@@ -235,6 +235,10 @@ pub struct InstalledMod {
     pub size_bytes: u64,
     /// Faux quand le fichier a disparu du dossier `mods`.
     pub present: bool,
+    /// Vrai quand le mod est désactivé : le fichier est renommé en `.disabled`
+    /// et le jeu ne le charge plus.
+    #[serde(default)]
+    pub disabled: bool,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -636,16 +640,41 @@ fn clean_version_number(value: &str) -> Option<String> {
     }
 }
 
+const DISABLED_SUFFIX: &str = ".disabled";
+
+/// Nom du fichier quand le mod est désactivé. Les loaders ne chargent que les
+/// fichiers `.jar` : le renommage suffit à écarter le mod du jeu.
+fn disabled_filename(filename: &str) -> String {
+    format!("{filename}{DISABLED_SUFFIX}")
+}
+
+/// Fichier réel d'un mod suivi et son état désactivé, quel que soit son nom.
+fn mod_file_on_disk(mods: &Path, filename: &str) -> Option<(PathBuf, bool)> {
+    let enabled = mods.join(filename);
+    if enabled.is_file() {
+        return Some((enabled, false));
+    }
+    let disabled = mods.join(disabled_filename(filename));
+    if disabled.is_file() {
+        return Some((disabled, true));
+    }
+    None
+}
+
+fn mod_is_disabled_on_disk(mods: &Path, entry: &InstalledMod) -> bool {
+    !mods.join(&entry.filename).is_file()
+        && mods.join(disabled_filename(&entry.filename)).is_file()
+}
+
 /// Refuse de supprimer ou remplacer un fichier suivi que le joueur a modifié.
 fn ensure_tracked_file_unmodified(
     directory: &Path,
     entry: &InstalledMod,
     action: &str,
 ) -> Result<(), EclatError> {
-    let path = directory.join(&entry.filename);
-    if !path.is_file() {
+    let Some((path, _)) = mod_file_on_disk(directory, &entry.filename) else {
         return Ok(());
-    }
+    };
     let unchanged = sha1_file(&path)
         .map(|hash| hash.eq_ignore_ascii_case(&entry.sha1))
         .unwrap_or(false);
@@ -913,6 +942,7 @@ pub async fn install_mod(
             dependencies: dependencies.clone(),
             size_bytes: 0,
             present: true,
+            disabled: false,
         };
 
         let previous_snapshot = {
@@ -948,24 +978,35 @@ pub async fn install_mod(
             manifest.mods.push(entry.clone());
             write_manifest(&mods, &manifest)?;
             if let Some(previous) = previous {
-                if previous.filename != file.filename {
-                    let old_file = mods.join(&previous.filename);
-                    if old_file.is_file() {
+                for name in [
+                    previous.filename.clone(),
+                    disabled_filename(&previous.filename),
+                ] {
+                    let old_file = mods.join(name);
+                    if old_file != destination && old_file.is_file() {
                         // Suppression au mieux : le manifeste est déjà cohérent.
                         let _ = std::fs::remove_file(&old_file);
                     }
                 }
             }
         } else {
-            if destination.exists() {
-                let known_same_name = previous_snapshot
-                    .as_ref()
-                    .is_some_and(|item| item.filename == file.filename);
-                if !known_same_name {
-                    return Err(EclatError::Validation(format!(
-                        "Le fichier {} existe déjà et n'a pas été installé par Éclat. Renomme-le ou supprime-le avant d'installer ce mod.",
-                        file.filename
-                    )));
+            let disabled_destination = mods.join(disabled_filename(&file.filename));
+            for existing in [&destination, &disabled_destination] {
+                if existing.exists() {
+                    let known_same_name = previous_snapshot
+                        .as_ref()
+                        .is_some_and(|item| item.filename == file.filename);
+                    if !known_same_name {
+                        let existing_name = if existing == &destination {
+                            file.filename.clone()
+                        } else {
+                            disabled_filename(&file.filename)
+                        };
+                        return Err(EclatError::Validation(format!(
+                            "Le fichier {} existe déjà et n'a pas été installé par Éclat. Renomme-le ou supprime-le avant d'installer ce mod.",
+                            existing_name
+                        )));
+                    }
                 }
             }
             // Téléchargement dans un fichier temporaire : le fichier actuel du
@@ -1003,15 +1044,24 @@ pub async fn install_mod(
                 .iter()
                 .find(|item| item.project_id == version.project_id)
                 .cloned();
+            // Un mod désactivé reste désactivé après une mise à jour.
+            let keep_disabled = previous
+                .as_ref()
+                .is_some_and(|item| mod_is_disabled_on_disk(&mods, item));
+            let final_destination = if keep_disabled {
+                disabled_destination.clone()
+            } else {
+                destination.clone()
+            };
             let backup = mods.join(format!(
                 ".eclat-old-{}-{}.bak",
                 std::process::id(),
                 file.filename
             ));
             let _ = std::fs::remove_file(&backup);
-            let had_destination = destination.exists();
+            let had_destination = final_destination.exists();
             if had_destination {
-                let same = sha1_file(&destination)
+                let same = sha1_file(&final_destination)
                     .map(|hash| hash.eq_ignore_ascii_case(&expected_sha1))
                     .unwrap_or(false);
                 let known_same_name = previous
@@ -1024,20 +1074,21 @@ pub async fn install_mod(
                         file.filename
                     )));
                 }
-                if std::fs::rename(&destination, &backup).is_err() {
+                if std::fs::rename(&final_destination, &backup).is_err() {
                     let _ = std::fs::remove_file(&temporary);
                     return Err(EclatError::Internal(
                         "Le fichier du mod n'a pas pu être remplacé.".to_string(),
                     ));
                 }
             }
+            entry.disabled = keep_disabled;
             entry.size_bytes = std::fs::metadata(&temporary)
                 .map(|metadata| metadata.len())
                 .unwrap_or(0);
-            if std::fs::rename(&temporary, &destination).is_err() {
+            if std::fs::rename(&temporary, &final_destination).is_err() {
                 let _ = std::fs::remove_file(&temporary);
                 if had_destination {
-                    let _ = std::fs::rename(&backup, &destination);
+                    let _ = std::fs::rename(&backup, &final_destination);
                 }
                 return Err(EclatError::Internal(
                     "Le fichier du mod n'a pas pu être installé.".to_string(),
@@ -1048,9 +1099,9 @@ pub async fn install_mod(
                 .retain(|existing| existing.project_id != entry.project_id);
             manifest.mods.push(entry.clone());
             if let Err(error) = write_manifest(&mods, &manifest) {
-                let _ = std::fs::remove_file(&destination);
+                let _ = std::fs::remove_file(&final_destination);
                 if had_destination {
-                    let _ = std::fs::rename(&backup, &destination);
+                    let _ = std::fs::rename(&backup, &final_destination);
                 }
                 return Err(error);
             }
@@ -1058,9 +1109,12 @@ pub async fn install_mod(
                 let _ = std::fs::remove_file(&backup);
             }
             if let Some(previous) = previous {
-                if previous.filename != file.filename {
-                    let old_file = mods.join(&previous.filename);
-                    if old_file.is_file() {
+                for name in [
+                    previous.filename.clone(),
+                    disabled_filename(&previous.filename),
+                ] {
+                    let old_file = mods.join(name);
+                    if old_file != final_destination && old_file.is_file() {
                         let _ = std::fs::remove_file(&old_file);
                     }
                 }
@@ -1191,11 +1245,16 @@ pub fn list_installed_mods(
     let manifest = read_manifest(&mods)?;
     let mut entries = manifest.mods;
     for entry in &mut entries {
-        let path = mods.join(&entry.filename);
-        entry.present = path.is_file();
-        if entry.present {
-            if let Ok(metadata) = std::fs::metadata(&path) {
-                entry.size_bytes = metadata.len();
+        match mod_file_on_disk(&mods, &entry.filename) {
+            Some((path, disabled)) => {
+                entry.present = true;
+                entry.disabled = disabled;
+                if let Ok(metadata) = std::fs::metadata(&path) {
+                    entry.size_bytes = metadata.len();
+                }
+            }
+            None => {
+                entry.present = false;
             }
         }
     }
@@ -1222,12 +1281,77 @@ pub fn remove_mod(
     ensure_filename(&manifest.mods[position].filename)?;
     ensure_tracked_file_unmodified(&mods, &manifest.mods[position], "le supprimer")?;
     let entry = manifest.mods.remove(position);
-    let path = mods.join(&entry.filename);
-    if path.is_file() {
+    if let Some((path, _)) = mod_file_on_disk(&mods, &entry.filename) {
         std::fs::remove_file(&path)?;
     }
     write_manifest(&mods, &manifest)?;
     Ok(true)
+}
+
+/// Désactive ou réactive un mod suivi sans le retirer du dossier `mods`.
+/// Désactivé, le fichier est renommé en `<nom>.disabled` : les loaders ne
+/// chargent que les fichiers `.jar`. L'état est gardé dans le manifeste.
+pub fn set_mod_enabled(
+    paths: &AppPaths,
+    profile_id: &str,
+    project_id: &str,
+    enabled: bool,
+) -> Result<InstalledMod, EclatError> {
+    let mods = mods_dir(paths, profile_id)?;
+    let _guard = lock_manifest();
+    let mut manifest = read_manifest(&mods)?;
+    let Some(position) = manifest
+        .mods
+        .iter()
+        .position(|entry| entry.project_id == project_id)
+    else {
+        return Err(EclatError::Validation(
+            "Ce mod n'est pas installé dans cette version.".to_string(),
+        ));
+    };
+    ensure_filename(&manifest.mods[position].filename)?;
+    let filename = manifest.mods[position].filename.clone();
+    let disabled_name = disabled_filename(&filename);
+    let enabled_path = mods.join(&filename);
+    let disabled_path = mods.join(&disabled_name);
+    let has_enabled = enabled_path.is_file();
+    let has_disabled = disabled_path.is_file();
+    if !has_enabled && !has_disabled {
+        return Err(EclatError::Validation(format!(
+            "Le fichier {filename} est introuvable dans le dossier mods."
+        )));
+    }
+    if has_enabled && has_disabled {
+        return Err(EclatError::Validation(format!(
+            "Les fichiers {filename} et {disabled_name} existent tous les deux. Supprime le doublon avant de changer l'état du mod."
+        )));
+    }
+    let entry = &mut manifest.mods[position];
+    if enabled {
+        if has_disabled {
+            ensure_tracked_file_unmodified(&mods, entry, "le réactiver")?;
+            std::fs::rename(&disabled_path, &enabled_path)?;
+        }
+        entry.disabled = false;
+    } else {
+        if has_enabled {
+            ensure_tracked_file_unmodified(&mods, entry, "le désactiver")?;
+            std::fs::rename(&enabled_path, &disabled_path)?;
+        }
+        entry.disabled = true;
+    }
+    entry.present = true;
+    let active_path = if entry.disabled {
+        &disabled_path
+    } else {
+        &enabled_path
+    };
+    if let Ok(metadata) = std::fs::metadata(active_path) {
+        entry.size_bytes = metadata.len();
+    }
+    let result = entry.clone();
+    write_manifest(&mods, &manifest)?;
+    Ok(result)
 }
 
 /// Vérifie, pour chaque mod installé présent, s'il existe une version plus
@@ -1588,6 +1712,7 @@ pub async fn install_asset(
         dependencies: Vec::new(),
         size_bytes: 0,
         present: true,
+        disabled: false,
     };
 
     let previous_snapshot = {
@@ -2163,6 +2288,7 @@ mod tests {
                 dependencies: Vec::new(),
                 size_bytes: 3,
                 present: true,
+                disabled: false,
             }],
         };
         write_manifest(&mods, &manifest).expect("write manifest");
@@ -2181,6 +2307,121 @@ mod tests {
             .is_empty());
         assert!(!mods.join("mod.jar").exists());
         assert!(!remove_mod(&paths, "profil-test", "mod").expect("remove again"));
+    }
+
+    #[test]
+    fn disables_and_reactivates_a_mod_without_removing_the_file() {
+        let directory = tempfile::tempdir().expect("temp dir");
+        let paths = AppPaths::with_root(directory.path());
+        let mods = mods_dir(&paths, "profil-test").expect("mods");
+        std::fs::write(mods.join("mod.jar"), b"jar").expect("write");
+        let stored = stored_mod("mod", "v1", Some("1.0"), "Mod", "mod.jar", "fabric", "26.4");
+        write_manifest(
+            &mods,
+            &ModManifest {
+                version: MANIFEST_VERSION,
+                mods: vec![stored],
+            },
+        )
+        .expect("manifest");
+
+        let disabled = set_mod_enabled(&paths, "profil-test", "mod", false).expect("disable");
+        assert!(disabled.disabled);
+        assert!(disabled.present);
+        assert!(!mods.join("mod.jar").exists());
+        assert!(mods.join("mod.jar.disabled").is_file());
+        assert_eq!(std::fs::read(mods.join("mod.jar.disabled")).expect("read"), b"jar");
+        let listed = list_installed_mods(&paths, "profil-test").expect("list");
+        assert!(listed[0].disabled);
+        assert!(listed[0].present);
+
+        // Désactiver un mod déjà désactivé reste sans effet.
+        let again = set_mod_enabled(&paths, "profil-test", "mod", false).expect("disable again");
+        assert!(again.disabled);
+        assert!(mods.join("mod.jar.disabled").is_file());
+
+        let enabled = set_mod_enabled(&paths, "profil-test", "mod", true).expect("enable");
+        assert!(!enabled.disabled);
+        assert!(mods.join("mod.jar").is_file());
+        assert!(!mods.join("mod.jar.disabled").exists());
+        let listed = list_installed_mods(&paths, "profil-test").expect("list");
+        assert!(!listed[0].disabled);
+
+        // Un fichier modifié manuellement n'est pas renommé.
+        std::fs::write(mods.join("mod.jar"), b"edited").expect("edit");
+        let error = set_mod_enabled(&paths, "profil-test", "mod", false).expect_err("refuse");
+        assert!(error.to_string().contains("modifié manuellement"), "{error}");
+        assert!(mods.join("mod.jar").is_file());
+
+        // Un mod désactivé peut être supprimé.
+        std::fs::write(mods.join("mod.jar"), b"jar").expect("restore");
+        assert!(set_mod_enabled(&paths, "profil-test", "mod", false)
+            .expect("disable")
+            .disabled);
+        assert!(remove_mod(&paths, "profil-test", "mod").expect("remove"));
+        assert!(!mods.join("mod.jar.disabled").exists());
+        assert!(set_mod_enabled(&paths, "profil-test", "mod", true).is_err());
+    }
+
+    #[tokio::test]
+    async fn updating_a_disabled_mod_keeps_it_disabled() {
+        let server = MockServer::start().await;
+        let body = b"new-jar".to_vec();
+        Mock::given(method("GET"))
+            .and(path_regex("^/project/mod/version$"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(version_json(
+                "mod",
+                "v2",
+                "mod.jar",
+                &body,
+                &server.uri(),
+            )))
+            .mount(&server)
+            .await;
+        Mock::given(method("GET"))
+            .and(path_regex("^/project/mod$"))
+            .respond_with(
+                ResponseTemplate::new(200).set_body_json(serde_json::json!({"title": "Mod"})),
+            )
+            .mount(&server)
+            .await;
+        Mock::given(method("GET"))
+            .and(path_regex("^/files/mod.jar$"))
+            .respond_with(ResponseTemplate::new(200).set_body_bytes(body.clone()))
+            .mount(&server)
+            .await;
+
+        let directory = tempfile::tempdir().expect("temp dir");
+        let paths = AppPaths::with_root(directory.path());
+        let mods = mods_dir(&paths, "profil-test").expect("mods");
+        std::fs::write(mods.join("mod.jar"), b"jar").expect("write");
+        let stored = stored_mod("mod", "v1", Some("1.0"), "Mod", "mod.jar", "fabric", "26.4");
+        write_manifest(
+            &mods,
+            &ModManifest {
+                version: MANIFEST_VERSION,
+                mods: vec![stored],
+            },
+        )
+        .expect("manifest");
+        assert!(set_mod_enabled(&paths, "profil-test", "mod", false)
+            .expect("disable")
+            .disabled);
+
+        let api =
+            ModrinthClient::with_base_url(ModrinthClient::http_client().unwrap(), server.uri());
+        let report = update_mod(&api, &paths, &profile(LoaderKind::Fabric), "mod")
+            .await
+            .expect("update");
+        assert_eq!(report.installed.version_id, "v2");
+        assert!(report.installed.disabled);
+        assert!(!mods.join("mod.jar").exists());
+        assert_eq!(std::fs::read(mods.join("mod.jar.disabled")).expect("read"), body);
+        let listed = list_installed_mods(&paths, "profil-test").expect("list");
+        assert_eq!(listed.len(), 1);
+        assert!(listed[0].disabled);
+        assert!(listed[0].present);
+        assert_eq!(listed[0].version_id, "v2");
     }
 
     #[tokio::test]
@@ -2232,6 +2473,7 @@ mod tests {
                     dependencies: Vec::new(),
                     size_bytes: 7,
                     present: true,
+                    disabled: false,
                 }],
             },
         )
@@ -2345,6 +2587,7 @@ mod tests {
                 dependencies: Vec::new(),
                 size_bytes: 1,
                 present: true,
+                disabled: false,
             }],
         };
         std::fs::write(
@@ -2619,6 +2862,7 @@ mod tests {
                 dependencies: Vec::new(),
                 size_bytes: 1,
                 present: true,
+                disabled: false,
             }],
         };
         std::fs::write(
@@ -2677,6 +2921,7 @@ mod tests {
             dependencies: Vec::new(),
             size_bytes: 3,
             present: true,
+            disabled: false,
         }
     }
 

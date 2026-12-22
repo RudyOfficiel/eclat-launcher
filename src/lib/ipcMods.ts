@@ -39,6 +39,7 @@ export interface InstalledMod {
   dependencies: string[];
   sizeBytes: number;
   present: boolean;
+  disabled: boolean;
 }
 
 export interface InstallReport {
@@ -300,6 +301,7 @@ function demoBaseMods(): InstalledMod[] {
       dependencies: [],
       sizeBytes: 1_234_567,
       present: true,
+      disabled: false,
     },
     {
       projectId: "lithium",
@@ -314,6 +316,7 @@ function demoBaseMods(): InstalledMod[] {
       dependencies: [],
       sizeBytes: 812_345,
       present: true,
+      disabled: false,
     },
     {
       projectId: "iris-demo-old",
@@ -328,6 +331,7 @@ function demoBaseMods(): InstalledMod[] {
       dependencies: [],
       sizeBytes: 2_345_678,
       present: true,
+      disabled: false,
     },
   ];
 }
@@ -352,18 +356,44 @@ function writeDemoUpdated(ids: string[]): void {
   }
 }
 
+const PREVIEW_DISABLED_KEY = "eclat.preview.mods.disabled.v1";
+
+function readDemoDisabled(): string[] {
+  try {
+    const raw = localStorage.getItem(PREVIEW_DISABLED_KEY);
+    const parsed = raw ? (JSON.parse(raw) as unknown) : [];
+    return Array.isArray(parsed)
+      ? parsed.filter((value): value is string => typeof value === "string")
+      : [];
+  } catch {
+    return [];
+  }
+}
+
+function writeDemoDisabled(ids: string[]): void {
+  try {
+    localStorage.setItem(PREVIEW_DISABLED_KEY, JSON.stringify(ids));
+  } catch {
+    // Stockage indisponible : la démo reste en mémoire de la page.
+  }
+}
+
 function demoInstalledMods(): InstalledMod[] {
   const updated = new Set(readDemoUpdated());
+  const disabled = new Set(readDemoDisabled());
   return demoBaseMods().map((mod) => {
-    if (mod.projectId === "sodium" && updated.has("sodium")) {
+    const next: InstalledMod = disabled.has(mod.projectId)
+      ? { ...mod, disabled: true }
+      : mod;
+    if (next.projectId === "sodium" && updated.has("sodium")) {
       return {
-        ...mod,
+        ...next,
         versionId: "sodium-demo-v2",
         versionNumber: "0.6.0",
         filename: "sodium-fabric-0.6.0+mc26.4.jar",
       };
     }
-    return mod;
+    return next;
   });
 }
 
@@ -467,6 +497,27 @@ export const modsIpc = {
   async remove(profileId: string, projectId: string): Promise<boolean> {
     if (!isTauri) throw new Error(browserInstallError);
     return invoke<boolean>("remove_mod", { profileId, projectId });
+  },
+
+  async setEnabled(
+    profileId: string,
+    projectId: string,
+    enabled: boolean,
+  ): Promise<InstalledMod> {
+    if (!isTauri) {
+      if (!previewModsEnabled()) throw new Error(browserInstallError);
+      const disabled = readDemoDisabled().filter((id) => id !== projectId);
+      if (!enabled) disabled.push(projectId);
+      writeDemoDisabled(disabled);
+      const mod = demoInstalledMods().find((entry) => entry.projectId === projectId);
+      if (!mod) throw new Error("Ce mod n'est pas installé dans cette version.");
+      return mod;
+    }
+    return invoke<InstalledMod>("set_mod_enabled", {
+      profileId,
+      projectId,
+      enabled,
+    });
   },
 
   async checkUpdates(profileId: string): Promise<ModUpdatesReport> {

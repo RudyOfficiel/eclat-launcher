@@ -1,3 +1,15 @@
+## Éclat Launcher 0.9.5
+
+### Mods
+- Each installed mod now has a **Disable** / **Enable** button in the Mods tab. A disabled mod stays in the list and its file is not removed: it is renamed with the `.disabled` extension, so the game no longer loads it.
+- The player can launch the game without a mod, then enable it again at any time. A "Disabled" badge and the real file name are shown.
+- Updating a disabled mod keeps it disabled. A file modified by hand is not renamed, and removal also deletes the file of a disabled mod.
+
+### Technical
+- Version 0.9.5.
+- `core-mods` engine: `disabled` field in the `.eclat-mods.json` manifest and `set_mod_enabled` function (rename `name.jar` ↔ `name.jar.disabled`).
+- New Tauri command `set_mod_enabled`, button in the Mods tab, simulated browser preview, French and English translations, architecture documentation and Windows guide updated.
+
 ## Éclat Launcher 0.9.4
 
 ### Updates

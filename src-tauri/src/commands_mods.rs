@@ -3,7 +3,8 @@ use core_mods::{
     install_mod as install_modrinth_mod, list_installed_assets as list_assets_core,
     list_installed_mods as list_mods, remove_asset as remove_asset_core,
     remove_mod as remove_installed_mod, search_assets as search_assets_core,
-    search_mods as search_modrinth, update_mod as update_mod_core, AssetKind, InstallReport,
+    search_mods as search_modrinth, set_mod_enabled as set_mod_enabled_core,
+    update_mod as update_mod_core, AssetKind, InstallReport,
     InstalledMod, ModSearchResult, ModUpdatesReport, ModrinthClient,
 };
 use core_profiles::{model::LoaderKind, repo::ProfileRepo};
@@ -215,6 +216,30 @@ pub async fn remove_mod(
     let paths = state.paths.clone();
     tauri::async_runtime::spawn_blocking(move || {
         remove_installed_mod(&paths, &profile_id, &project_id)
+    })
+    .await
+    .map_err(|_| interrupted())?
+    .map_err(CommandError::from)
+}
+
+/// Désactive ou réactive un mod suivi sans supprimer son fichier.
+#[tauri::command]
+pub async fn set_mod_enabled(
+    state: State<'_, AppState>,
+    profile_id: String,
+    project_id: String,
+    enabled: bool,
+) -> Result<InstalledMod, CommandError> {
+    state
+        .ensure_no_active_job(&profile_id)
+        .map_err(CommandError::from)?;
+    ProfileRepo::new(&state.db)
+        .get(&profile_id)
+        .map_err(CommandError::from)?;
+    let _guard = state.try_data_lock().map_err(CommandError::from)?;
+    let paths = state.paths.clone();
+    tauri::async_runtime::spawn_blocking(move || {
+        set_mod_enabled_core(&paths, &profile_id, &project_id, enabled)
     })
     .await
     .map_err(|_| interrupted())?

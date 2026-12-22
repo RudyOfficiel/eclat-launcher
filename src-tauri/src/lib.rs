@@ -64,6 +64,7 @@ pub fn run() {
             commands_mods::install_mod,
             commands_mods::list_installed_mods,
             commands_mods::remove_mod,
+            commands_mods::set_mod_enabled,
             commands_mods::check_mod_updates,
             commands_mods::update_mod,
             commands_mods::search_modrinth_assets,
