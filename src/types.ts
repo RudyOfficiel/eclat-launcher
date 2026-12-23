@@ -256,3 +256,8 @@ export interface ServerInfo {
   createdAt: string | null;
   iconDataUrl: string | null;
 }
+
+export interface ServerStatus {
+  online: number;
+  max: number;
+}

@@ -159,9 +159,10 @@ compilée par la CI et reste à tester sur un PC Windows réel.
    installer, cliquer sur JOUER, vérifier l'absence de fenêtre de console et
    l'ouverture de Minecraft avec ce pseudo. Dans l'onglet Mondes & Serveurs,
    catégorie Serveurs, vérifier la carte du serveur officiel Astralith
-   (`nexus.exilone.fr:9014`) et la copie de l'adresse ; dans Minecraft,
-   ouvrir Multijoueur et vérifier qu'Astralith y figure avec son icône et son
-   nom coloré.
+   (`nexus.exilone.fr:9014`), la copie de l'adresse et le nombre de joueurs
+   connectés affiché (ou « Serveur hors ligne » si Astralith ne répond pas) ;
+   dans Minecraft, ouvrir Multijoueur et vérifier qu'Astralith y figure avec
+   son icône et son nom coloré.
 3. Vérifier la résolution fenêtrée choisie dans Paramètres.
 4. Choisir Fabric puis Forge/NeoForge dans Versions, installer et lancer.
 5. Installer un mod depuis l'onglet Mods, vérifier le fichier et la liste.

@@ -117,6 +117,7 @@ get_badges(profileId) -> BadgeSummary
 
 list_worlds(profileId) -> WorldInfo[]
 list_servers(profileId) -> ServerInfo[]
+get_default_server_status() -> ServerStatus
 add_server_favorite(profileId, name, address) -> ServerInfo
 remove_server_favorite(profileId, address) -> bool
 
@@ -463,6 +464,14 @@ avec la clé privée rangée dans les secrets GitHub
   sont conservés (y compris `acceptTextures`) ; un fichier illisible ou de plus
   de 4 Mo n'est jamais écrasé et l'écriture passe par un fichier temporaire
   `servers.dat.eclat-tmp`.
+- **Joueurs connectés** : `query_server_status` interroge le serveur officiel
+  avec la requête de statut du protocole Minecraft (Server List Ping) et lit
+  `players.online` et `players.max` dans la réponse JSON. Le délai est borné à
+  4 s par la commande `get_default_server_status`, la réponse à 1 Mio, et
+  aucune donnée n'est conservée. La carte d'Astralith affiche « X / Y joueurs
+  connectés » (relancé toutes les 60 s tant que la catégorie Serveurs est
+  ouverte et par le bouton Actualiser), « Vérification du serveur… » pendant
+  l'attente, ou « Serveur hors ligne » si le serveur ne répond pas.
 - **Sauvegarde automatique** : `auto_backup_if_due` vérifie l'option
   `autoBackupEnabled` (activée par défaut), l'absence de tâche ou de partie en
   cours, la présence d'au moins un monde, et le délai de 24 h depuis la
@@ -660,7 +669,7 @@ L'annulation arrête le téléchargement ou tue le processus Java. Sous Windows,
 | Vérification | Résultat |
 |---|---|
 | `cargo test --workspace` | 184 tests réussis, 0 échec et 4 tests réseau ignorés sous Linux le 17 décembre 2026 : skins (catalogue de 100 skins dont 70 de créateurs avec auteur et licence, validation de `selectedSkinId`, préparation de l'agent et du PNG, arguments JVM `-javaagent` et `-Dofflineskininjector.*`), migration SQLite 5, réglages 0.9.0, sessions (PID, battement de cœur, réconciliation, temps par serveur), normalisation d'adresses et favoris, mondes (NBT gzip, statistiques de jeu, icônes), sauvegarde automatique (échéance, rétention), mises à jour de mods (rapport, remplacement, fichier modifié refusé, tri par date), Quilt/Fabric triés, filtrage des natives par architecture, règles OS des bibliothèques de loader, nouvelles tentatives du téléchargeur, tests 0.8.x conservés ; sous Windows, la CI exécute les tests unitaires et les tests multiplateformes |
-| Serveur officiel Astralith | Tests unitaires réussis : serveur toujours listé en premier avec son icône, ajout aux favoris sans doublon, fusion de `servers.dat` (création, ajout, mise à jour, serveurs et champs existants conservés, fichier illisible ou trop volumineux jamais écrasé, aller-retour de tous les types NBT) ; aperçu navigateur vérifié le 23 décembre 2026 : carte « Serveur officiel » avec icône 64 × 64, adresse, copie de l'adresse, favori, textes français et anglais, aucun débordement à 1100 px |
+| Serveur officiel Astralith | Tests unitaires réussis : serveur toujours listé en premier avec son icône, ajout aux favoris sans doublon, fusion de `servers.dat` (création, ajout, mise à jour, serveurs et champs existants conservés, fichier illisible ou trop volumineux jamais écrasé, aller-retour de tous les types NBT), statut des joueurs (VarInt, poignée de main et demande de statut, réponse JSON, paquets invalides ou trop grands refusés, serveur simulé local, serveur injoignable ou muet, délai respecté) ; aperçu navigateur vérifié le 23 décembre 2026 : carte « Serveur officiel » avec icône 64 × 64, adresse, copie de l'adresse, favori, pastille « 24 / 200 joueurs connectés » (simulée), textes français et anglais, aucun débordement à 1100 px ; interrogation réelle d'Astralith et compilation Tauri non exécutées sous Linux, à confirmer sous Windows |
 | Messages de mise à jour | Tests unitaires réussis : réseau, version absente, signature invalide, droits Windows, échec d'installation |
 | Export et import complets | Tests unitaires réussis : profils, réglages, sauvegardes, doublons renommés, archive étrangère refusée |
 | Mods les plus téléchargés sans requête | Test unitaire réussi ; aperçu navigateur vérifié : 4 751 mods Fabric 26.4, Fabric API en tête, icônes réelles |

@@ -13,6 +13,7 @@ import type {
   PlayerStats,
   Profile,
   ServerInfo,
+  ServerStatus,
   Settings,
   VersionSummary,
   WorldInfo,
@@ -461,6 +462,12 @@ function mockAddServerFavorite(name: string, address: string): ServerInfo {
   return next;
 }
 
+function mockGetDefaultServerStatus(): Promise<ServerStatus> {
+  return new Promise((resolve) => {
+    setTimeout(() => resolve({ online: 24, max: 200 }), 450);
+  });
+}
+
 function mockRemoveServerFavorite(address: string): boolean {
   const normalized = mockNormalizeAddress(address);
   const servers = mockListServers();
@@ -592,6 +599,11 @@ export const ipc = {
   async listServers(profileId: string): Promise<ServerInfo[]> {
     if (!isTauri) return mockListServers();
     return invoke<ServerInfo[]>("list_servers", { profileId });
+  },
+
+  async getDefaultServerStatus(): Promise<ServerStatus> {
+    if (!isTauri) return mockGetDefaultServerStatus();
+    return invoke<ServerStatus>("get_default_server_status");
   },
 
   async addServerFavorite(

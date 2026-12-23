@@ -81,6 +81,13 @@ export const messages: Record<string, string> = {
   "Déjà présent dans ta liste Multijoueur de Minecraft.":
     "Already in your Minecraft multiplayer list.",
   "Aucun autre serveur enregistré": "No other server saved",
+  "Vérification du serveur…": "Checking the server…",
+  "Serveur hors ligne": "Server offline",
+  "{online} / {max} joueurs connectés": "{online} / {max} players online",
+  "Nombre de joueurs connectés à Astralith en ce moment.":
+    "Number of players connected to Astralith right now.",
+  "Le serveur n'a pas répondu. Il est peut-être hors ligne ou en maintenance.":
+    "The server did not answer. It may be offline or under maintenance.",
 };
 
 /** Dynamic backend messages (regex patterns) for this area. */

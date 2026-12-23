@@ -58,6 +58,7 @@ pub fn run() {
             commands_backup::auto_backup_if_due,
             commands_worlds::list_worlds,
             commands_worlds::list_servers,
+            commands_worlds::get_default_server_status,
             commands_worlds::add_server_favorite,
             commands_worlds::remove_server_favorite,
             commands_mods::search_mods,

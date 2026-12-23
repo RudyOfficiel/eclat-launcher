@@ -38,7 +38,7 @@ import { useT } from "../../lib/i18n";
 import { errorMessage, ipc } from "../../lib/ipc";
 import { useAppStore } from "../../stores/app";
 import { useToastStore } from "../../stores/toasts";
-import type { ServerInfo, WorldInfo } from "../../types";
+import type { ServerInfo, ServerStatus, WorldInfo } from "../../types";
 
 type Tab = "worlds" | "servers";
 
@@ -303,16 +303,90 @@ function ServerCard({
   );
 }
 
+function PlayerCountPill({
+  status,
+  loading,
+  failed,
+}: {
+  status: ServerStatus | null;
+  loading: boolean;
+  failed: boolean;
+}) {
+  const t = useT();
+
+  if (failed) {
+    return (
+      <span
+        className="inline-flex items-center gap-2 rounded-full border border-line bg-bg/55 px-3 py-1.5 text-[11.5px] font-medium text-subtle"
+        title={t(
+          "Le serveur n'a pas répondu. Il est peut-être hors ligne ou en maintenance.",
+        )}
+      >
+        <span aria-hidden className="h-2 w-2 rounded-full bg-subtle" />
+        {t("Serveur hors ligne")}
+      </span>
+    );
+  }
+
+  if (!status) {
+    return (
+      <span
+        className="inline-flex items-center gap-2 rounded-full border border-line bg-bg/55 px-3 py-1.5 text-[11.5px] font-medium text-muted"
+        role="status"
+        aria-live="polite"
+      >
+        <Loader2 className="h-3 w-3 animate-spin text-accent" aria-hidden />
+        {loading ? t("Vérification du serveur…") : t("Serveur hors ligne")}
+      </span>
+    );
+  }
+
+  const active = status.online > 0;
+  return (
+    <span
+      className={cn(
+        "inline-flex items-center gap-2 rounded-full border px-3 py-1.5 text-[11.5px] font-semibold tabular-nums",
+        active
+          ? "border-success/30 bg-success/10 text-success"
+          : "border-line bg-bg/55 text-muted",
+      )}
+      title={t("Nombre de joueurs connectés à Astralith en ce moment.")}
+    >
+      <span aria-hidden className="relative flex h-2 w-2">
+        {active && (
+          <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-success opacity-60" />
+        )}
+        <span
+          className={cn(
+            "relative inline-flex h-2 w-2 rounded-full",
+            active ? "bg-success" : "bg-subtle",
+          )}
+        />
+      </span>
+      {t("{online} / {max} joueurs connectés", {
+        online: status.online,
+        max: status.max,
+      })}
+    </span>
+  );
+}
+
 function DefaultServerCard({
   server,
   busy,
   onRemove,
   onFavorite,
+  status,
+  statusLoading,
+  statusFailed,
 }: {
   server: ServerInfo;
   busy: boolean;
   onRemove: (server: ServerInfo) => void;
   onFavorite: (server: ServerInfo) => void;
+  status: ServerStatus | null;
+  statusLoading: boolean;
+  statusFailed: boolean;
 }) {
   const t = useT();
   const push = useToastStore((state) => state.push);
@@ -388,6 +462,11 @@ function DefaultServerCard({
                 {t("Favori")}
               </Badge>
             )}
+            <PlayerCountPill
+              status={status}
+              loading={statusLoading}
+              failed={statusFailed}
+            />
           </div>
           <h3 className="mt-2.5 font-display text-2xl font-semibold tracking-tight text-text">
             {server.name}
@@ -487,9 +566,13 @@ export function WorldsServersPage() {
   const [serversLoading, setServersLoading] = useState(true);
   const [worldsError, setWorldsError] = useState<string | null>(null);
   const [serversError, setServersError] = useState<string | null>(null);
+  const [serverStatus, setServerStatus] = useState<ServerStatus | null>(null);
+  const [serverStatusLoading, setServerStatusLoading] = useState(false);
+  const [serverStatusFailed, setServerStatusFailed] = useState(false);
 
   const worldsRequest = useRef(0);
   const serversRequest = useRef(0);
+  const statusRequest = useRef(0);
 
   const [dialogOpen, setDialogOpen] = useState(false);
   const [dialogSource, setDialogSource] = useState<ServerInfo | null>(null);
@@ -534,6 +617,37 @@ export function WorldsServersPage() {
     }
   }, []);
 
+  const loadServerStatus = useCallback(async () => {
+    const request = ++statusRequest.current;
+    setServerStatusLoading(true);
+    try {
+      const status = await ipc.getDefaultServerStatus();
+      if (request !== statusRequest.current) return;
+      setServerStatus(status);
+      setServerStatusFailed(false);
+    } catch {
+      if (request !== statusRequest.current) return;
+      setServerStatus(null);
+      setServerStatusFailed(true);
+    } finally {
+      if (request === statusRequest.current) setServerStatusLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    if (!profileId || tab !== "servers") {
+      statusRequest.current += 1;
+      setServerStatusLoading(false);
+      return;
+    }
+    void loadServerStatus();
+    const timer = window.setInterval(() => void loadServerStatus(), 60_000);
+    return () => {
+      window.clearInterval(timer);
+      statusRequest.current += 1;
+    };
+  }, [profileId, tab, loadServerStatus]);
+
   useEffect(() => {
     if (!profileId) {
       worldsRequest.current += 1;
@@ -559,6 +673,7 @@ export function WorldsServersPage() {
     if (!profileId) return;
     void loadWorlds(profileId);
     void loadServers(profileId);
+    void loadServerStatus();
   }
 
   function openAddDialog() {
@@ -919,6 +1034,9 @@ export function WorldsServersPage() {
                       busy={removeBusy || formBusy}
                       onRemove={openRemoveDialog}
                       onFavorite={openFavoriteDialog}
+                      status={serverStatus}
+                      statusLoading={serverStatusLoading}
+                      statusFailed={serverStatusFailed}
                     />
                   )}
                   {otherServers.length === 0 ? (

@@ -1,5 +1,7 @@
+use std::time::Duration;
+
 use core_profiles::repo::ProfileRepo;
-use core_stats::{ServerInfo, WorldInfo};
+use core_stats::{ServerInfo, ServerStatus, WorldInfo};
 use eclat_core::{
     error::{CommandError, EclatError},
     settings::SettingsStore,
@@ -7,6 +9,9 @@ use eclat_core::{
 use tauri::State;
 
 use crate::state::AppState;
+
+/// Délai maximal pour interroger le serveur officiel (connexion et lecture).
+const SERVER_STATUS_TIMEOUT: Duration = Duration::from_secs(4);
 
 fn interrupted() -> CommandError {
     CommandError::from(EclatError::Internal(
@@ -52,6 +57,20 @@ pub async fn list_servers(
     })
     .await
     .map_err(|_| interrupted())?
+    .map_err(CommandError::from)
+}
+
+#[tauri::command]
+pub async fn get_default_server_status() -> Result<ServerStatus, CommandError> {
+    tauri::async_runtime::spawn_blocking(|| {
+        core_stats::query_server_status(core_stats::DEFAULT_SERVER_ADDRESS, SERVER_STATUS_TIMEOUT)
+    })
+    .await
+    .map_err(|_| {
+        CommandError::from(EclatError::Internal(
+            "La vérification du serveur officiel a été interrompue. Réessaie.".to_string(),
+        ))
+    })?
     .map_err(CommandError::from)
 }
 
