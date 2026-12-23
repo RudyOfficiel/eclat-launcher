@@ -250,7 +250,9 @@ export interface ServerInfo {
   address: string;
   name: string;
   favorite: boolean;
+  defaultServer: boolean;
   playtimeSeconds: number;
   lastPlayedAt: string | null;
   createdAt: string | null;
+  iconDataUrl: string | null;
 }

@@ -2,7 +2,7 @@
 
 ## 1. Objectif
 
-Éclat Launcher (version 0.9.5, licence MIT) installe et lance Minecraft Java
+Éclat Launcher (version 0.9.6, licence MIT) installe et lance Minecraft Java
 Edition sur Windows, avec une instance de jeu unique et un choix simple de la
 version : fondations, interface en français et en anglais, moteur Vanilla,
 loaders Fabric, Quilt, Forge et NeoForge, mods avec mises à jour, modpacks
@@ -452,7 +452,17 @@ avec la clé privée rangée dans les secrets GitHub
   session (lecture plafonnée à 8 Mo). Les adresses sont normalisées (minuscules,
   port 25565 implicite supprimé) et validées ; le nom d'un favori s'applique
   au temps de jeu correspondant. Les favoris s'ajoutent et se retirent par des
-  commandes dédiées, sans verrou de données global.
+  commandes dédiées, sans verrou de données global. Le serveur officiel
+  **Astralith** (`nexus.exilone.fr:9014`) est toujours listé en premier
+  (`defaultServer: true`, `iconDataUrl`), même sans favori ni temps de jeu ;
+  l'ajouter aux favoris conserve son nom et une seule entrée.
+  `ensure_default_server_in_instance` ajoute ou met à jour ce serveur dans
+  `<instance>/servers.dat` (NBT non compressé, icône PNG 64 × 64 en base64,
+  nom coloré `§6§lAstralith §8» §eRejoins l'aventure !`) à l'ouverture de
+  l'onglet et avant chaque lancement du jeu. Les serveurs et champs existants
+  sont conservés (y compris `acceptTextures`) ; un fichier illisible ou de plus
+  de 4 Mo n'est jamais écrasé et l'écriture passe par un fichier temporaire
+  `servers.dat.eclat-tmp`.
 - **Sauvegarde automatique** : `auto_backup_if_due` vérifie l'option
   `autoBackupEnabled` (activée par défaut), l'absence de tâche ou de partie en
   cours, la présence d'au moins un monde, et le délai de 24 h depuis la
@@ -471,7 +481,8 @@ avec la clé privée rangée dans les secrets GitHub
 
 ## 9. Lancement
 
-1. Lecture du JSON de version installé.
+1. Mise à jour du fichier `servers.dat` de l'instance (serveur officiel
+   Astralith) puis lecture du JSON de version installé.
 2. Vérification du client, des natives et des bibliothèques.
 3. Construction du classpath, sans les classifieurs de natives.
 4. Substitution en une seule passe des variables Mojang : dossier de jeu,
@@ -636,7 +647,9 @@ L'annulation arrête le téléchargement ou tue le processus Java. Sous Windows,
   port 1 à 65535). La lecture de `level.dat`, des statistiques de monde, des
   icônes et du journal de l'instance est plafonnée en taille, profondeur et
   nombre d'entrées ; aucune donnée de monde ou de serveur n'est envoyée sur
-  Internet. Les sauvegardes automatiques sont limitées aux 5 plus récentes par
+  Internet. L'écriture de `servers.dat` passe par un fichier temporaire
+  (`servers.dat.eclat-tmp`) et un fichier illisible ou de plus de 4 Mo n'est
+  jamais écrasé. Les sauvegardes automatiques sont limitées aux 5 plus récentes par
   profil.
 - Licence MIT (`LICENSE`), notices des composants tiers
   (`THIRD_PARTY_NOTICES.md`) et crédits des skins de créateurs
@@ -647,6 +660,7 @@ L'annulation arrête le téléchargement ou tue le processus Java. Sous Windows,
 | Vérification | Résultat |
 |---|---|
 | `cargo test --workspace` | 184 tests réussis, 0 échec et 4 tests réseau ignorés sous Linux le 17 décembre 2026 : skins (catalogue de 100 skins dont 70 de créateurs avec auteur et licence, validation de `selectedSkinId`, préparation de l'agent et du PNG, arguments JVM `-javaagent` et `-Dofflineskininjector.*`), migration SQLite 5, réglages 0.9.0, sessions (PID, battement de cœur, réconciliation, temps par serveur), normalisation d'adresses et favoris, mondes (NBT gzip, statistiques de jeu, icônes), sauvegarde automatique (échéance, rétention), mises à jour de mods (rapport, remplacement, fichier modifié refusé, tri par date), Quilt/Fabric triés, filtrage des natives par architecture, règles OS des bibliothèques de loader, nouvelles tentatives du téléchargeur, tests 0.8.x conservés ; sous Windows, la CI exécute les tests unitaires et les tests multiplateformes |
+| Serveur officiel Astralith | Tests unitaires réussis : serveur toujours listé en premier avec son icône, ajout aux favoris sans doublon, fusion de `servers.dat` (création, ajout, mise à jour, serveurs et champs existants conservés, fichier illisible ou trop volumineux jamais écrasé, aller-retour de tous les types NBT) ; aperçu navigateur vérifié le 23 décembre 2026 : carte « Serveur officiel » avec icône 64 × 64, adresse, copie de l'adresse, favori, textes français et anglais, aucun débordement à 1100 px |
 | Messages de mise à jour | Tests unitaires réussis : réseau, version absente, signature invalide, droits Windows, échec d'installation |
 | Export et import complets | Tests unitaires réussis : profils, réglages, sauvegardes, doublons renommés, archive étrangère refusée |
 | Mods les plus téléchargés sans requête | Test unitaire réussi ; aperçu navigateur vérifié : 4 751 mods Fabric 26.4, Fabric API en tête, icônes réelles |
@@ -664,6 +678,7 @@ L'annulation arrête le téléchargement ou tue le processus Java. Sous Windows,
 | Lancement réel de Minecraft sous Windows | Confirmé par le mainteneur (lancement, jeu et mise à jour fonctionnels sous Windows) |
 | Nouveautés 0.9.0 sous Windows | Compilation Tauri et comportements Windows (fermeture du launcher pendant une partie, sauvegarde automatique, lectures des journaux et des mondes réels) non exécutés dans cet environnement Linux ; à valider par la CI Windows et un essai réel |
 | Skins sous Windows | Compilation Tauri, ressource `offline-skin/` embarquée dans l'installeur et affichage en jeu (Vanilla et loaders) non exécutés dans cet environnement Linux ; à valider par la CI Windows et un essai réel |
+| Serveur Astralith sous Windows | Écriture réelle de `servers.dat` dans l'instance et affichage d'Astralith dans la liste Multijoueur de Minecraft non exécutés dans cet environnement Linux ; à valider par la CI Windows et un essai réel |
 
 Le test d'installation complet utilise un serveur HTTP simulé. Il vérifie le
 téléchargement, les hashs, les natives, l'index des assets, Java et la base. Le

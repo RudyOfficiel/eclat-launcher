@@ -1,4 +1,5 @@
 import { invoke } from "@tauri-apps/api/core";
+import astralithIcon from "../assets/astralith.png";
 import type {
   AppInfo,
   AppPathsInfo,
@@ -380,21 +381,49 @@ function mockListWorlds(): WorldInfo[] {
   ];
 }
 
+const OFFICIAL_SERVER_ADDRESS = "nexus.exilone.fr:9014";
+
 function mockListServers(): ServerInfo[] {
   const stored = readStorage<ServerInfo[] | null>(SERVERS_KEY, null);
-  if (stored) return stored;
-  const servers: ServerInfo[] = [
-    {
-      address: "localhost:25565",
-      name: "Serveur local",
-      favorite: true,
-      playtimeSeconds: 1 * 3600 + 30 * 60,
-      lastPlayedAt: new Date(Date.now() - 2 * 24 * 3600 * 1000).toISOString(),
-      createdAt: new Date(Date.now() - 5 * 24 * 3600 * 1000).toISOString(),
-    },
-  ];
-  writeStorage(SERVERS_KEY, servers);
-  return servers;
+  let base: ServerInfo[];
+  if (stored) {
+    base = stored;
+  } else {
+    base = [
+      {
+        address: "localhost:25565",
+        name: "Serveur local",
+        favorite: true,
+        defaultServer: false,
+        iconDataUrl: null,
+        playtimeSeconds: 1 * 3600 + 30 * 60,
+        lastPlayedAt: new Date(Date.now() - 2 * 24 * 3600 * 1000).toISOString(),
+        createdAt: new Date(Date.now() - 5 * 24 * 3600 * 1000).toISOString(),
+      },
+    ];
+    writeStorage(SERVERS_KEY, base);
+  }
+  const existingOfficial = base.find(
+    (server) => server.address === OFFICIAL_SERVER_ADDRESS,
+  );
+  const official: ServerInfo = {
+    address: OFFICIAL_SERVER_ADDRESS,
+    name: "Astralith",
+    favorite: existingOfficial?.favorite ?? false,
+    defaultServer: true,
+    iconDataUrl: astralithIcon,
+    playtimeSeconds: existingOfficial?.playtimeSeconds ?? 0,
+    lastPlayedAt: existingOfficial?.lastPlayedAt ?? null,
+    createdAt: existingOfficial?.createdAt ?? null,
+  };
+  const others = base
+    .filter((server) => server.address !== OFFICIAL_SERVER_ADDRESS)
+    .map((server) => ({
+      ...server,
+      defaultServer: false,
+      iconDataUrl: null,
+    }));
+  return [official, ...others];
 }
 
 function mockNormalizeAddress(value: string): string {
@@ -410,11 +439,17 @@ function mockAddServerFavorite(name: string, address: string): ServerInfo {
   const servers = mockListServers();
   const existing = servers.find((server) => server.address === normalized);
   const next: ServerInfo = existing
-    ? { ...existing, name: trimmedName, favorite: true }
+    ? {
+        ...existing,
+        name: existing.defaultServer ? existing.name : trimmedName,
+        favorite: true,
+      }
     : {
         address: normalized,
         name: trimmedName,
         favorite: true,
+        defaultServer: false,
+        iconDataUrl: null,
         playtimeSeconds: 0,
         lastPlayedAt: null,
         createdAt: new Date().toISOString(),
@@ -433,7 +468,10 @@ function mockRemoveServerFavorite(address: string): boolean {
     .map((server) =>
       server.address === normalized ? { ...server, favorite: false } : server,
     )
-    .filter((server) => server.favorite || server.playtimeSeconds > 0);
+    .filter(
+      (server) =>
+        server.defaultServer || server.favorite || server.playtimeSeconds > 0,
+    );
   writeStorage(SERVERS_KEY, next);
   return true;
 }
@@ -579,7 +617,7 @@ export const ipc = {
 
   async appInfo(): Promise<AppInfo> {
     if (!isTauri) {
-      return { version: "0.9.5", platform: "web-preview" };
+      return { version: "0.9.6", platform: "web-preview" };
     }
     return invoke<AppInfo>("app_info");
   },

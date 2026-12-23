@@ -86,7 +86,7 @@ def load_source(source: str, cache: dict[str, Path], override: Path | None) -> z
         if jar_path is None:
             print(f"Téléchargement de {source}…")
             with urllib.request.urlopen(
-                urllib.request.Request(SOURCES[source]["url"], headers={"User-Agent": "EclatLauncher/0.9.5"}),
+                urllib.request.Request(SOURCES[source]["url"], headers={"User-Agent": "EclatLauncher/0.9.6"}),
                 timeout=60,
             ) as response:
                 data = response.read()

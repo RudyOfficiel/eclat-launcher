@@ -11,11 +11,15 @@ use serde::{Deserialize, Serialize};
 
 pub mod process;
 pub mod servers;
+pub mod servers_dat;
 pub mod worlds;
 
 pub use process::is_process_alive;
 pub use servers::{
     add_server_favorite, list_servers, normalize_server_address, remove_server_favorite, ServerInfo,
+};
+pub use servers_dat::{
+    ensure_default_server_in_instance, DEFAULT_SERVER_ADDRESS, DEFAULT_SERVER_NAME,
 };
 pub use worlds::{list_worlds, WorldInfo};
 

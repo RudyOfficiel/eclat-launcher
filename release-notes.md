@@ -1,3 +1,16 @@
+## Éclat Launcher 0.9.6
+
+### Serveurs
+- Nouveau serveur officiel **Astralith** (`nexus.exilone.fr:9014`), toujours affiché en premier dans la catégorie **Serveurs** de l'onglet Mondes & Serveurs avec une carte mise en avant, son icône et un bouton pour copier l'adresse.
+- Astralith est aussi ajouté automatiquement dans la liste **Multijoueur** de Minecraft (`servers.dat` de l'instance), avec son icône et un nom coloré, sans supprimer les serveurs déjà enregistrés par le joueur.
+- Le serveur est ajouté ou remis à jour à l'ouverture de l'onglet et à chaque lancement du jeu. Un fichier `servers.dat` illisible ou trop volumineux n'est jamais écrasé.
+
+### Technique
+- Version 0.9.6.
+- `ServerInfo` expose `defaultServer` et `iconDataUrl` ; `list_servers` inclut toujours Astralith en tête.
+- Nouveau module `core-stats` `servers_dat` : lecture et écriture NBT de `servers.dat` (limites de taille et de profondeur, écriture atomique, entrées inconnues conservées), icône PNG 64 × 64 intégrée.
+- Carte du serveur officiel dans l'onglet Mondes & Serveurs, aperçu navigateur simulé, traductions françaises et anglaises, documentation d'architecture et guide Windows mis à jour.
+
 ## Éclat Launcher 0.9.5
 
 ### Mods

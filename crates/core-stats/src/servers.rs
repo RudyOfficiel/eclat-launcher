@@ -14,15 +14,44 @@ use eclat_core::{db::Database, error::EclatError};
 use rusqlite::{params, OptionalExtension};
 use serde::{Deserialize, Serialize};
 
+use crate::servers_dat::{
+    DEFAULT_SERVER_ADDRESS, DEFAULT_SERVER_ICON_BASE64, DEFAULT_SERVER_NAME,
+};
+
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct ServerInfo {
     pub address: String,
     pub name: String,
     pub favorite: bool,
+    /// Serveur officiel Astralith, toujours listé en premier.
+    pub default_server: bool,
     pub playtime_seconds: u64,
     pub last_played_at: Option<String>,
     pub created_at: Option<String>,
+    /// Icône du serveur officiel, prête à afficher dans l'interface.
+    pub icon_data_url: Option<String>,
+}
+
+fn is_default_server(address: &str) -> bool {
+    address == DEFAULT_SERVER_ADDRESS
+}
+
+fn default_server_icon_data_url() -> Option<String> {
+    Some(format!("data:image/png;base64,{DEFAULT_SERVER_ICON_BASE64}"))
+}
+
+fn default_server_info() -> ServerInfo {
+    ServerInfo {
+        address: DEFAULT_SERVER_ADDRESS.to_string(),
+        name: DEFAULT_SERVER_NAME.to_string(),
+        favorite: false,
+        default_server: true,
+        playtime_seconds: 0,
+        last_played_at: None,
+        created_at: None,
+        icon_data_url: default_server_icon_data_url(),
+    }
 }
 
 /// Normalise une adresse de serveur en `hote` ou `hote:port`.
@@ -118,8 +147,9 @@ fn validate_server_name(name: &str) -> Result<String, EclatError> {
     Ok(trimmed.to_string())
 }
 
-/// Liste les serveurs connus d'un profil : favoris et serveurs déjà visités.
-/// Les favoris viennent en premier, puis les serveurs triés par dernière
+/// Liste les serveurs connus d'un profil : le serveur officiel Astralith,
+/// puis les favoris et les serveurs déjà visités. Le serveur officiel vient
+/// toujours en premier, puis les favoris, puis les serveurs triés par dernière
 /// connexion décroissante.
 pub fn list_servers(db: &Database, profile_id: &str) -> Result<Vec<ServerInfo>, EclatError> {
     ProfileRepo::new(db).get(profile_id)?;
@@ -170,34 +200,63 @@ pub fn list_servers(db: &Database, profile_id: &str) -> Result<Vec<ServerInfo>, 
             .get(&address)
             .cloned()
             .unwrap_or_else(|| (0, None, None));
+        let is_default = is_default_server(&address);
         servers.push(ServerInfo {
+            name: if is_default {
+                DEFAULT_SERVER_NAME.to_string()
+            } else {
+                name
+            },
             address,
-            name,
             favorite: true,
+            default_server: is_default,
             playtime_seconds: seconds,
             last_played_at,
             created_at: Some(created_at),
+            icon_data_url: if is_default {
+                default_server_icon_data_url()
+            } else {
+                None
+            },
         });
     }
     for (address, (seconds, name, last_played_at)) in playtime {
         if seen.contains(&address) {
             continue;
         }
-        let display_name = name
-            .map(|value| value.trim().to_string())
-            .filter(|value| !value.is_empty())
-            .unwrap_or_else(|| address.clone());
+        let is_default = is_default_server(&address);
+        let display_name = if is_default {
+            DEFAULT_SERVER_NAME.to_string()
+        } else {
+            name.map(|value| value.trim().to_string())
+                .filter(|value| !value.is_empty())
+                .unwrap_or_else(|| address.clone())
+        };
         servers.push(ServerInfo {
             address,
             name: display_name,
             favorite: false,
+            default_server: is_default,
             playtime_seconds: seconds,
             last_played_at,
             created_at: None,
+            icon_data_url: if is_default {
+                default_server_icon_data_url()
+            } else {
+                None
+            },
         });
+    }
+    if !servers.iter().any(|server| server.default_server) {
+        servers.push(default_server_info());
     }
 
     servers.sort_by(|left, right| {
+        match (left.default_server, right.default_server) {
+            (true, false) => return std::cmp::Ordering::Less,
+            (false, true) => return std::cmp::Ordering::Greater,
+            _ => {}
+        }
         match (left.favorite, right.favorite) {
             (true, false) => return std::cmp::Ordering::Less,
             (false, true) => return std::cmp::Ordering::Greater,
@@ -234,6 +293,12 @@ pub fn add_server_favorite(
     ProfileRepo::new(db).get(profile_id)?;
     let name = validate_server_name(name)?;
     let address = normalize_server_address(address)?;
+    let is_default = is_default_server(&address);
+    let name = if is_default {
+        DEFAULT_SERVER_NAME.to_string()
+    } else {
+        name
+    };
     let now = Utc::now().to_rfc3339();
     let connection = db.connect()?;
     connection.execute(
@@ -264,9 +329,15 @@ pub fn add_server_favorite(
         address,
         name,
         favorite: true,
+        default_server: is_default,
         playtime_seconds: seconds.max(0) as u64,
         last_played_at,
         created_at: Some(created_at),
+        icon_data_url: if is_default {
+            default_server_icon_data_url()
+        } else {
+            None
+        },
     })
 }
 
@@ -632,36 +703,57 @@ mod tests {
         .expect("record");
 
         let servers = list_servers(&db, &profile_id).expect("list");
-        assert_eq!(servers.len(), 1);
-        assert!(!servers[0].favorite);
-        assert_eq!(servers[0].playtime_seconds, 1800);
-        assert_eq!(servers[0].name, "play.example.com");
+        assert_eq!(servers.len(), 2);
+        assert!(servers[0].default_server);
+        assert_eq!(servers[0].address, DEFAULT_SERVER_ADDRESS);
+        let play = servers
+            .iter()
+            .find(|server| server.address == "play.example.com")
+            .expect("serveur visité");
+        assert!(!play.favorite);
+        assert!(!play.default_server);
+        assert_eq!(play.playtime_seconds, 1800);
+        assert_eq!(play.name, "play.example.com");
 
         let favorite = add_server_favorite(&db, &profile_id, "  Mon serveur  ", "Play.Example.com:25565")
             .expect("add favorite");
         assert_eq!(favorite.name, "Mon serveur");
         assert_eq!(favorite.address, "play.example.com");
         assert!(favorite.favorite);
+        assert!(!favorite.default_server);
+        assert!(favorite.icon_data_url.is_none());
         assert_eq!(favorite.playtime_seconds, 1800);
         assert!(favorite.created_at.is_some());
 
         let servers = list_servers(&db, &profile_id).expect("list");
-        assert_eq!(servers.len(), 1);
-        assert!(servers[0].favorite);
-        assert_eq!(servers[0].name, "Mon serveur");
+        assert_eq!(servers.len(), 2);
+        let play = servers
+            .iter()
+            .find(|server| server.address == "play.example.com")
+            .expect("serveur favori");
+        assert!(play.favorite);
+        assert_eq!(play.name, "Mon serveur");
 
         // Un second ajout met à jour le nom sans créer de doublon.
         add_server_favorite(&db, &profile_id, "Nouveau nom", "play.example.com").expect("rename");
         let servers = list_servers(&db, &profile_id).expect("list");
-        assert_eq!(servers.len(), 1);
-        assert_eq!(servers[0].name, "Nouveau nom");
+        assert_eq!(servers.len(), 2);
+        let play = servers
+            .iter()
+            .find(|server| server.address == "play.example.com")
+            .expect("serveur renommé");
+        assert_eq!(play.name, "Nouveau nom");
 
         assert!(remove_server_favorite(&db, &profile_id, "play.example.com").expect("remove"));
         assert!(!remove_server_favorite(&db, &profile_id, "play.example.com").expect("remove again"));
         let servers = list_servers(&db, &profile_id).expect("list");
-        assert_eq!(servers.len(), 1);
-        assert!(!servers[0].favorite);
-        assert_eq!(servers[0].playtime_seconds, 1800);
+        assert_eq!(servers.len(), 2);
+        let play = servers
+            .iter()
+            .find(|server| server.address == "play.example.com")
+            .expect("serveur visité");
+        assert!(!play.favorite);
+        assert_eq!(play.playtime_seconds, 1800);
     }
 
     #[test]
@@ -670,11 +762,54 @@ mod tests {
         add_server_favorite(&db, &profile_id, "Zèbre", "zebre.example.com").expect("add z");
         add_server_favorite(&db, &profile_id, "Alpha", "alpha.example.com").expect("add a");
         let servers = list_servers(&db, &profile_id).expect("list");
-        assert_eq!(servers.len(), 2);
-        assert!(servers.iter().all(|server| server.favorite));
-        assert_eq!(servers[0].name, "Alpha");
-        assert_eq!(servers[0].playtime_seconds, 0);
-        assert!(servers[0].last_played_at.is_none());
+        assert_eq!(servers.len(), 3);
+        assert!(servers[0].default_server);
+        assert_eq!(servers[0].address, DEFAULT_SERVER_ADDRESS);
+        assert!(!servers[0].favorite);
+        assert!(servers[1].favorite);
+        assert_eq!(servers[1].name, "Alpha");
+        assert_eq!(servers[1].playtime_seconds, 0);
+        assert!(servers[1].last_played_at.is_none());
+        assert!(servers[2].favorite);
+        assert_eq!(servers[2].name, "Zèbre");
+    }
+
+    #[test]
+    fn always_lists_the_official_server_first_with_its_icon() {
+        let (_dir, db, profile_id) = setup();
+        let servers = list_servers(&db, &profile_id).expect("list");
+        assert_eq!(servers.len(), 1);
+        let official = &servers[0];
+        assert_eq!(official.name, "Astralith");
+        assert_eq!(official.address, "nexus.exilone.fr:9014");
+        assert!(official.default_server);
+        assert!(!official.favorite);
+        assert_eq!(official.playtime_seconds, 0);
+        assert!(official
+            .icon_data_url
+            .as_deref()
+            .is_some_and(|url| url.starts_with("data:image/png;base64,")));
+
+        // Ajouter le serveur officiel aux favoris garde son nom et une seule entrée.
+        let favorite = add_server_favorite(&db, &profile_id, "Autre nom", "Nexus.Exilone.Fr:9014")
+            .expect("favori");
+        assert_eq!(favorite.name, "Astralith");
+        assert!(favorite.favorite);
+        assert!(favorite.default_server);
+        assert!(favorite.icon_data_url.is_some());
+        let servers = list_servers(&db, &profile_id).expect("list");
+        assert_eq!(servers.len(), 1);
+        assert!(servers[0].favorite);
+        assert!(servers[0].default_server);
+        assert_eq!(servers[0].name, "Astralith");
+        assert!(servers[0].icon_data_url.is_some());
+
+        // Le retirer des favoris le laisse dans la liste comme serveur par défaut.
+        assert!(remove_server_favorite(&db, &profile_id, "nexus.exilone.fr:9014").expect("retrait"));
+        let servers = list_servers(&db, &profile_id).expect("list");
+        assert_eq!(servers.len(), 1);
+        assert!(!servers[0].favorite);
+        assert!(servers[0].default_server);
     }
 
     #[test]

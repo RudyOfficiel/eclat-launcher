@@ -70,6 +70,17 @@ export const messages: Record<string, string> = {
   "Retirer ce serveur des favoris ?": "Remove this server from favorites?",
   "{name} ({address}) ne sera plus dans tes favoris. Le temps de jeu enregistré est conservé.":
     "{name} ({address}) will no longer be in your favorites. Recorded playtime is kept.",
+  "Serveur officiel": "Official server",
+  "Rejoins l'aventure sur le serveur officiel d'Éclat Launcher : une adresse, un clic dans Minecraft, et c'est parti !":
+    "Join the adventure on the official Éclat Launcher server: one address, one click in Minecraft, and you're in!",
+  "Copier l'adresse": "Copy address",
+  "Adresse copiée": "Address copied",
+  "Impossible de copier l'adresse": "Could not copy the address",
+  "Copie l'adresse à la main : {address}": "Copy the address by hand: {address}",
+  "En jeu": "In game",
+  "Déjà présent dans ta liste Multijoueur de Minecraft.":
+    "Already in your Minecraft multiplayer list.",
+  "Aucun autre serveur enregistré": "No other server saved",
 };
 
 /** Dynamic backend messages (regex patterns) for this area. */

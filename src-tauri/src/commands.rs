@@ -713,6 +713,11 @@ pub async fn start_launch(
             }
         };
 
+        if let Ok(instance_dir) = state.paths.instance_dir(&profile.id) {
+            // Ajoute ou met à jour le serveur officiel Astralith dans la liste
+            // Multijoueur de Minecraft avant le démarrage du jeu.
+            let _ = core_stats::ensure_default_server_in_instance(&instance_dir);
+        }
         emit_progress(
             &app_for_task,
             &job_id_for_task,

@@ -1,3 +1,16 @@
+## Éclat Launcher 0.9.6
+
+### Servers
+- New official server **Astralith** (`nexus.exilone.fr:9014`), always shown first in the **Servers** category of the Worlds & Servers tab with a highlighted card, its icon and a button to copy the address.
+- Astralith is also added automatically to the Minecraft **Multiplayer** list (the instance's `servers.dat`), with its icon and a colored name, without removing servers already saved by the player.
+- The server is added or refreshed when the tab opens and on every game launch. An unreadable or oversized `servers.dat` file is never overwritten.
+
+### Technical
+- Version 0.9.6.
+- `ServerInfo` exposes `defaultServer` and `iconDataUrl`; `list_servers` always includes Astralith first.
+- New `core-stats` module `servers_dat`: NBT reading and writing of `servers.dat` (size and depth limits, atomic write, unknown entries kept), embedded 64 × 64 PNG icon.
+- Official server card in the Worlds & Servers tab, simulated browser preview, French and English translations, architecture documentation and Windows guide updated.
+
 ## Éclat Launcher 0.9.5
 
 ### Mods

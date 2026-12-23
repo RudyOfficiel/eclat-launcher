@@ -2,8 +2,11 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import type { FormEvent } from "react";
 import {
   CalendarDays,
+  Check,
   CircleAlert,
   Clock3,
+  Copy,
+  Gamepad2,
   HardDrive,
   Info,
   Loader2,
@@ -11,6 +14,7 @@ import {
   Plus,
   RefreshCw,
   Server,
+  Sparkles,
   Star,
   StarOff,
   TriangleAlert,
@@ -299,6 +303,177 @@ function ServerCard({
   );
 }
 
+function DefaultServerCard({
+  server,
+  busy,
+  onRemove,
+  onFavorite,
+}: {
+  server: ServerInfo;
+  busy: boolean;
+  onRemove: (server: ServerInfo) => void;
+  onFavorite: (server: ServerInfo) => void;
+}) {
+  const t = useT();
+  const push = useToastStore((state) => state.push);
+  const [copied, setCopied] = useState(false);
+  const copiedTimer = useRef<number | null>(null);
+  const lastPlayed = server.lastPlayedAt
+    ? formatDate(server.lastPlayedAt, { dateStyle: "medium", timeStyle: "short" })
+    : t("Jamais");
+
+  useEffect(
+    () => () => {
+      if (copiedTimer.current !== null) window.clearTimeout(copiedTimer.current);
+    },
+    [],
+  );
+
+  async function copyAddress() {
+    try {
+      await navigator.clipboard.writeText(server.address);
+      setCopied(true);
+      push({
+        tone: "success",
+        title: t("Adresse copiée"),
+        message: `${server.name} · ${server.address}`,
+      });
+      if (copiedTimer.current !== null) window.clearTimeout(copiedTimer.current);
+      copiedTimer.current = window.setTimeout(() => setCopied(false), 2200);
+    } catch {
+      push({
+        tone: "error",
+        title: t("Impossible de copier l'adresse"),
+        message: t("Copie l'adresse à la main : {address}", {
+          address: server.address,
+        }),
+      });
+    }
+  }
+
+  return (
+    <Card className="relative overflow-hidden border-accent/25 bg-gradient-to-br from-accent/15 via-panel to-panel p-5 sm:p-6">
+      <div
+        aria-hidden
+        className="pointer-events-none absolute -right-20 -top-24 h-64 w-64 rounded-full bg-accent/20 blur-3xl"
+      />
+      <div
+        aria-hidden
+        className="pointer-events-none absolute -bottom-28 -left-16 h-56 w-56 rounded-full bg-[#7c3aed]/20 blur-3xl"
+      />
+      <div className="relative flex flex-col gap-5 sm:flex-row sm:items-start">
+        <div className="relative h-20 w-20 shrink-0 overflow-hidden rounded-2xl border border-accent/30 bg-bg shadow-[0_18px_45px_-18px_rgba(245,165,36,0.65)]">
+          {server.iconDataUrl ? (
+            <img
+              src={server.iconDataUrl}
+              alt=""
+              className="h-full w-full object-cover"
+            />
+          ) : (
+            <div className="grid h-full w-full place-items-center">
+              <Sparkles className="h-7 w-7 text-accent" aria-hidden />
+            </div>
+          )}
+        </div>
+
+        <div className="min-w-0 flex-1">
+          <div className="flex flex-wrap items-center gap-2">
+            <Badge variant="accent">
+              <Sparkles className="h-3 w-3" aria-hidden />
+              {t("Serveur officiel")}
+            </Badge>
+            {server.favorite && (
+              <Badge variant="accent">
+                <Star className="h-3 w-3 fill-current" aria-hidden />
+                {t("Favori")}
+              </Badge>
+            )}
+          </div>
+          <h3 className="mt-2.5 font-display text-2xl font-semibold tracking-tight text-text">
+            {server.name}
+          </h3>
+          <p className="mt-1.5 max-w-xl text-[13px] leading-relaxed text-muted">
+            {t(
+              "Rejoins l'aventure sur le serveur officiel d'Éclat Launcher : une adresse, un clic dans Minecraft, et c'est parti !",
+            )}
+          </p>
+          <div className="mt-4 flex flex-wrap items-center gap-2">
+            <span className="inline-flex min-w-0 items-center gap-2 rounded-xl border border-line bg-bg/55 px-3 py-2 font-mono text-[12.5px] text-text">
+              <Server className="h-3.5 w-3.5 shrink-0 text-accent" aria-hidden />
+              <span className="break-all">{server.address}</span>
+            </span>
+            <Button variant="primary" size="sm" onClick={() => void copyAddress()}>
+              {copied ? (
+                <Check className="h-3.5 w-3.5" aria-hidden />
+              ) : (
+                <Copy className="h-3.5 w-3.5" aria-hidden />
+              )}
+              {copied ? t("Adresse copiée") : t("Copier l'adresse")}
+            </Button>
+            {server.favorite ? (
+              <Button
+                variant="ghost"
+                size="sm"
+                className="h-8 w-8 shrink-0 px-0"
+                onClick={() => onRemove(server)}
+                disabled={busy}
+                aria-label={t("Retirer {name} des favoris", { name: server.name })}
+                title={t("Retirer des favoris")}
+              >
+                <StarOff className="h-3.5 w-3.5" />
+              </Button>
+            ) : (
+              <Button
+                variant="secondary"
+                size="sm"
+                onClick={() => onFavorite(server)}
+                disabled={busy}
+              >
+                <Star className="h-3.5 w-3.5" />
+                {t("Ajouter aux favoris")}
+              </Button>
+            )}
+          </div>
+        </div>
+      </div>
+
+      <dl className="relative mt-5 grid grid-cols-2 gap-3 border-t border-line/70 pt-4 sm:grid-cols-3">
+        <div className="min-w-0">
+          <dt className="flex items-center gap-1.5 text-[10.5px] font-medium uppercase tracking-[0.12em] text-subtle">
+            <Clock3 className="h-3.5 w-3.5 shrink-0" aria-hidden />
+            {t("Temps de jeu")}
+          </dt>
+          <dd className="mt-1 truncate text-[13px] font-medium text-text">
+            {formatDuration(server.playtimeSeconds)}
+          </dd>
+        </div>
+        <div className="min-w-0">
+          <dt className="flex items-center gap-1.5 text-[10.5px] font-medium uppercase tracking-[0.12em] text-subtle">
+            <CalendarDays className="h-3.5 w-3.5 shrink-0" aria-hidden />
+            {t("Dernière connexion")}
+          </dt>
+          <dd
+            className="mt-1 truncate text-[13px] font-medium text-text"
+            title={lastPlayed}
+          >
+            {lastPlayed}
+          </dd>
+        </div>
+        <div className="col-span-2 min-w-0 sm:col-span-1">
+          <dt className="flex items-center gap-1.5 text-[10.5px] font-medium uppercase tracking-[0.12em] text-subtle">
+            <Gamepad2 className="h-3.5 w-3.5 shrink-0" aria-hidden />
+            {t("En jeu")}
+          </dt>
+          <dd className="mt-1 flex items-start gap-1.5 text-[12px] font-medium leading-snug text-muted">
+            <Check className="mt-0.5 h-3.5 w-3.5 shrink-0 text-success" aria-hidden />
+            <span>{t("Déjà présent dans ta liste Multijoueur de Minecraft.")}</span>
+          </dd>
+        </div>
+      </dl>
+    </Card>
+  );
+}
+
 export function WorldsServersPage() {
   const t = useT();
   const activeProfile = useAppStore((state) => state.activeProfile);
@@ -465,6 +640,8 @@ export function WorldsServersPage() {
   }
 
   const showEmptyProfile = !activeProfile;
+  const featuredServer = servers.find((server) => server.defaultServer) ?? null;
+  const otherServers = servers.filter((server) => !server.defaultServer);
 
   return (
     <motion.div
@@ -735,16 +912,48 @@ export function WorldsServersPage() {
                   </Button>
                 </Card>
               ) : (
-                <div className="grid gap-3 lg:grid-cols-2">
-                  {servers.map((server) => (
-                    <ServerCard
-                      key={server.address}
-                      server={server}
+                <div className="space-y-4">
+                  {featuredServer && (
+                    <DefaultServerCard
+                      server={featuredServer}
                       busy={removeBusy || formBusy}
                       onRemove={openRemoveDialog}
                       onFavorite={openFavoriteDialog}
                     />
-                  ))}
+                  )}
+                  {otherServers.length === 0 ? (
+                    <Card className="flex flex-col items-center justify-center border-dashed px-4 py-8 text-center">
+                      <p className="text-sm font-medium text-text">
+                        {t("Aucun autre serveur enregistré")}
+                      </p>
+                      <p className="mt-1 max-w-md text-xs leading-relaxed text-subtle">
+                        {t(
+                          "Ajoute un serveur favori pour le retrouver ici. Le temps de jeu s'affiche après une connexion avec le launcher ouvert.",
+                        )}
+                      </p>
+                      <Button
+                        variant="secondary"
+                        size="sm"
+                        className="mt-4"
+                        onClick={openAddDialog}
+                      >
+                        <Plus className="h-3.5 w-3.5" aria-hidden />
+                        {t("Ajouter un serveur")}
+                      </Button>
+                    </Card>
+                  ) : (
+                    <div className="grid gap-3 lg:grid-cols-2">
+                      {otherServers.map((server) => (
+                        <ServerCard
+                          key={server.address}
+                          server={server}
+                          busy={removeBusy || formBusy}
+                          onRemove={openRemoveDialog}
+                          onFavorite={openFavoriteDialog}
+                        />
+                      ))}
+                    </div>
+                  )}
                 </div>
               )}
             </div>

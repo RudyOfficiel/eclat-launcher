@@ -40,10 +40,19 @@ pub async fn list_servers(
     profile_id: String,
 ) -> Result<Vec<ServerInfo>, CommandError> {
     let db = state.db.clone();
-    tauri::async_runtime::spawn_blocking(move || core_stats::list_servers(&db, &profile_id))
-        .await
-        .map_err(|_| interrupted())?
-        .map_err(CommandError::from)
+    let paths = state.paths.clone();
+    tauri::async_runtime::spawn_blocking(move || {
+        let profile = ProfileRepo::new(&db).get(&profile_id)?;
+        if let Ok(instance_dir) = paths.instance_dir(&profile.id) {
+            // Ajoute le serveur officiel à la liste Multijoueur dès l'ouverture
+            // de l'onglet ; un fichier illisible ne bloque pas la liste.
+            let _ = core_stats::ensure_default_server_in_instance(&instance_dir);
+        }
+        core_stats::list_servers(&db, &profile_id)
+    })
+    .await
+    .map_err(|_| interrupted())?
+    .map_err(CommandError::from)
 }
 
 #[tauri::command]
