@@ -1,3 +1,16 @@
+## Éclat Launcher 0.9.7
+
+### Servers
+- The official **Astralith** server card now shows the number of players online right now as "X / Y players online", with a green pill when players are connected.
+- The number is refreshed every 60 s while the Worlds & Servers tab is open, and with the **Refresh** button.
+- While checking, the card shows "Checking the server…"; if Astralith does not answer, it shows "Server offline".
+- No data is saved: the number is requested directly from the server.
+
+### Technical
+- Version 0.9.7.
+- New `core-stats` module `server_status`: server query with the Minecraft protocol status request (Server List Ping), bounded timeout and response limited to 1 MiB.
+- New Tauri command `get_default_server_status`, online player pill in the Worlds & Servers tab, simulated browser preview, French and English translations, architecture documentation and Windows guide updated.
+
 ## Éclat Launcher 0.9.6
 
 ### Servers

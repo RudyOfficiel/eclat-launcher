@@ -1,3 +1,16 @@
+## Éclat Launcher 0.9.7
+
+### Serveurs
+- La carte du serveur officiel **Astralith** affiche maintenant le nombre de joueurs connectés en ce moment, sous la forme « X / Y joueurs connectés », avec une pastille verte quand des joueurs sont en ligne.
+- Le nombre est relancé toutes les 60 s tant que l'onglet Mondes & Serveurs est ouvert, et par le bouton **Actualiser**.
+- Pendant la vérification, la carte affiche « Vérification du serveur… » ; si Astralith ne répond pas, elle affiche « Serveur hors ligne ».
+- Aucune donnée n'est enregistrée : le nombre est demandé directement au serveur.
+
+### Technique
+- Version 0.9.7.
+- Nouveau module `core-stats` `server_status` : interrogation du serveur avec la requête de statut du protocole Minecraft (Server List Ping), délai borné et réponse limitée à 1 Mio.
+- Nouvelle commande Tauri `get_default_server_status`, pastille de joueurs connectés dans l'onglet Mondes & Serveurs, aperçu navigateur simulé, traductions françaises et anglaises, documentation d'architecture et guide Windows mis à jour.
+
 ## Éclat Launcher 0.9.6
 
 ### Serveurs

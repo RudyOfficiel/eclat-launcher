@@ -2,7 +2,7 @@
 
 ## 1. Objectif
 
-Éclat Launcher (version 0.9.6, licence MIT) installe et lance Minecraft Java
+Éclat Launcher (version 0.9.7, licence MIT) installe et lance Minecraft Java
 Edition sur Windows, avec une instance de jeu unique et un choix simple de la
 version : fondations, interface en français et en anglais, moteur Vanilla,
 loaders Fabric, Quilt, Forge et NeoForge, mods avec mises à jour, modpacks

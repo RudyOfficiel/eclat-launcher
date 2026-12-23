@@ -30,7 +30,7 @@ Interface React en français, moteur Rust, application Tauri 2.
 La dernière version publiée se trouve dans les
 [Releases GitHub](https://github.com/RudyOfficiel/eclat-launcher/releases/latest).
 Télécharge l'installeur publié (par exemple
-`Eclat.Launcher_0.9.6_x64-setup.exe` : GitHub remplace les espaces du nom par
+`Eclat.Launcher_0.9.7_x64-setup.exe` : GitHub remplace les espaces du nom par
 des points) et lance-le.
 
 - L'installeur s'installe pour l'utilisateur courant, sans droits
@@ -103,7 +103,8 @@ L'interface est disponible en français et en anglais.
   statistiques enregistrées par Minecraft pour ce monde). Une alerte signale un
   monde joué avec une autre version que celle du profil. **Serveurs** affiche
   en premier le serveur officiel **Astralith** (`nexus.exilone.fr:9014`) avec
-  son icône, une carte mise en avant et un bouton pour copier l'adresse, puis
+  son icône, une carte mise en avant, un bouton pour copier l'adresse et le
+  nombre de joueurs connectés en ce moment (relancé toutes les 60 s), puis
   les serveurs favoris et les serveurs déjà visités avec leur nom, leur adresse,
   leur temps de jeu et la date de la dernière connexion. Astralith est aussi
   ajouté automatiquement dans la liste Multijoueur de Minecraft (`servers.dat`

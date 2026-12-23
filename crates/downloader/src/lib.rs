@@ -10,7 +10,7 @@ use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio_util::sync::CancellationToken;
 
 pub const USER_AGENT: &str =
-    "EclatLauncher/0.9.6 (+https://github.com/RudyOfficiel/eclat-launcher)";
+    "EclatLauncher/0.9.7 (+https://github.com/RudyOfficiel/eclat-launcher)";
 
 /// Plafond de sécurité pour un téléchargement dont la taille n'est pas annoncée.
 pub const MAX_DOWNLOAD_BYTES: u64 = 4 * 1024 * 1024 * 1024;
